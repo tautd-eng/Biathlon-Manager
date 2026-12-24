@@ -59,7 +59,7 @@ const smooth = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v 
 export function draw(c: Ctx, v: View) {
   const { W, H, L, shot } = v, night = NIGHT.has(L.r.def.place), alps = ALPS.has(L.r.def.place), sky = c.createLinearGradient(0, 0, 0, H * 0.7), M = L.lapM, W0 = (q: Racer) => where(q, v.t, v.course);
   sky.addColorStop(0, night ? '#0d1a33' : '#4f97cf'); sky.addColorStop(1, night ? '#3b5479' : '#dcebf4'); c.fillStyle = sky; c.fillRect(0, 0, W, H);
-  const at = (w: Where) => (w.k === 'wait' ? 6 : w.k === 'done' ? M : w.u * M), glide = (i: number, to: number) => { const p = shot.cam[i]; shot.cam[i] = p == null || Math.abs(p - to) > 90 ? to : p + (to - p) * 0.35; return shot.cam[i]; };
+  const at = (w: Where) => (w.k === 'wait' ? 6 : w.k === 'done' ? M : w.u * M), glide = (i: number, to: number) => { const p = shot.cam[i]; shot.cam[i] = p == null || Math.abs(p - to) > 90 ? to : p + (to - p) * 0.8; return shot.cam[i]; };
   if (shot.k === 'range') range(c, v, night, alps);
   else if (shot.k === 'duel' && shot.who.length > 1) { const up = W < 620, w = up ? W : W / 2, h = up ? H / 2 : H; shot.who.slice(0, 2).forEach((q, i) => { c.save(); c.translate(up ? 0 : i * w, up ? i * h : 0); c.beginPath(); c.rect(0, 0, w, h); c.clip(); if (up || i) { c.fillStyle = sky; c.fillRect(0, 0, w, h); } const z = W0(q); pane(c, v, w, h, glide(i, z.k === 'loop' ? z.f * 150 * z.seg!.n : at(z)), v.zoom * (up ? 0.6 : 0.85), z, q, night, alps); c.restore(); }); c.fillStyle = '#f0b429'; up ? c.fillRect(0, h - 2, W, 4) : c.fillRect(w - 2, 0, 4, H); }
   else { const ws = shot.who.map(W0), ski = ws.filter(w => w.k === 'ski'), one = ws[0] ?? { k: 'wait', u: 0, f: 0 } as Where; let cam = one.k === 'loop' ? one.f * 150 * one.seg!.n : at(one), s = v.zoom;
