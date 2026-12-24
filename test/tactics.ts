@@ -1,17 +1,12 @@
-// does a tactic change the outcome? same game (same seed), tactic A vs B – and the average effect over many seeds
-import { boot, realTeams } from './harness';
-import { simGame } from '../src/engine/game';
+// bun test/tactics.ts – what fast and safe shooting is worth: the estimate shown to the player against simulated races.
+import { readFileSync } from 'fs';
+import { parseAthletes, ovr } from '../src/biathlon/model';
+import { newGame, live, runNext, side, starters, cal } from '../src/biathlon/game';
+import { solo, stageCost, Disc, Tempo } from '../src/biathlon/race';
 import { Rng } from '../src/rng';
-boot();
-const T = realTeams(2024), H = T[process.argv[2] ?? 'BOS'] ?? Object.values(T)[0], A = T[process.argv[3] ?? 'NYK'] ?? Object.values(T)[1];
-const base = { pace: 0, three: 0, crash: 0, press: 0, ...((H as any).tac ?? {}) };
-const play = (seed: number, tac: any) => { const h = { ...H, tac: { ...base, ...tac } } as any; const r = simGame(h, A, { season: 2024, po: false, rng: new Rng(seed) }); return [r.home.pts, r.away.pts]; };
-console.log('same seed, same tactic twice:', play(1234, {}), play(1234, {}));
-const variants: [string, any][] = [['default', {}], ['three +1', { three: 1 }], ['pace +1', { pace: 1 }], ['crash +1', { crash: 1 }], ['press +1', { press: 1 }], ['focus +1 (stars)', { focus: 1 }], ['focus -1 (ball movement)', { focus: -1 }], ['post +1', { post: 1 }], ['phys +1', { phys: 1 }], ['zone +1', { zone: 1 }]];
-console.log('same seed 1234:', variants.map(([n, t]) => `${n} ${play(1234, t).join('-')}`).join(' | '));
-const N = Number(process.argv[4] ?? 150);
-for (const [n, t] of variants) {
-  let m = 0, w = 0, pts = 0;
-  for (let s = 1; s <= N; s++) { const [a, b] = play(s * 7 + 1, t); m += a - b; w += a > b ? 1 : 0; pts += a; }
-  console.log(`${n.padEnd(26)} avg margin ${(m / N).toFixed(2).padStart(6)}  win% ${(w / N * 100).toFixed(1)}  pts ${(pts / N).toFixed(1)}`);
-}
+const g = newGame(parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), 'RBL', 3), xs = live(g).filter(a => a.tid && a.g === 'M').sort((a, b) => b.prone + b.stand - a.prone - a.stand), pick = [xs[0], xs[60], xs.at(-1)!];
+const T: Tempo[] = ['S', 'N', 'F'];
+for (const d of ['SP', 'IN'] as Disc[]) for (const a of pick) { const est = T.map(t => stageCost(a, d, t)), sim = T.map(t => { const b = { ...a, tac: t === 'N' ? undefined : t } as any, rng = new Rng(5); let s = 0; const N = 6000; for (let i = 0; i < N; i++) { const r = solo([b], d, rng, { wind: 0, pace: 1 })[0]; s += r.t - r.ski; } return s / N; }); console.log(d, a.last.padEnd(16), 'estimate S-N, F-N', (est[0] - est[1]).toFixed(1), (est[2] - est[1]).toFixed(1), '| simulated', (sim[0] - sim[1]).toFixed(1), (sim[2] - sim[1]).toFixed(1)); }
+const best: Record<string, number> = {}; for (const d of ['SP', 'IN', 'RL'] as Disc[]) for (const a of xs) { const b = d + T.reduce((p, q) => (stageCost(a, d, q) < stageCost(a, d, p) ? q : p)); best[b] = (best[b] ?? 0) + 1; } console.log('best way', best);
+// my own relay line-up is used, a wrong one is not
+while (cal(g)[g.next].d !== 'RL') runNext(g); const d = cal(g)[g.next], me = g.me, q = starters(g, me, d.g as any).slice(0, 4).map(a => a.id).reverse(); (g.order ??= {})['RL' + d.g] = q; const r = runNext(g)!; console.log('order used', JSON.stringify((r.rows.find(x => x.id === me) as any).legs) === JSON.stringify(q), '| wrong gender refused', side(starters(g, me, 'M'), 'RL', 'M', starters(g, me, 'W').map(a => a.id))?.every(a => a.g === 'M'));

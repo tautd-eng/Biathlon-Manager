@@ -1,6 +1,6 @@
 // The game: seasons, squads of five men and five women, the IBU Cup, development, the draft. Money and trades: econ.ts.
 import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offPeak, ovr, sigm } from './model';
-import { Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather } from './race';
+import { Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { ROUNDS, SQUAD, TEAMS } from './teams';
 import { Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
@@ -16,7 +16,7 @@ export interface Game {
   v: 3; season: number; phase: Phase; me: string; rng: [number, number, number, number]; athletes: Record<string, Athlete>;
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
-  bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; staff: Coach[]; plan: Record<string, string>;
+  bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; staff: Coach[]; plan: Record<string, string>;
 }
 const GS: G[] = ['M', 'W'];
 export const name = (a: Athlete) => `${a.first} ${a.last}`;
@@ -77,7 +77,8 @@ function newEvent(g: Game, def: RaceDef, rng: Rng) {
   for (const t of TEAMS) if (t.tid !== g.me) for (const x of GS) setReserve(g, t.tid, x);
 }
 const best = (xs: Athlete[]) => [...xs].sort((a, b) => lost(a) - lost(b));
-export function side(xs: Athlete[], d: Disc, g: G | 'X'): Athlete[] | null {
+export function side(xs: Athlete[], d: Disc, g: G | 'X', order?: string[]): Athlete[] | null {
+  if (order?.length === 4) { const q = order.map(id => xs.find(a => a.id === id)), want = g === 'X' ? (d === 'SX' ? 'WMWM' : 'WWMM') : g.repeat(4); if (q.every((a, i) => a && a.g === want[i]) && new Set(order).size === (d === 'SX' ? 2 : 4)) return q as Athlete[]; }
   const m = best(xs.filter(a => a.g === 'M')), w = best(xs.filter(a => a.g === 'W'));
   if (g !== 'X') { const q = (g === 'M' ? m : w).slice(0, 4); return q.length === 4 ? [q[2], q[1], q[3], q[0]] : null; }
   if (d === 'SX') { const a = w[2] ?? w[0], b = m[2] ?? m[0]; return a && b ? [a, b, a, b] : null; }   // the stars run the mixed relay the same day
@@ -107,6 +108,9 @@ export function runNext(g: Game): Done | null {
   const C = cal(g), def = C[g.next]; if (!def || g.phase !== 'season') return null;
   return withRng(g, rng => {
     if (!g.done.some(r => r.def.ev === def.ev)) newEvent(g, def, rng);
+    // the others shoot the way that suits them best in this kind of race, most of the time
+    if (def.lvl !== 'IBU') for (const a of live(g)) if (a.tid !== g.me) { const h = hash(`${a.id}${g.season}${def.n}tempo`), t = h < 0.55 ? (['S', 'N', 'F'] as const).reduce((p, q) => (stageCost(a, def.d, q) < stageCost(a, def.d, p) ? q : p)) : 'N'; if (t === 'N') delete a.tac; else a.tac = t; }
+    for (const a of squad(g, g.me)) { const t = g.tacs?.[def.d + a.id]; if (t) a.tac = t; else delete a.tac; }
     const cond = weather(rng); let rows: Row[];
     // the wax cabins do not hit it equally well every day
     const wax = new Map(TEAMS.map(t => [t.tid, 0.0018 * rng.normal() - 0.0009 * (starsOf(g, t.tid, 'wax') - 2.6)])), base = new Map<Athlete, number>();
@@ -115,7 +119,7 @@ export function runNext(g: Game): Done | null {
       const by: Record<string, Athlete[]> = {};
       for (const t of TEAMS)   // relays are always between the teams, at championships too
         by[t.tid] = GS.flatMap(x => starters(g, t.tid, x));
-      const sides = Object.entries(by).map(([tid, xs]) => ({ tid, legs: side(xs, def.d, def.g)! })).filter(x => x.legs);
+      const sides = Object.entries(by).map(([tid, xs]) => ({ tid, legs: side(xs, def.d, def.g, tid === g.me ? g.order?.[def.d + def.g] : undefined)! })).filter(x => x.legs);
       rows = relay(sides, def.d, rng, cond); for (const s of sides) for (const a of new Set(s.legs)) a.starts++;
     } else {
       let f = field(g, def), gaps: Record<string, number> | undefined;

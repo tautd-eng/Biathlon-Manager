@@ -17,6 +17,16 @@ const SPARE = 8.5, FIXED = 60;   // seconds per spare round; per miss in the ind
 /** Seconds one miss costs. In the individual races it is added to the time, elsewhere skied in the loop. */
 export const penalty = (d: Disc, g: G) => (d === 'IN' ? FIXED : d === 'SI' ? 45 : REAL.loop[g] * (d === 'SX' ? 0.5 : 1));
 export const added = (d: Disc) => d === 'IN' || d === 'SI';
+/** Shooting fast or safely: what it does to the time on the mat and to the chance of a hit. */
+export type Tempo = 'S' | 'N' | 'F';
+export const TEMPO: Record<Tempo, { time: number; hit: number }> = { S: { time: 1.055, hit: 0.15 }, N: { time: 1, hit: 0 }, F: { time: 0.945, hit: -0.15 } };
+/** Average cost in seconds of all visits to the range in a race: time on the mat, spares, loops or added time. */
+export function stageCost(a: Athlete, d: Disc, t: Tempo): number {
+  const D = DISC[d], T = TEMPO[t]; let s = 0;
+  for (const p0 of D.pos) { const p = hitP(a, p0 === 'S', 0, T.hit), q = 1 - p; s += REAL.range[a.g] * (1 + a.range) * T.time; if (!D.rel) { s += 5 * q * penalty(d, a.g); continue; }
+    let st = [0, 0, 0, 0, 0, 0]; for (let m = 0; m <= 5; m++) st[m] = [1, 5, 10, 10, 5, 1][m] * q ** m * p ** (5 - m); for (let k = 0; k < 3; k++) { const n = [st[0], 0, 0, 0, 0, 0]; for (let m = 1; m <= 5; m++) { s += st[m] * SPARE; n[m] += st[m] * q; n[m - 1] += st[m] * p; } st = n; } for (let m = 1; m <= 5; m++) s += st[m] * m * penalty(d, a.g); }
+  return s;
+}
 function leg(a: Athlete, disc: Disc, c: Cond, rng: Rng, start: number, form: number) {
   const D = DISC[disc], laps = D.pos.length + 1, km = D.km[a.g] / laps, rel = !!D.rel;
   let t = start, ski = 0, range = 0; const miss: number[] = [], split: number[] = [], d: NonNullable<Row['d']> = { l: [], r: [], s: [] }, r1 = (v: number) => Math.round(v * 10) / 10;
@@ -24,9 +34,9 @@ function leg(a: Athlete, disc: Disc, c: Cond, rng: Rng, start: number, form: num
     const s = km * REAL.perKm[a.g] * c.pace * (1 + a.ski + (a.form ?? 0) + form + REAL.lapSd * Math.sqrt(laps / 3) * rng.normal());
     t += s; ski += s; d.l.push(r1(s));
     if (l === laps - 1) break;
-    const p = hitP(a, D.pos[l] === 'S', c.wind); let m = 0, sh = '';
+    const T = TEMPO[a.tac ?? 'N'], p = hitP(a, D.pos[l] === 'S', c.wind, T.hit); let m = 0, sh = '';
     for (let i = 0; i < 5; i++) if (!rng.chance(p)) { m++; sh += '0'; } else sh += '1';
-    let r = REAL.range[a.g] * (1 + a.range) * Math.exp(REAL.rangeSd * rng.normal());
+    let r = REAL.range[a.g] * (1 + a.range) * T.time * Math.exp(REAL.rangeSd * rng.normal());
     if (rel) { let sp = 3; while (sp > 0 && m > 0) { sp--; r += SPARE; if (rng.chance(p)) { m--; sh += '1'; } else sh += '0'; } }
     t += r; range += r; miss.push(m); d.r.push(r1(r)); d.s.push(sh);
     t += m * penalty(disc, a.g);

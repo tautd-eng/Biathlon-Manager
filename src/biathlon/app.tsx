@@ -7,6 +7,7 @@ import { MIN, WAVES, Y, YEARS, aiContracts, ask, assetName, dead, deadline, doTr
 import { ROUNDS, SQUAD, TEAMS } from './teams';
 import { Emblem, Face, Flag, Icon, Ridge, lum, mix } from './art';
 import { CapBar, Card, GS, LV, List, Nav, Open, Rich, Pips, Rt, Seg, TD, Team, Who, day, gName, nth, status, title, yr } from './ui';
+import { Tactics } from './tactics';
 import { Watch } from './watch';
 import { Training } from './training';
 import { DraftRoom, Picks } from './draftroom';
@@ -167,6 +168,7 @@ function Play({ g, quit }: { g: Game; quit: () => void }) {
     <main>{bad && <p className="bad">This browser does not allow saving: the game is lost when you close the page.</p>}
       {(tab === 'home' || tab === 'race') && <div className="next" style={{ color: '#fff', background: `linear-gradient(120deg, ${mix(T.color, '#0a111b', 0.25)}, ${mix(T.color, '#0a111b', 0.6)})` }}><Ridge c1={T.color} c2={T.color2} /><div><p>{kick}</p><h1>{head}</h1><p>{sub}</p></div><div className="acts">{btns}</div></div>}
       {tab === 'home' && STAGES.some(z => z[0] === g.phase) && <Stages g={g} />}
+      {(tab === 'home' || tab === 'race') && season && <Tactics g={g} open={setWho} act={act} />}
       {tab === 'home' && season && <Overview g={g} open={setWho} go={go} />}{tab === 'home' && g.phase === 'recap' && <Recap g={g} open={setWho} />}{tab === 'home' && (g.phase === 'draft' || g.phase === 'fantasy') && <DraftRoom g={g} open={setWho} act={act} quick={f => { f(); bump(); }} />}{tab === 'home' && g.phase === 'contracts' && <Contracts g={g} open={setWho} act={act} />}{tab === 'home' && g.phase === 'market' && <Market g={g} open={setWho} act={act} />}
       {tab === 'race' && (cur ? <Result key={g.season + ':' + cur.def.n} r={cur} g={g} open={setWho} /> : <section><p className="hint">No race yet.</p></section>)}
       {tab === 'table' && <Standings g={g} open={setWho} />}{tab === 'teams' && <Teams g={g} open={setWho} act={act} tid={tid} setTid={setTid} />}{tab === 'train' && <Training g={g} act={act} />}{tab === 'trade' && <Trades key={deal?.id ?? 't'} g={g} open={setWho} act={act} start={deal} />}{tab === 'fa' && (g.phase === 'market' ? <Market g={g} open={setWho} act={act} /> : <FreeAgents g={g} open={setWho} act={act} />)}{tab === 'money' && <Money g={g} open={setWho} />}{tab === 'ibu' && <Prospects g={g} open={setWho} />}{tab === 'hist' && <History g={g} open={setWho} />}{tab === 'news' && <section><h2>News</h2><NewsList g={g} xs={g.news} open={setWho} /></section>}

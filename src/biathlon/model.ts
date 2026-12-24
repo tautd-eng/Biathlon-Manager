@@ -20,6 +20,7 @@ export interface Athlete {
   fit?: number; fat?: number;   // training state: fitness and fatigue (staff.ts)
   car: Career[];
   c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
+  tac?: 'S' | 'F';   // shoots safely or fast (otherwise normally)
   fa?: { s: number; tid: string };   // the summer he left this team without a new deal
   gone?: number;          // season after which he retired
 }
@@ -39,7 +40,7 @@ export const REAL = {
 };
 export const sigm = (x: number) => 1 / (1 + Math.exp(-x));
 export const logit = (p: number) => Math.log(p / (1 - p));
-export const hitP = (a: Skill, stand: boolean, wind = 0) => Math.min(0.99, sigm(logit(stand ? REAL.hit.stand : REAL.hit.prone) + (stand ? a.stand : a.prone) - wind));
+export const hitP = (a: Skill, stand: boolean, wind = 0, calm = 0) => Math.min(0.99, sigm(logit(stand ? REAL.hit.stand : REAL.hit.prone) + (stand ? a.stand : a.prone) - wind + calm));
 /** Seconds lost in a sprint against an average top-30 skier with average World Cup shooting: the value of an athlete. */
 export function lost(a: Skill & { g: G }) {
   const km = a.g === 'M' ? 10 : 7.5;
