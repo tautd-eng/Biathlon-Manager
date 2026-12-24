@@ -50,7 +50,7 @@ function shooter(c: Ctx, x: number, y: number, s: number, L: Look, stand: boolea
 function head(c: Ctx, x: number, y: number, u: number, L: Look) { if (L.w) line(c, [x, y + 0.05 * u, x - 0.03 * u, y + 0.28 * u], 0.08 * u, L.hair); c.fillStyle = L.hat ? L.c1 : L.hair; c.beginPath(); c.arc(x, y, 0.14 * u, 0, 7); c.fill(); line(c, [x - 0.13 * u, y + 0.02 * u, x + 0.13 * u, y + 0.02 * u], 0.055 * u, L.hat ? L.c2 : L.c1); }
 function num(c: Ctx, x: number, y: number, u: number, b: string) { c.fillStyle = '#fff'; c.fillRect(x - 0.15 * u, y - 0.12 * u, 0.3 * u, 0.24 * u); c.fillStyle = '#111'; c.font = `700 ${0.2 * u}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b, x, y + 0.01 * u); }
 
-export interface View { L: Live; course: Course; t: number; me: string; looks: Map<string, Look>; names: (q: Racer, leg: number) => string; ranks: Map<Racer, number>; cond: Cond; stride: number; zoom: number; W: number; H: number; shot: Shot }
+export interface View { L: Live; course: Course; t: number; me: string; looks: Map<string, Look>; names: (q: Racer, leg: number) => string; ranks: Map<Racer, number>; cond: Cond; stride: number; zoom: number; W: number; H: number; shot: Shot; /** after the finish: the three on the podium */ podium?: string[] }
 /** What the picture shows: the range with its lanes, a group on the course, two rivals side by side, or one chosen athlete. */
 export interface Shot { k: 'range' | 'group' | 'duel' | 'follow' | 'loop'; lanes: (Racer | null)[]; who: Racer[]; cam: number[]; s: number; cut: number; passes: Map<Racer, number> }
 export const newShot = (): Shot => ({ k: 'group', lanes: [], who: [], cam: [], s: 60, cut: 0, passes: new Map() });

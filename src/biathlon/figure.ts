@@ -97,6 +97,8 @@ export function shoot(o: Pose, standing: boolean, ph: number, kick: number, calm
   }
   put(o, K.ul, 0, 1, 0); put(o, K.ur, 0, 1, 0); put(o, K.tl, 0.75, 0, standing ? -0.5 : -1.1); put(o, K.tr, -0.75, 0, standing ? -0.5 : -1.1); return o;
 }
+/** Arms up behind the finish line. */
+export function cheer(o: Pose, k: number, ph: number) { for (const s of [1, -1]) { const l = s > 0, h = l ? K.hl : K.hr, e = l ? K.el : K.er, t = l ? K.tl : K.tr, w = Math.sin(ph * 1.4 + s) * 0.05; [s * 0.42 + w, 1.93 + w, 0.1].forEach((v, i) => { o[h + i] = mix(o[h + i], v, k); }); [s, -0.2, -0.4].forEach((v, i) => { o[e + i] = mix(o[e + i], v, k); }); [s * 1.1, 2.9, 0.5].forEach((v, i) => { o[t + i] = mix(o[t + i], v, k); }); } }
 export function blend(o: Pose, a: Pose, b: Pose, t: number): Pose { for (let i = 0; i < SIZE; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; }
 
 const _x = new Vector3(), _y = new Vector3(), _z = new Vector3();
