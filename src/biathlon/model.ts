@@ -16,6 +16,8 @@ export interface Athlete {
   drafted?: { s: number; pick: number; tid: string };
   res?: boolean; down?: boolean;   // the team's reserve; sent to the IBU Cup
   starts: number;         // races this season
+  form?: number;          // today's shape from training (share of the course time, minus = faster)
+  fit?: number; fat?: number;   // training state: fitness and fatigue (staff.ts)
   car: Career[];
   c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
   gone?: number;          // season after which he retired

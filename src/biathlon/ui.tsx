@@ -1,5 +1,5 @@
 // Shared pieces of the interface.
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Athlete, G, ageOf, lost, ovr, rangeR, shotR, skiR } from './model';
 import { DISC } from './race';
 import { Game, Lvl, RaceDef, covering, ill, potential } from './game';
@@ -14,7 +14,16 @@ export const yr = (s: number) => `${s - 1}–${String(s).slice(2)}`;
 export const title = (d: RaceDef) => (d.g === 'X' ? DISC[d.d].name : `${gName(d.g)}’s ${DISC[d.d].name}`);
 export const nth = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 export type Open = (a: Athlete) => void;
-export const Team = ({ tid, short }: { tid: string | null; short?: boolean }) => (tid && TD[tid] ? <span className="team-tag"><Emblem tid={tid} size={20} />{!short && TD[tid].name}</span> : <span className="team-tag dim">{tid ?? 'IBU Cup'}</span>);
+/** Opens a team's page or an athlete's card from anywhere. */
+export const Nav = createContext<{ team: (tid: string) => void; who: Open }>({ team: () => {}, who: () => {} });
+export function Team({ tid, short, size = 20 }: { tid: string | null; short?: boolean; size?: number }) { const nav = useContext(Nav); return tid && TD[tid] ? <button className="team-tag" onClick={e => { e.stopPropagation(); nav.team(tid); }} aria-label={TD[tid].name}><Emblem tid={tid} size={size} />{!short && TD[tid].name}</button> : <span className="team-tag dim">{tid ?? 'IBU Cup'}</span>; }
+let names: { n: number; re: RegExp; m: Map<string, Athlete> } | null = null;
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A sentence in which every athlete and team opens. */
+export function Rich({ g, text }: { g: Game; text: string }) {
+  const nav = useContext(Nav), n = Object.keys(g.athletes).length + g.nid; if (!names || names.n !== n) { const m = new Map(Object.values(g.athletes).map(a => [`${a.first} ${a.last}`, a])); names = { n, m, re: new RegExp(`(${[...m.keys(), ...TEAMS.map(t => t.name)].sort((a, b) => b.length - a.length).map(esc).join('|')})`, 'g') }; }
+  return <>{text.split(names.re).map((x, i) => { if (i % 2 === 0) return x; const a = names!.m.get(x), t = TEAMS.find(z => z.name === x); return <button key={i} className="lnk in" onClick={() => (a ? nav.who(a) : t && nav.team(t.tid))}>{x}</button>; })}</>;
+}
 export const Pips = ({ m }: { m: number[] }) => <span className="pips" aria-label={`misses ${m.join('+')}`}>{m.map((v, i) => <i key={i}>{[0, 1, 2, 3, 4].map(k => <b key={k} className={k < 5 - v ? 'hit' : ''} />)}</i>)}</span>;
 export const Rt = ({ v }: { v: number }) => <span className={'rt ' + (v >= 90 ? 'a' : v >= 80 ? 'b' : v >= 70 ? 'c' : 'd')}>{v}</span>;
 export const Seg = ({ v, set, o }: { v: string; set: (x: any) => void; o: [string, string][] }) => <div className="seg" role="group">{o.map(([k, l]) => <button key={k} aria-pressed={v === k} onClick={() => set(k)}>{l}</button>)}</div>;
@@ -34,6 +43,6 @@ export function CapBar({ g, tid }: { g: Game; tid: string }) { const p = payroll
 /** The athlete as a card in team colours. */
 export function Card({ a, g, open, top, main, sub, foot }: { a: Athlete; g: Game; open: Open; top?: any; main?: any; sub?: any; foot?: any }) {
   const t = a.tid ? TD[a.tid] : null;
-  return <div className="pcard" style={{ '--c': t?.color ?? '#4a5a6c', '--c2': t?.color2 ?? '#9fb0c0' } as any}>{top && <span className="pc-top">{top}</span>}<button className="pc-b" onClick={() => open(a)}><Face a={a} age={ageOf(a, Y(g))} size={76} />{main != null && <span className="pc-main">{main}</span>}<strong>{a.first} {a.last}</strong><span className="pc-sub"><Flag nat={a.nat} /> {sub}</span></button><span className="pc-ovr">{ovr(a)}</span>{foot && <div className="pc-foot">{foot}</div>}</div>;
+  return <div className="pcard" style={{ '--c': t?.color ?? '#4a5a6c', '--c2': t?.color2 ?? '#9fb0c0' } as any}>{top && <span className="pc-top">{top}</span>}<button className="pc-b" onClick={() => open(a)}><Face a={a} age={ageOf(a, Y(g))} size={76} />{main != null && <span className="pc-main">{main}</span>}<strong>{a.first} {a.last}</strong></button><span className="pc-sub"><Flag nat={a.nat} /> {sub}</span><span className="pc-ovr">{ovr(a)}</span>{foot && <div className="pc-foot">{foot}</div>}</div>;
 }
 export const status = (g: Game, a: Athlete) => (ill(g, a) ? `Out: ${g.hurt[a.id]}, ${g.out[a.id]} ${g.out[a.id] > 1 ? 'events' : 'event'}` : covering(g, a) ? 'Called up: races the World Cup' : a.res ? 'Reserve: races the IBU Cup' : 'World Cup starter');

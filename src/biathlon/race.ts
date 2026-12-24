@@ -9,26 +9,31 @@ export const DISC: Record<Disc, { name: string; km: { M: number; W: number }; po
 };
 export interface Cond { wind: number; pace: number }
 export const weather = (rng: Rng): Cond => ({ wind: REAL.windSd * rng.normal(), pace: 1 + REAL.paceSd * rng.normal() });
-export interface Row { id: string; tid: string | null; t: number; start: number; miss: number[]; ski: number; range: number; split: number[]; rank: number }
+export interface Row { id: string; tid: string | null; t: number; start: number; miss: number[]; ski: number; range: number; split: number[]; rank: number;
+  /** the race in detail, for the live view: seconds of every lap and every visit to the range, and every shot (1 hit, 0 miss; after the 5th the spares) */
+  d?: { l: number[]; r: number[]; s: string[] } }
 const SPARE = 8.5, FIXED = 60;   // seconds per spare round; per miss in the individual
 
-function leg(a: Athlete, d: Disc, c: Cond, rng: Rng, start: number, form: number) {
-  const D = DISC[d], laps = D.pos.length + 1, km = D.km[a.g] / laps, rel = !!D.rel;
-  let t = start, ski = 0, range = 0; const miss: number[] = [], split: number[] = [];
+/** Seconds one miss costs. In the individual races it is added to the time, elsewhere skied in the loop. */
+export const penalty = (d: Disc, g: G) => (d === 'IN' ? FIXED : d === 'SI' ? 45 : REAL.loop[g] * (d === 'SX' ? 0.5 : 1));
+export const added = (d: Disc) => d === 'IN' || d === 'SI';
+function leg(a: Athlete, disc: Disc, c: Cond, rng: Rng, start: number, form: number) {
+  const D = DISC[disc], laps = D.pos.length + 1, km = D.km[a.g] / laps, rel = !!D.rel;
+  let t = start, ski = 0, range = 0; const miss: number[] = [], split: number[] = [], d: NonNullable<Row['d']> = { l: [], r: [], s: [] }, r1 = (v: number) => Math.round(v * 10) / 10;
   for (let l = 0; l < laps; l++) {
-    const s = km * REAL.perKm[a.g] * c.pace * (1 + a.ski + form + REAL.lapSd * Math.sqrt(laps / 3) * rng.normal());
-    t += s; ski += s;
+    const s = km * REAL.perKm[a.g] * c.pace * (1 + a.ski + (a.form ?? 0) + form + REAL.lapSd * Math.sqrt(laps / 3) * rng.normal());
+    t += s; ski += s; d.l.push(r1(s));
     if (l === laps - 1) break;
-    const p = hitP(a, D.pos[l] === 'S', c.wind); let m = 0;
-    for (let i = 0; i < 5; i++) if (!rng.chance(p)) m++;
+    const p = hitP(a, D.pos[l] === 'S', c.wind); let m = 0, sh = '';
+    for (let i = 0; i < 5; i++) if (!rng.chance(p)) { m++; sh += '0'; } else sh += '1';
     let r = REAL.range[a.g] * (1 + a.range) * Math.exp(REAL.rangeSd * rng.normal());
-    if (rel) { let sp = 3; while (sp > 0 && m > 0) { sp--; r += SPARE; if (rng.chance(p)) m--; } }
-    t += r; range += r; miss.push(m);
-    t += d === 'IN' ? m * FIXED : d === 'SI' ? m * 45 : m * REAL.loop[a.g] * (d === 'SX' ? 0.5 : 1);
+    if (rel) { let sp = 3; while (sp > 0 && m > 0) { sp--; r += SPARE; if (rng.chance(p)) { m--; sh += '1'; } else sh += '0'; } }
+    t += r; range += r; miss.push(m); d.r.push(r1(r)); d.s.push(sh);
+    t += m * penalty(disc, a.g);
     split.push(t);
   }
   split.push(t);
-  return { t, ski, range, miss, split };
+  return { t, ski, range, miss, split, d };
 }
 const rankRows = (rows: Row[]) => { rows.sort((a, b) => a.t - b.t); rows.forEach((r, i) => { r.rank = i + 1; }); return rows; };
 /** gaps: seconds behind at the start of a pursuit */
@@ -38,9 +43,9 @@ export function solo(field: Athlete[], d: Disc, rng: Rng, c: Cond, gaps?: Record
 export function relay(teams: { tid: string; legs: Athlete[] }[], d: Disc, rng: Rng, c: Cond): (Row & { legs: string[] })[] {
   return rankRows(teams.map(x => {
     const form = new Map(x.legs.map(a => [a.id, REAL.daySd * rng.normal()]));
-    let t = 0, ski = 0, range = 0; const miss: number[] = [], split: number[] = [];
-    for (const a of x.legs) { const r = leg(a, d, c, rng, t, form.get(a.id)!); t = r.t; ski += r.ski; range += r.range; miss.push(...r.miss); split.push(t); }
-    return { id: x.tid, tid: x.tid, t, start: 0, miss, ski, range, split, rank: 0, legs: x.legs.map(a => a.id) };
+    let t = 0, ski = 0, range = 0; const miss: number[] = [], split: number[] = [], det: NonNullable<Row['d']> = { l: [], r: [], s: [] };
+    for (const a of x.legs) { const r = leg(a, d, c, rng, t, form.get(a.id)!); t = r.t; ski += r.ski; range += r.range; miss.push(...r.miss); split.push(t); det.l.push(...r.d.l); det.r.push(...r.d.r); det.s.push(...r.d.s); }
+    return { id: x.tid, tid: x.tid, t, start: 0, miss, ski, range, split, d: det, rank: 0, legs: x.legs.map(a => a.id) };
   })) as any;
 }
 /** World Cup points for places 1–40. */
