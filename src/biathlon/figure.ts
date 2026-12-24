@@ -14,7 +14,7 @@ const vert = (p: V3, w: W, m: Mat) => { G.pos.push(...p); const b = [0, 0, 0, 0]
 /** A tube through rings; the material may depend on the ring and the angle (stripes). */
 function tube(rings: { p: V3; rx: number; rz: number; w: W }[], n: number, m: (r: number, a: number) => Mat, cap = true) {
   const at: number[][] = rings.map((r, i) => Array.from({ length: n }, (_, k) => { const a = (k / n) * 6.28318; return vert([r.p[0] + Math.cos(a) * r.rx, r.p[1], r.p[2] + Math.sin(a) * r.rz], r.w, m(i, a)); }));
-  const up = rings[1].p[1] > rings[0].p[1]; for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][(k + 1) % n], c = at[i + 1][k], d = at[i + 1][(k + 1) % n]; up ? G.idx.push(a, c, b, b, c, d) : G.idx.push(a, b, c, b, d, c); }
+  const up = rings[1].p[1] > rings[0].p[1]; for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][(k + 1) % n], c = at[i + 1][k], d = at[i + 1][(k + 1) % n]; up ? G.idx.push(a, c, b, c, d, b) : G.idx.push(a, b, c, b, d, c); }
   if (cap) for (const [i, f] of [[0, !up], [rings.length - 1, up]] as const) { const r = rings[i], c = vert(r.p, r.w, m(i, 0)); for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][(k + 1) % n]; f ? G.idx.push(c, b, a) : G.idx.push(c, a, b); } }
 }
 function ball(c: V3, r: V3, w: W, m: Mat, from = 0, to = 1, n = 12, h = 8) {
@@ -46,6 +46,8 @@ function body() {
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(G.pos), 3)); g.setIndex(G.idx); g.computeVertexNormals(); g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(G.bone.flat()), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(G.wt.flat()), 4)); base = g; return g;
 }
 const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02, side: DoubleSide });
+// clean edges between the colours of a suit: every face takes the colour of one corner
+mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', 'flat varying vec4 vColor;'); s.fragmentShader = s.fragmentShader.replace('#include <color_pars_fragment>', 'flat varying vec4 vColor;'); };
 const INV = REST.map(p => new Matrix4().makeTranslation(-p[0], -p[1], -p[2]));
 
 // ---- poses: everything as numbers, so that one pose can melt into another
@@ -91,9 +93,9 @@ export function shoot(o: Pose, standing: boolean, ph: number, kick: number, calm
     put(o, K.fl, -0.03, 0.08, 0.21); put(o, K.fr, 0.02, 0.08, -0.2); put(o, K.dl, -1, 0, 0.16); put(o, K.dr, -1, 0, -0.1); put(o, K.kl, -1, 0, 0.3); put(o, K.kr, -1, 0, -0.3);
     put(o, K.rp, -0.115 + sx, 1.475 + sy, 0.14 - kick * 0.03); put(o, K.rf, sx * 0.8, kick * 0.02 + sy, 1); put(o, K.ru, 0, 1, 0); put(o, K.hl, -0.1 + sx, 1.385 + sy, 0.29); put(o, K.hr, -0.12 + sx, 1.41 + sy, 0.07); put(o, K.el, 0.15, -1, -0.1); put(o, K.er, -0.8, -0.35, -0.7);
   } else {
-    put(o, K.P, 0, 0.13, -0.42); put(o, K.a1, 0, 0.22, 1); put(o, K.a2, 0, 0.5, 0.88); put(o, K.F, 0, -0.88, 0.5); put(o, K.hf, -0.02, 0.02, 1); put(o, K.hu, 0.1, 1, 0);
+    put(o, K.P, 0, 0.1, -0.42); put(o, K.a1, 0, 0.14, 1); put(o, K.a2, 0, 0.44, 0.9); put(o, K.F, 0, -0.88, 0.5); put(o, K.hf, -0.02, 0.02, 1); put(o, K.hu, 0.1, 1, 0);
     put(o, K.fl, 0.42, 0.1, -1.12); put(o, K.fr, -0.4, 0.1, -1.14); put(o, K.dl, 0.9, 0, -0.42); put(o, K.dr, -0.9, 0, -0.42); put(o, K.kl, 0.4, -0.5, 0); put(o, K.kr, -0.4, -0.5, 0);
-    put(o, K.rp, -0.08 + sx, 0.35 + sy, 0.36 - kick * 0.02); put(o, K.rf, sx * 0.6, kick * 0.015 + sy, 1); put(o, K.ru, 0, 1, 0); put(o, K.hl, -0.05 + sx, 0.29 + sy, 0.66); put(o, K.hr, -0.09 + sx, 0.28 + sy, 0.29); put(o, K.el, 0.5, -1, -0.1); put(o, K.er, -0.9, -0.8, -0.2);
+    put(o, K.rp, -0.08 + sx, 0.285 + sy, 0.36 - kick * 0.02); put(o, K.rf, sx * 0.6, kick * 0.015 + sy, 1); put(o, K.ru, 0, 1, 0); put(o, K.hl, -0.05 + sx, 0.225 + sy, 0.66); put(o, K.hr, -0.09 + sx, 0.215 + sy, 0.29); put(o, K.el, 0.5, -1, -0.1); put(o, K.er, -0.9, -0.8, -0.2);
   }
   put(o, K.ul, 0, 1, 0); put(o, K.ur, 0, 1, 0); put(o, K.tl, 0.75, 0, standing ? -0.5 : -1.1); put(o, K.tr, -0.75, 0, standing ? -0.5 : -1.1); return o;
 }
