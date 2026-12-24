@@ -27,7 +27,7 @@ const head = `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#12303f">
+<meta name="theme-color" content="#0b121b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -50,7 +50,7 @@ if ('serviceWorker' in navigator) {
 writeFileSync('dist/pwa/index.html', head + html + reg);
 writeFileSync('dist/pwa/manifest.webmanifest', JSON.stringify({
   name: 'Biathlon Manager', short_name: 'Biathlon', start_url: './', scope: './', display: 'standalone', orientation: 'any',
-  background_color: '#12303f', theme_color: '#12303f', description: 'Biathlon team manager.',
+  background_color: '#0b121b', theme_color: '#0b121b', description: 'Biathlon team manager.',
   icons: [
     { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

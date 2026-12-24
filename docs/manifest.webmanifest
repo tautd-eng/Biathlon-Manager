@@ -5,8 +5,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#12303f",
-  "theme_color": "#12303f",
+  "background_color": "#0b121b",
+  "theme_color": "#0b121b",
   "description": "Biathlon team manager.",
   "icons": [
     {

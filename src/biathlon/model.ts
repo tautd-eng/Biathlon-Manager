@@ -17,6 +17,7 @@ export interface Athlete {
   res?: boolean; down?: boolean;   // the team's reserve; sent to the IBU Cup
   starts: number;         // races this season
   car: Career[];
+  c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
   gone?: number;          // season after which he retired
 }
 export interface Skill { ski: number; range: number; prone: number; stand: number }
