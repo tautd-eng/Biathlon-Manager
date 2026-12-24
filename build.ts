@@ -16,6 +16,7 @@ const html = `<title>Biathlon Manager</title>
 <style>${css}</style>
 <div id="app"></div>
 <script type="text/csv" id="athletes">${hist}</script>
+<script type="text/csv" id="legends">${readFileSync('data/legends.csv', 'utf8').replace(/</g, '')}</script>
 <script>${js.replace(/<\/script/gi, '<\\/script')}</script>
 `;
 writeFileSync('dist/biathlon-manager.html', html);
