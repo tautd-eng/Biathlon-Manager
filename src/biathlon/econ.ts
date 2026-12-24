@@ -3,8 +3,10 @@ import { Athlete, G, Rng, ageOf, lost, offPeak } from './model';
 import type { Game } from './game';
 import { SQUAD, TEAMS } from './teams';
 import { hash, live, name, tell, peakGuess, setReserve, squad, withRng } from './game';
-export const CAP_EUR = 3_000_000, MIN = 0.01, MAX = 0.3;
-export const eur = (x: number) => { const k = Math.round(x * CAP_EUR / 1000); return Math.abs(k) >= 1000 ? `€${(k / 1000).toFixed(2)}M` : `€${k}k`; };
+/** The dearest athlete costs 17% of the cap: five of the elite and five on the minimum just fit. */
+export const MIN = 0.01, MAX = 0.17;
+/** Money is always shown as a share of the salary cap. */
+export const pct = (x: number) => `${+(x * 100).toFixed(1)}%`;
 const GS: G[] = ['M', 'W'];
 /** The season to be raced next: in the summer that is already the coming one. */
 export const Y = (g: Game) => g.season + (g.phase === 'draft' || g.phase === 'contracts' || g.phase === 'market' ? 1 : 0);
@@ -18,11 +20,11 @@ export function proj(g: Game, a: Athlete, i: number, eye: string) {
 /** What an athlete of this level earns; convex, so one star costs more than two good ones. */
 export const worthOf = (g: Game, x: G, l: number) => MIN + g.eco.k * Math.max(0, g.eco.r[x] - l) ** 1.45;
 export const mkt = (g: Game, x: G, l: number) => Math.min(MAX, worthOf(g, x, l));
-/** Set every summer so that the best 240 athletes together would cost 105% of all the caps (drafted athletes earn less, so payrolls end near 90%). */
+/** Set every summer so that the best 240 athletes together would cost 95% of all the caps: room to build a team of stars, not for everybody to have one. */
 export function setEco(g: Game) {
   const top = Object.fromEntries(GS.map(x => [x, live(g).filter(a => a.g === x).map(lost).sort((p, q) => p - q).slice(0, SQUAD * TEAMS.length)])) as Record<G, number[]>;
   g.eco = { k: 1, r: { M: top.M.at(-1)! + 2, W: top.W.at(-1)! + 2 } };
-  let lo = 0, hi = 0.05; for (let i = 0; i < 50; i++) { g.eco.k = (lo + hi) / 2; const sum = GS.reduce((s, x) => s + top[x].reduce((q, l) => q + mkt(g, x, l), 0), 0); if (sum > 1.05 * TEAMS.length) hi = g.eco.k; else lo = g.eco.k; }
+  let lo = 0, hi = 0.05; for (let i = 0; i < 50; i++) { g.eco.k = (lo + hi) / 2; const sum = GS.reduce((s, x) => s + top[x].reduce((q, l) => q + mkt(g, x, l), 0), 0); if (sum > 0.95 * TEAMS.length) hi = g.eco.k; else lo = g.eco.k; }
 }
 export const YEARS = [1, 2, 3, 4];
 /** The salary he asks for a contract of n seasons. */
@@ -30,7 +32,7 @@ export function ask(g: Game, a: Athlete, n: number) {
   let s = 0; for (let i = 0; i < n; i++) s += mkt(g, a.g, proj(g, a, i, 'ask'));
   return round(Math.max(MIN, (s / n) * (0.95 + 0.12 * hash(`ask${Y(g)}${a.id}`)) * [1.05, 1, 1, 1.04][n - 1]));
 }
-const round = (x: number) => Math.max(MIN, Math.min(MAX, Math.round(x * 600) / 600));   // steps of €5,000
+const round = (x: number) => Math.max(MIN, Math.min(MAX, Math.round(x * 200) / 200));   // steps of half a percent
 export const payroll = (g: Game, tid: string) => squad(g, tid).filter(a => (a.c?.exp ?? 0) >= Y(g)).reduce((s, a) => s + a.c!.sal, 0) + dead(g, tid);
 export const dead = (g: Game, tid: string) => g.dead.filter(d => d.tid === tid && d.s === Y(g)).reduce((s, d) => s + d.sal, 0);
 const signed = (g: Game, tid: string, x: G) => squad(g, tid, x).filter(a => (a.c?.exp ?? 0) >= Y(g));
@@ -47,7 +49,9 @@ export function release(g: Game, id: string) {
   if (a.c && !a.c.rk && a.c.exp >= Y(g) && a.c.sal > MIN) g.dead.push({ tid: a.tid, sal: a.c.sal / 2, s: Y(g), who: name(a) });
   a.tid = null; a.c = undefined; a.res = a.down = false;
 }
-export function resign(g: Game, id: string, n: number) { const a = g.athletes[id], s = ask(g, a, n); if (!a.tid || a.c && a.c.exp >= Y(g) || s > room(g, a.tid) + 1e-9 && s > MIN) return false; put(g, a, a.tid, s, n); return true; }
+/** Some of the better ones want to hear other offers before they sign anywhere, more so on weak teams. */
+export const looksAround = (g: Game, a: Athlete) => { if (!a.tid || mkt(g, a.g, proj(g, a, 0, 'ask')) < 0.05) return false; const q = TEAMS.map(t => [t.tid, squad(g, t.tid).slice(0, 5).reduce((s, z) => s + lost(z), 0)] as const).sort((p, z) => p[1] - z[1]).findIndex(z => z[0] === a.tid) / TEAMS.length; return hash(`look${Y(g)}${a.id}`) < 0.18 + 0.27 * q; };
+export function resign(g: Game, id: string, n: number) { const a = g.athletes[id], s = ask(g, a, n); if (looksAround(g, a)) return false; if (!a.tid || a.c && a.c.exp >= Y(g) || s > room(g, a.tid) + 1e-9 && s > MIN) return false; put(g, a, a.tid, s, n); return true; }
 /** First contracts of a new game, spread over the next four seasons and scaled into the cap. */
 export function firstContracts(g: Game, rng: Rng) {
   for (const t of TEAMS) { const q = squad(g, t.tid); for (const a of q) { const n = 1 + rng.int(ageOf(a, g.season) > 31 ? 2 : 4); a.c = { sal: ask(g, a, n) * (0.88 + 0.2 * rng.next()), exp: g.season + n - 1 }; }
@@ -59,13 +63,14 @@ export function aiContracts(g: Game, tid: string) {
   const v = (a: Athlete) => proj(g, a, 0, tid) * 0.75 + proj(g, a, 2, tid) * 0.25;
   for (const x of GS) { const q = signed(g, tid, x).sort((a, b) => v(a) - v(b)); for (const a of q.splice(SQUAD)) release(g, a.id); }
   for (const a of expiring(g, tid).sort((p, q) => v(p) - v(q))) {
+    if (looksAround(g, a)) continue;
     const q = signed(g, tid, a.g).sort((p, z) => v(p) - v(z)), n = wantYears(a, g), s = ask(g, a, n);
     if (q.length >= SQUAD && v(q[SQUAD - 1]) > v(a) + 6 && q[SQUAD - 1].c!.sal < 0.05) release(g, q[SQUAD - 1].id); else if (q.length >= SQUAD) continue;
     if (s <= room(g, tid) && worthOf(g, a.g, proj(g, a, 0, tid)) > s * 0.8) put(g, a, tid, s, n);
   }
 }
 /** Ended contracts leave, squads above five and five are cut, the market opens. */
-export function openMarket(g: Game) { for (const t of TEAMS) { if (t.tid === g.me) for (const x of GS) for (const a of signed(g, t.tid, x).sort((p, q) => lost(p) - lost(q)).slice(SQUAD)) release(g, a.id); for (const a of expiring(g, t.tid)) { a.tid = null; a.c = undefined; } for (const a of squad(g, t.tid)) if (a.c) delete a.c.rk; } g.phase = 'market'; g.wave = 1; g.bids = []; }
+export function openMarket(g: Game) { for (const t of TEAMS) { if (t.tid === g.me) for (const x of GS) for (const a of signed(g, t.tid, x).sort((p, q) => lost(p) - lost(q)).slice(SQUAD)) release(g, a.id); for (const a of expiring(g, t.tid)) { a.fa = { s: Y(g), tid: t.tid }; a.tid = null; a.c = undefined; a.res = a.down = false; } for (const a of squad(g, t.tid)) if (a.c) delete a.c.rk; } g.phase = 'market'; g.wave = 1; g.bids = []; }
 export const WAVES = 3;
 /** How far below his price an athlete goes as the summer passes. */
 export const softer = (w: number) => [1, 0.85, 0.7, 0.5][w - 1] ?? 0.5;
@@ -79,7 +84,7 @@ function aiBids(g: Game, tid: string, rng: Rng) {
       const o = fa.filter(a => a.g === x && proj(g, a, 0, tid) < lw - 8).map(a => { const n = wantYears(a, g); return { a, n, s: floorAsk(g, a, n), v: proj(g, a, 0, tid) + 3 * rng.normal() }; }).filter(o => o.s <= room2).sort((p, q) => p.v - q.v)[0];
       if (o) g.bids.push({ tid, id: o.a.id, sal: round(Math.min(room2, o.s * (1 + 0.1 * rng.next()))), n: o.n, up: w.id }); continue; }
     const list = fa.filter(a => a.g === x).map(a => { const n = wantYears(a, g), s = floorAsk(g, a, n); return { a, n, s, v: worthOf(g, x, proj(g, a, 0, tid)) - 0.75 * s + 0.012 * rng.normal() }; }).filter(o => o.s <= free).sort((p, q) => q.v - p.v).slice(0, need + 1);
-    for (const o of list) { const s = round(Math.min(free, o.s * (1 + 0.12 * rng.next()))); g.bids.push({ tid, id: o.a.id, sal: s, n: o.n }); } }
+    for (const o of list) { const s = round(Math.min(free, o.s * (1 + 0.12 * rng.next() + (o.s > 0.06 ? 0.3 * Math.max(0, free - o.s) * rng.next() : 0)))); g.bids.push({ tid, id: o.a.id, sal: s, n: o.n }); } }
 }
 /** Everyone answers his offers, the best athletes first. Money counts most, then how strong the team is. */
 export function runWave(g: Game, auto = false) {
@@ -89,10 +94,10 @@ export function runWave(g: Game, auto = false) {
     const strength = new Map(TEAMS.map(t => [t.tid, squad(g, t.tid).slice(0, 5).reduce((s, a) => s + lost(a), 0)])), ranks = [...strength].sort((a, b) => a[1] - b[1]).map(x => x[0]);
     for (const id of [...new Set(g.bids.map(b => b.id))].sort((p, q) => lost(g.athletes[p]) - lost(g.athletes[q]))) {
       const a = g.athletes[id]; if (a.tid) continue;
-      const ok = g.bids.filter(b => b.id === id && b.sal >= floorAsk(g, a, b.n) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= room(g, b.tid) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.12 * ranks.indexOf(b.tid) / TEAMS.length + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
+      const ok = g.bids.filter(b => b.id === id && b.sal >= floorAsk(g, a, b.n) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= room(g, b.tid) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.12 * ranks.indexOf(b.tid) / TEAMS.length + (a.fa?.s === Y(g) && a.fa.tid === b.tid ? 0.04 : 0) + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
       if (!ok.length) { if (mine) g.log.push(`${name(a)} turned your offer down.`); continue; }
       const { b } = ok[0]; if (b.up) release(g, b.up); put(g, a, b.tid, b.sal, b.n);
-      if (mine || a.g && lost(a) < 25) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${eur(b.sal)} a season, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`);
+      if (mine || a.g && lost(a) < 25) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`);
     }
     g.bids = []; g.wave++;
     if (g.wave > WAVES) for (const t of [...ranks].reverse()) if (t !== g.me || auto) fill(g, t);
@@ -156,7 +161,7 @@ export function illegal(g: Game, a: string, b: string, fromA: string[], fromB: s
     const O = out.filter(k => !isPick(k)).map(k => g.athletes[k]), I = inn.filter(k => !isPick(k)).map(k => g.athletes[k]);
     if (g.phase === 'season') for (const x of GS) if (O.filter(z => z.g === x).length !== I.filter(z => z.g === x).length) return 'During the season a trade must swap as many women and as many men: squads stay at five and five.';
     const sal = (z: Athlete) => ((z.c?.exp ?? 0) >= Y(g) ? z.c!.sal : 0), after = payroll(g, t) - O.reduce((s, z) => s + sal(z), 0) + I.reduce((s, z) => s + sal(z), 0);
-    if (after > 1 + 1e-9 && after > payroll(g, t) + 1e-9) return `${teamName(t)} would go over the salary cap by ${eur(after - 1)}.`;
+    if (after > 1 + 1e-9 && after > payroll(g, t) + 1e-9) return `${teamName(t)} would be ${pct(after - 1)} over the salary cap.`;
   }
   return null;
 }
@@ -195,9 +200,9 @@ export function aiTrades(g: Game, rng: Rng, next?: { date: string; ev: string },
 export function swapBlock(g: Game, id: string, outId: string): string | null {
   const a = g.athletes[id], o = g.athletes[outId]; if (!a || !o || a.tid || o.tid !== g.me || a.g !== o.g) return 'Choose whose place he takes.';
   const after = payroll(g, g.me) - o.c!.sal + (o.c!.sal > MIN ? o.c!.sal / 2 : 0) + latePrice(g, a);
-  return after > 1 + 1e-9 && latePrice(g, a) > MIN ? `Over the salary cap by ${eur(after - 1)}.` : null;
+  return after > 1 + 1e-9 && latePrice(g, a) > MIN ? `Over the salary cap by ${pct(after - 1)}.` : null;
 }
 export function swapIn(g: Game, id: string, outId: string) {
   if (swapBlock(g, id, outId)) return false; const a = g.athletes[id], o = g.athletes[outId], res = !!o.res, s = latePrice(g, a);
-  release(g, outId); put(g, a, g.me, s, 1); a.res = a.down = res; tell(g, 'sign', `${name(a)} joins ${teamName(g.me)} for ${eur(s)}; ${name(o)} is released.`, { id: a.id, tid: g.me }); return true;
+  release(g, outId); put(g, a, g.me, s, 1); a.res = a.down = res; tell(g, 'sign', `${name(a)} joins ${teamName(g.me)} for ${pct(s)}; ${name(o)} is released.`, { id: a.id, tid: g.me }); return true;
 }

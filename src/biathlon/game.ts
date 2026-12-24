@@ -16,7 +16,7 @@ export interface Game {
   v: 3; season: number; phase: Phase; me: string; rng: [number, number, number, number]; athletes: Record<string, Athlete>;
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
-  bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; staff: Coach[]; plan: Record<string, string>;
+  bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; staff: Coach[]; plan: Record<string, string>;
 }
 const GS: G[] = ['M', 'W'];
 export const name = (a: Athlete) => `${a.first} ${a.last}`;
@@ -39,7 +39,7 @@ export const tell = (g: Game, k: Kind, t: string, o: { id?: string; tid?: string
 export function setReserve(g: Game, tid: string, x: G, id?: string) { const q = squad(g, tid, x), r = q.find(a => a.id === id) ?? q[SQUAD - 1]; for (const a of q) { a.res = a === r; a.down = a.res; } }
 export function newGame(all: Athlete[], me: string, seed: number, fantasy = false): Game {
   const g: Game = { v: 3, season: 2027, phase: 'season', me, rng: new Rng(seed).s, athletes: {}, done: [], next: 0, out: {}, hurt: {}, past: [], used: {}, nid: 1, news: [], newsN: 0,
-    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {} };
+    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 1 };
   for (const s of [2027, 2028]) addPicks(g, s);
   for (const a of all) g.athletes[a.id] = structuredClone(a);
   setEco(g); withRng(g, rng => newStaff(g, rng)); startTraining(g);

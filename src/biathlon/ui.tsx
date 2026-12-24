@@ -3,7 +3,7 @@ import { createContext, useContext, useState } from 'react';
 import { Athlete, G, ageOf, lost, ovr, rangeR, shotR, skiR } from './model';
 import { DISC } from './race';
 import { Game, Lvl, RaceDef, covering, ill, potential } from './game';
-import { Y, eur, payroll } from './econ';
+import { Y, payroll, pct } from './econ';
 import { TEAMS } from './teams';
 import { Emblem, Face, Flag } from './art';
 export const TD = Object.fromEntries(TEAMS.map(t => [t.tid, t])), GS: G[] = ['W', 'M'];
@@ -36,10 +36,10 @@ export function List({ xs, g, open, act, sex, money, team, limit = 40 }: { xs: A
   const [by, setBy] = useState('ovr'), [all, setAll] = useState(false), cols = ['age', 'ovr', 'pot', 'ski', 'prone', 'stand', 'range', ...(money ? ['sal', 'exp'] : [])], dir = by === 'age' ? 1 : -1;
   const rows = xs.map(a => [COLS[by][1](a, g) * dir + lost(a) / 1e4, a] as const).sort((p, q) => p[0] - q[0]).map(x => x[1]);
   return <><div className="scroll"><table><thead><tr><th>Athlete</th>{team && <th>Team</th>}{sex && <th></th>}{cols.map(k => <th key={k} className="n" aria-sort={by === k ? 'descending' : undefined}><button className="hd" onClick={() => setBy(k)}>{COLS[k][0]}{by === k ? ' ▾' : ''}</button></th>)}{act && <th></th>}</tr></thead><tbody>
-    {(all ? rows : rows.slice(0, limit)).map(a => <tr key={a.id}><td><Who a={a} g={g} open={open} /></td>{team && <td><Team tid={a.tid} /></td>}{sex && <td className={'sex ' + a.g}>{gName(a.g)}</td>}{cols.map(k => { const v = COLS[k][1](a, g); return <td key={k} className="n">{k === 'ovr' || k === 'pot' ? <Rt v={v} /> : k === 'sal' ? (a.c ? eur(v) : '–') : k === 'exp' ? (a.c ? v < Y(g) ? 'ended' : yr(v) : '–') : v}</td>; })}{act && <td className="n">{act(a)}</td>}</tr>)}
+    {(all ? rows : rows.slice(0, limit)).map(a => <tr key={a.id}><td><Who a={a} g={g} open={open} /></td>{team && <td><Team tid={a.tid} /></td>}{sex && <td className={'sex ' + a.g}>{gName(a.g)}</td>}{cols.map(k => { const v = COLS[k][1](a, g); return <td key={k} className="n">{k === 'ovr' || k === 'pot' ? <Rt v={v} /> : k === 'sal' ? (a.c ? pct(v) : '–') : k === 'exp' ? (a.c ? v < Y(g) ? 'ended' : yr(v) : '–') : v}</td>; })}{act && <td className="n">{act(a)}</td>}</tr>)}
   </tbody></table></div>{rows.length > limit && <button className="quiet" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}{!rows.length && <p className="hint">Nobody here.</p>}</>;
 }
-export function CapBar({ g, tid }: { g: Game; tid: string }) { const p = payroll(g, tid); return <div className="cap"><div className={'bar' + (p > 1 ? ' over' : '')}><i style={{ width: `${Math.min(100, p * 100)}%` }} /></div><span>Payroll <strong>{eur(p)}</strong> of {eur(1)} · {p > 1 ? <b className="ill">{eur(p - 1)} over the cap</b> : <>{eur(1 - p)} free</>}</span></div>; }
+export function CapBar({ g, tid }: { g: Game; tid: string }) { const p = payroll(g, tid); return <div className="cap"><div className={'bar' + (p > 1 ? ' over' : '')}><i style={{ width: `${Math.min(100, p * 100)}%` }} /></div><span>Payroll <strong>{pct(p)}</strong> of the cap · {p > 1 ? <b className="ill">{pct(p - 1)} over</b> : <>{pct(1 - p)} free</>}</span></div>; }
 /** The athlete as a card in team colours. */
 export function Card({ a, g, open, top, main, sub, foot }: { a: Athlete; g: Game; open: Open; top?: any; main?: any; sub?: any; foot?: any }) {
   const t = a.tid ? TD[a.tid] : null;

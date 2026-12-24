@@ -4,11 +4,12 @@ import { Athlete, Rng } from './model';
 import { cal, hash, live, tell, withRng } from './game';
 import type { Game } from './game';
 import { TEAMS } from './teams';
+import { setEco } from './econ';
 export type Role = 'ski' | 'shoot' | 'wax';
 export interface Coach { id: string; first: string; last: string; nat: string; g: 'M' | 'W'; role: Role; stars: number; born: number; tid: string | null; exp: number }
 export const ROLES: [Role, string, string][] = [['ski', 'Ski coach', 'Athletes up to 25 gain more speed over the summer.'], ['shoot', 'Shooting coach', 'Athletes up to 30 gain more accuracy over the summer.'], ['wax', 'Head of wax', 'Better skis on race day for the whole team.']];
 /** The staff budget is apart from the salary cap. */
-export const STAFF_BUDGET = 600, PRICE = [0, 40, 90, 160, 250, 360];
+export const STAFF_BUDGET = 100, PRICE = [0, 7, 15, 27, 42, 60];   // percent of the staff budget
 const FIRST = { M: ['Aksel', 'Birger', 'Matteo', 'Lucien', 'Henrik', 'Jonas', 'Pavel', 'Anton', 'Marius', 'Reto', 'Tomaž', 'Eero', 'Kaspar', 'Bastien', 'Ivo', 'Viktor'], W: ['Ingeborg', 'Klara', 'Elisa', 'Margaux', 'Saana', 'Petra', 'Hedda', 'Anja', 'Lenka', 'Oriane', 'Mirjam', 'Ilze'] };
 const LAST: [string, string][] = [['Haugland', 'NOR'], ['Brekken', 'NOR'], ['Lysgaard', 'NOR'], ['Falkenrath', 'GER'], ['Oberbauer', 'GER'], ['Reisinger', 'AUT'], ['Tannegger', 'AUT'], ['Valcourt', 'FRA'], ['Morestel', 'FRA'], ['Bellavista', 'ITA'], ['Plankner', 'ITA'], ['Sundqvist', 'SWE'], ['Almgren', 'SWE'], ['Korpinen', 'FIN'], ['Lahtela', 'FIN'], ['Zahradil', 'CZE'], ['Novotka', 'CZE'], ['Kranjec-Vidic', 'SLO'], ['Aebischer', 'SUI'], ['Ruppen', 'SUI'], ['Saarepuu', 'EST'], ['Ozolnieks', 'LAT'], ['Halytskyi', 'UKR'], ['Brzeski', 'POL']];
 const coach = (g: Game, role: Role, stars: number, rng: Rng): Coach => { const x = rng.chance(0.4) ? 'W' : 'M', [last, nat] = rng.pick(LAST); return { id: `C${g.nid++}`, first: rng.pick(FIRST[x]), last, nat, g: x, role, stars, born: g.season - 36 - rng.int(22), tid: null, exp: 0 }; };
@@ -66,4 +67,6 @@ export function train(g: Game, ev: string) {
 export const strain = (a: Athlete) => 1 + 0.35 * Math.max(0, (a.fat ?? FAT0) - FAT0);
 export function startTraining(g: Game) { for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.45 ? 'steady' : h < 0.85 ? 'big' : 'end'); } }
 /** Games saved before there were coaches and training plans. */
-export function upgrade(g: Game) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } } return g; }
+export function upgrade(g: Game) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
+  if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap
+  return g; }

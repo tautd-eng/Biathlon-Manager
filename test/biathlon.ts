@@ -2,7 +2,7 @@
 import { readFileSync } from 'fs';
 import { parseAthletes, parseLegends, lost, ageOf, ovr } from '../src/biathlon/model';
 import { newGame, runNext, totals, teamTable, toDraft, draftOn, nextSeason, live, squad, solosOf, eligible, freeAgents, name } from '../src/biathlon/game';
-import { aiContracts, capOk, eur, fill, openMarket, payroll, runWave, tradeValue, WAVES } from '../src/biathlon/econ';
+import { aiContracts, capOk, pct, fill, openMarket, payroll, runWave, tradeValue, WAVES } from '../src/biathlon/econ';
 import { TEAMS } from '../src/biathlon/teams';
 const N = +(process.argv[2] ?? 100), Y = +(process.argv[3] ?? 25), all = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), leg = parseLegends(readFileSync('data/legends.csv', 'utf8'));
 const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length, R: any = {}, push = (k: string, v: number) => (R[k] ??= []).push(v), champ: any = { M: {}, W: {} };
@@ -18,7 +18,7 @@ for (let y = 0; y < Y; y++) {
   for (const q of g.draft!) { const a = g.athletes[q.id!]; if (a?.tid) push('zpick ' + String(Math.ceil(q.n / 8)).padStart(2, '0'), 1000 * tradeValue(g, a, a.tid, 0.85)); }
   aiContracts(g, g.me); openMarket(g); const fa = freeAgents(g).length; for (let w = 0; w < WAVES; w++) runWave(g, true); fill(g, g.me);
   const pay = TEAMS.map(t => payroll(g, t.tid)), sal = live(g).filter(a => a.tid).map(a => a.c!.sal).sort((a, b) => b - a);
-  console.log('  market', fa, 'top salaries', sal.slice(0, 4).map(eur).join(' '), 'median', eur(sal[120]), 'payroll', Math.min(...pay).toFixed(2), avg(pay).toFixed(2), Math.max(...pay).toFixed(2), 'over', TEAMS.filter(t => !capOk(g, t.tid)).length, 'trades', g.trades.filter(t => t.s === g.season).length, 'k', g.eco.k.toFixed(5));
+  console.log('  market', fa, 'top salaries', sal.slice(0, 4).map(pct).join(' '), 'median', pct(sal[120]), 'payroll', Math.min(...pay).toFixed(2), avg(pay).toFixed(2), Math.max(...pay).toFixed(2), 'over', TEAMS.filter(t => !capOk(g, t.tid)).length, 'trades', g.trades.filter(t => t.s === g.season).length, 'max paid', sal.filter(z => z >= 0.165).length, 'over10', sal.filter(z => z >= 0.1).length, 'left teams', live(g).filter(a => a.fa?.s === g.season + 1).length, 'elite left', live(g).filter(a => a.fa?.s === g.season + 1 && ovr(a) >= 88).length, 'most elite in a team', Math.max(...TEAMS.map(t => squad(g, t.tid).filter(a => ovr(a) >= 90).length)));
   if (y < 2) console.log(g.trades.slice(0, 5).map(t => '    ' + t.text).join('\n'));
   nextSeason(g, leg); for (const t of TEAMS) for (const x of ['M', 'W'] as const) if (squad(g, t.tid, x).length !== 5) console.log('BAD SQUAD', t.tid, x, squad(g, t.tid, x).length);
 }

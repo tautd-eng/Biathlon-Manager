@@ -20,6 +20,7 @@ export interface Athlete {
   fit?: number; fat?: number;   // training state: fitness and fatigue (staff.ts)
   car: Career[];
   c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
+  fa?: { s: number; tid: string };   // the summer he left this team without a new deal
   gone?: number;          // season after which he retired
 }
 export interface Skill { ski: number; range: number; prone: number; stand: number }
