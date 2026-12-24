@@ -1,20 +1,21 @@
-// Builds dist/biathlon-manager.html: one self-contained page (code + history data).
+// Builds dist/biathlon-manager.html: one self-contained page (code + athletes). The basketball game it grew from still
+// sits in src/ui, src/league, src/ai as the source for the parts to be converted; it is no longer part of the build.
 import { readFileSync, writeFileSync } from 'fs';
 import { mkdirSync } from 'fs';
 mkdirSync('dist/pwa', { recursive: true });
-const r = await Bun.build({ entrypoints: ['src/ui/app.tsx'], minify: !process.env.DEV, target: 'browser', define: { 'process.env.NODE_ENV': (process.env.DEV ? '"development"' : '"production"'), __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') } });
+const r = await Bun.build({ entrypoints: ['src/biathlon/app.tsx'], minify: !process.env.DEV, target: 'browser', define: { 'process.env.NODE_ENV': (process.env.DEV ? '"development"' : '"production"'), __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') } });
 if (!r.success) { console.error(r.logs); process.exit(1); }
 const js = await r.outputs[0].text();
-const css = readFileSync('src/ui/style.css', 'utf8');
-const hist = readFileSync('data/history.json', 'utf8').replace(/</g, '\\u003c');
+const css = readFileSync('src/biathlon/style.css', 'utf8');
+const hist = readFileSync('data/athletes-2027.csv', 'utf8').replace(/</g, '');
 const html = `<title>Biathlon Manager</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Silkscreen&family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>${css}</style>
 <div id="app"></div>
-<script type="application/json" id="hist">${hist}</script>
+<script type="text/csv" id="athletes">${hist}</script>
 <script>${js.replace(/<\/script/gi, '<\\/script')}</script>
 `;
 writeFileSync('dist/biathlon-manager.html', html);
@@ -25,7 +26,7 @@ const head = `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d1320">
+<meta name="theme-color" content="#12303f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -48,7 +49,7 @@ if ('serviceWorker' in navigator) {
 writeFileSync('dist/pwa/index.html', head + html + reg);
 writeFileSync('dist/pwa/manifest.webmanifest', JSON.stringify({
   name: 'Biathlon Manager', short_name: 'Biathlon', start_url: './', scope: './', display: 'standalone', orientation: 'any',
-  background_color: '#0d1320', theme_color: '#0d1320', description: 'Biathlon team manager.',
+  background_color: '#12303f', theme_color: '#12303f', description: 'Biathlon team manager.',
   icons: [
     { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
