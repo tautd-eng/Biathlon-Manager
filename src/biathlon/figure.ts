@@ -1,0 +1,133 @@
+// One athlete in 3D: a single skinned mesh (body, skis, poles, rifle) and the poses – skating, tuck, standing, prone.
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Bone, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Skeleton, SkinnedMesh, SRGBColorSpace, Vector3 } from 'three';
+import type { Look } from './scene';
+type V3 = [number, number, number];
+// bones: pelvis, spine, chest, head, then left/right thigh, shin, foot, upper arm, forearm, hand, pole, and the rifle
+const B = { H: 0, T: 1, C: 2, N: 3, th: 4, sh: 6, ft: 8, ua: 10, fa: 12, ha: 14, po: 16, ri: 18 }, NB = 19;
+const REST: V3[] = [[0, 0.95, 0], [0, 1, 0], [0, 1.22, 0], [0, 1.5, 0], [0.095, 0.92, 0], [-0.095, 0.92, 0], [0.095, 0.49, 0], [-0.095, 0.49, 0], [0.095, 0.08, 0], [-0.095, 0.08, 0], [0.19, 1.42, 0], [-0.19, 1.42, 0], [0.19, 1.13, 0], [-0.19, 1.13, 0], [0.19, 0.87, 0], [-0.19, 0.87, 0], [0.19, 0.85, 0], [-0.19, 0.85, 0], [0, 0, 0]];
+const L1 = 0.43, L2 = 0.41, A1 = 0.29, A2 = 0.26;
+type Mat = 'suit' | 'suit2' | 'dark' | 'skin' | 'hat' | 'hat2' | 'hair' | 'lens' | 'boot' | 'ski' | 'skiB' | 'pole' | 'wood' | 'gun' | 'glove' | 'white';
+interface Part { pos: number[]; idx: number[]; bone: number[][]; wt: number[][]; mat: Mat[] }
+const G: Part = { pos: [], idx: [], bone: [], wt: [], mat: [] };
+type W = [number, number][];
+const vert = (p: V3, w: W, m: Mat) => { G.pos.push(...p); const b = [0, 0, 0, 0], q = [0, 0, 0, 0]; w.forEach(([i, v], k) => { b[k] = i; q[k] = v; }); G.bone.push(b); G.wt.push(q); G.mat.push(m); return G.mat.length - 1; };
+/** A tube through rings; the material may depend on the ring and the angle (stripes). */
+function tube(rings: { p: V3; rx: number; rz: number; w: W }[], n: number, m: (r: number, a: number) => Mat, cap = true) {
+  const at: number[][] = rings.map((r, i) => Array.from({ length: n }, (_, k) => { const a = (k / n) * 6.28318; return vert([r.p[0] + Math.cos(a) * r.rx, r.p[1], r.p[2] + Math.sin(a) * r.rz], r.w, m(i, a)); }));
+  const up = rings[1].p[1] > rings[0].p[1]; for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][(k + 1) % n], c = at[i + 1][k], d = at[i + 1][(k + 1) % n]; up ? G.idx.push(a, c, b, b, c, d) : G.idx.push(a, b, c, b, d, c); }
+  if (cap) for (const [i, f] of [[0, !up], [rings.length - 1, up]] as const) { const r = rings[i], c = vert(r.p, r.w, m(i, 0)); for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][(k + 1) % n]; f ? G.idx.push(c, b, a) : G.idx.push(c, a, b); } }
+}
+function ball(c: V3, r: V3, w: W, m: Mat, from = 0, to = 1, n = 12, h = 8) {
+  const at: number[][] = []; for (let i = 0; i <= h; i++) { const t = (from + ((to - from) * i) / h) * Math.PI; at.push(Array.from({ length: n + 1 }, (_, k) => { const a = (k / n) * 6.28318; return vert([c[0] + r[0] * Math.sin(t) * Math.cos(a), c[1] + r[1] * Math.cos(t), c[2] + r[2] * Math.sin(t) * Math.sin(a)], w, m); })); }
+  for (let i = 0; i < h; i++) for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][k + 1], d = at[i + 1][k], e = at[i + 1][k + 1]; G.idx.push(a, b, d, b, e, d); }
+}
+function box(c: V3, s: V3, w: W, m: Mat) { const f: [V3, V3, V3][] = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]]; for (const [n, u, v] of f) { const q = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => vert([0, 1, 2].map(i => c[i] + ((n[i] + a * u[i] + b * v[i]) * s[i]) / 2) as V3, w, m)); G.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } }
+/** Along z: skis, barrel. */
+function rod(pts: V3[], rx: number[], ry: number[], w: W, m: Mat, n = 8) { const at = pts.map((p, i) => Array.from({ length: n }, (_, k) => { const a = (k / n) * 6.28318; return vert([p[0] + Math.cos(a) * rx[i], p[1] + Math.sin(a) * ry[i], p[2]], w, m); })); for (let i = 0; i + 1 < pts.length; i++) for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][(k + 1) % n], c = at[i + 1][k], d = at[i + 1][(k + 1) % n]; G.idx.push(a, b, c, b, d, c); } }
+let base: BufferGeometry | null = null;
+function body() {
+  if (base) return base; const { H, T, C, N } = B;
+  tube([{ p: [0, 0.83, 0], rx: 0.09, rz: 0.08, w: [[H, 1]] }, { p: [0, 0.88, -0.005], rx: 0.155, rz: 0.115, w: [[H, 1]] }, { p: [0, 0.95, -0.01], rx: 0.165, rz: 0.12, w: [[H, 1]] }, { p: [0, 1.03, 0], rx: 0.145, rz: 0.1, w: [[H, 0.5], [T, 0.5]] }, { p: [0, 1.12, 0.005], rx: 0.14, rz: 0.1, w: [[T, 1]] }, { p: [0, 1.22, 0.01], rx: 0.158, rz: 0.112, w: [[T, 0.5], [C, 0.5]] }, { p: [0, 1.32, 0.012], rx: 0.18, rz: 0.12, w: [[C, 1]] }, { p: [0, 1.4, 0.004], rx: 0.185, rz: 0.108, w: [[C, 1]] }, { p: [0, 1.45, -0.004], rx: 0.14, rz: 0.085, w: [[C, 1]] }, { p: [0, 1.49, 0], rx: 0.07, rz: 0.065, w: [[C, 0.6], [N, 0.4]] }, { p: [0, 1.56, 0.01], rx: 0.055, rz: 0.058, w: [[N, 1]] }], 18, (i, a) => (i < 3 ? 'dark' : i >= 9 ? 'suit2' : i >= 7 ? 'suit2' : Math.abs(Math.cos(a)) > 0.93 ? 'suit2' : 'suit'));
+  for (const s of [0, 1]) { const x = s ? -1 : 1, th = B.th + s, sh = B.sh + s, ft = B.ft + s, ua = B.ua + s, fa = B.fa + s, ha = B.ha + s, po = B.po + s, out = (a: number) => Math.cos(a) * x > 0.9;
+    tube([{ p: [x * 0.085, 0.96, 0], rx: 0.07, rz: 0.09, w: [[H, 0.7], [th, 0.3]] }, { p: [x * 0.092, 0.88, 0], rx: 0.086, rz: 0.1, w: [[H, 0.25], [th, 0.75]] }, { p: [x * 0.095, 0.76, 0.006], rx: 0.079, rz: 0.09, w: [[th, 1]] }, { p: [x * 0.095, 0.62, 0.006], rx: 0.064, rz: 0.071, w: [[th, 1]] }, { p: [x * 0.095, 0.53, 0.004], rx: 0.054, rz: 0.059, w: [[th, 0.8], [sh, 0.2]] }, { p: [x * 0.095, 0.48, 0.004], rx: 0.052, rz: 0.057, w: [[th, 0.4], [sh, 0.6]] }, { p: [x * 0.095, 0.41, -0.006], rx: 0.053, rz: 0.058, w: [[sh, 1]] }, { p: [x * 0.095, 0.33, -0.012], rx: 0.054, rz: 0.059, w: [[sh, 1]] }, { p: [x * 0.095, 0.2, -0.004], rx: 0.041, rz: 0.043, w: [[sh, 1]] }, { p: [x * 0.095, 0.1, 0], rx: 0.036, rz: 0.04, w: [[sh, 0.6], [ft, 0.4]] }], 12, (_, a) => (out(a) ? 'suit' : 'dark'));
+    tube([{ p: [x * 0.15, 1.465, 0], rx: 0.03, rz: 0.035, w: [[C, 0.8], [ua, 0.2]] }, { p: [x * 0.182, 1.44, 0], rx: 0.055, rz: 0.06, w: [[C, 0.4], [ua, 0.6]] }, { p: [x * 0.192, 1.38, 0], rx: 0.058, rz: 0.062, w: [[ua, 1]] }, { p: [x * 0.19, 1.27, 0], rx: 0.048, rz: 0.052, w: [[ua, 1]] }, { p: [x * 0.19, 1.17, 0], rx: 0.041, rz: 0.043, w: [[ua, 0.8], [fa, 0.2]] }, { p: [x * 0.19, 1.12, 0], rx: 0.04, rz: 0.042, w: [[ua, 0.35], [fa, 0.65]] }, { p: [x * 0.19, 1.04, 0], rx: 0.04, rz: 0.042, w: [[fa, 1]] }, { p: [x * 0.19, 0.9, 0], rx: 0.029, rz: 0.031, w: [[fa, 1]] }], 10, (i, a) => (i < 2 ? 'suit2' : out(a) ? 'suit2' : 'suit'));
+    ball([x * 0.19, 0.845, 0.008], [0.036, 0.052, 0.045], [[ha, 1]], 'glove');
+    ball([x * 0.095, 0.075, 0.045], [0.046, 0.058, 0.135], [[ft, 1]], 'boot'); tube([{ p: [x * 0.095, 0.07, -0.02], rx: 0.044, rz: 0.055, w: [[ft, 1]] }, { p: [x * 0.095, 0.17, -0.01], rx: 0.045, rz: 0.05, w: [[ft, 0.5], [sh, 0.5]] }], 10, () => 'boot');
+    rod([[x * 0.095, 0.024, -0.82], [x * 0.095, 0.014, -0.7], [x * 0.095, 0.02, 0], [x * 0.095, 0.014, 0.75], [x * 0.095, 0.035, 0.95], [x * 0.095, 0.085, 1.08]], [0.018, 0.022, 0.023, 0.022, 0.02, 0.008], [0.004, 0.007, 0.013, 0.007, 0.004, 0.002], [[ft, 1]], 'ski');
+    box([x * 0.095, 0.0345, 0.35], [0.034, 0.003, 0.5], [[ft, 1]], 'skiB'); box([x * 0.095, 0.0265, -0.45], [0.034, 0.003, 0.4], [[ft, 1]], 'skiB');
+    tube([{ p: [x * 0.19, 0.91, 0], rx: 0.014, rz: 0.014, w: [[po, 1]] }, { p: [x * 0.19, 0.76, 0], rx: 0.012, rz: 0.012, w: [[po, 1]] }], 6, () => 'gun'); tube([{ p: [x * 0.19, 0.77, 0], rx: 0.0085, rz: 0.0085, w: [[po, 1]] }, { p: [x * 0.19, -0.58, 0], rx: 0.0055, rz: 0.0055, w: [[po, 1]] }], 6, () => 'pole'); tube([{ p: [x * 0.19, -0.5, 0.01], rx: 0.004, rz: 0.004, w: [[po, 1]] }, { p: [x * 0.19, -0.53, 0.014], rx: 0.03, rz: 0.042, w: [[po, 1]] }], 8, () => 'white');
+  }
+  const n: W = [[N, 1]]; ball([0, 1.645, 0.018], [0.075, 0.108, 0.09], n, 'skin', 0, 1, 16, 12); ball([0, 1.628, 0.104], [0.012, 0.02, 0.016], n, 'skin', 0, 1, 8, 6);
+  ball([0, 1.655, 0.002], [0.086, 0.115, 0.1], n, 'hair', 0, 0.62, 16, 8); ball([0, 1.66, 0.003], [0.0895, 0.118, 0.104], n, 'hat', 0, 0.44, 18, 8); tube([{ p: [0, 1.655, 0.004], rx: 0.0905, rz: 0.1055, w: n }, { p: [0, 1.695, 0.004], rx: 0.089, rz: 0.1035, w: n }], 18, () => 'hat2', false);
+  // sports glasses: a curved shield
+  { const row: number[][] = [0, 1].map(k => Array.from({ length: 9 }, (_, i) => { const a = -1.05 + (i / 8) * 2.1; return vert([Math.sin(a) * 0.083, 1.632 + k * 0.034, 0.012 + Math.cos(a) * 0.1], n, 'lens'); })); for (let i = 0; i < 8; i++) G.idx.push(row[0][i], row[0][i + 1], row[1][i], row[0][i + 1], row[1][i + 1], row[1][i]); }
+  // rifle, muzzle along +z, the origin at the grip
+  const r: W = [[B.ri, 1]]; box([0, -0.035, -0.2], [0.032, 0.11, 0.2], r, 'wood'); box([0, 0, -0.03], [0.034, 0.06, 0.22], r, 'wood'); box([0, -0.005, 0.2], [0.04, 0.05, 0.3], r, 'wood'); box([0, -0.07, -0.07], [0.03, 0.1, 0.04], r, 'wood'); box([0, -0.06, 0.14], [0.026, 0.075, 0.05], r, 'gun'); box([0, 0.035, 0.05], [0.026, 0.03, 0.26], r, 'gun'); rod([[0, 0.035, 0.1], [0, 0.035, 0.78]], [0.01, 0.0085], [0.01, 0.0085], r, 'gun'); rod([[0, 0.07, -0.02], [0, 0.07, 0.07]], [0.014, 0.014], [0.014, 0.014], r, 'gun'); rod([[0, 0.055, 0.72], [0, 0.055, 0.77]], [0.013, 0.013], [0.013, 0.013], r, 'gun'); for (let i = 0; i < 3; i++) box([0.028, -0.01, 0.16 + i * 0.06], [0.016, 0.05, 0.045], r, 'white');
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(G.pos), 3)); g.setIndex(G.idx); g.computeVertexNormals(); g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(G.bone.flat()), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(G.wt.flat()), 4)); base = g; return g;
+}
+const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02, side: DoubleSide });
+const INV = REST.map(p => new Matrix4().makeTranslation(-p[0], -p[1], -p[2]));
+
+// ---- poses: everything as numbers, so that one pose can melt into another
+/** pelvis, spine up, chest up, chest forward, head forward, head up, feet (pos, dir), hands, elbow and knee hints, pole tips, rifle (pos, dir, up) */
+const K = { P: 0, a1: 3, a2: 6, F: 9, hf: 12, hu: 15, fl: 18, fr: 21, dl: 24, dr: 27, hl: 30, hr: 33, el: 36, er: 39, kl: 42, kr: 45, tl: 48, tr: 51, rp: 54, rf: 57, ru: 60, ul: 63, ur: 66 }, SIZE = 69;
+export type Pose = Float32Array;
+const put = (o: Pose, k: number, x: number, y: number, z: number) => { o[k] = x; o[k + 1] = y; o[k + 2] = z; };
+export const newPose = (): Pose => new Float32Array(SIZE);
+const TAU = Math.PI * 2, sm = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** The rifle rides on the back, muzzle up and to the left. */
+function sling(o: Pose) { const c = [0, 1, 2].map(i => o[K.P + i] + o[K.a1 + i] * 0.27), a = [0, 1, 2].map(i => o[K.a2 + i]), f = [0, 1, 2].map(i => o[K.F + i]); put(o, K.rp, c[0] + a[0] * 0 - f[0] * 0.15 - 0.02, c[1] - f[1] * 0.15, c[2] - f[2] * 0.15); const s = [a[1] * f[2] - a[2] * f[1], a[2] * f[0] - a[0] * f[2], a[0] * f[1] - a[1] * f[0]]; put(o, K.rf, a[0] + s[0] * 0.18, a[1] + s[1] * 0.18, a[2] + s[2] * 0.18); put(o, K.ru, -f[0], -f[1], -f[2]); }
+/** Skating: ph = phase of the full cycle, climb 0..1 (short, steep, one pole push a cycle) – 0 is the fast one-skate. */
+export function skate(o: Pose, ph: number, climb: number): Pose {
+  const q = (((ph / TAU) % 1) + 1) % 1, sway = Math.cos((q - 0.2) * TAU), amp = mix(0.13, 0.09, climb), half = climb > 0.5 ? q : (q * 2) % 1;
+  // the arms: planted at 0, pushed through by 0.42, brought forward again
+  const push = half < 0.42 ? sm(half / 0.42) : 1 - sm((half - 0.42) / 0.58), lean = mix(0.42, 0.62, climb) + 0.3 * push - 0.06, px = sway * amp, py = 0.86 - mix(0.02, 0.06, climb) - 0.055 * push + 0.02 * Math.cos(q * TAU * 2);
+  put(o, K.P, px, py, -0.1 - 0.06 * push); put(o, K.a1, -sway * 0.05, Math.cos(lean * 0.8), Math.sin(lean * 0.8)); put(o, K.a2, -sway * 0.08, Math.cos(lean * 1.15), Math.sin(lean * 1.15)); const tw = sway * 0.12; put(o, K.F, tw, -Math.sin(lean * 1.15), Math.cos(lean * 1.15)); put(o, K.hf, tw * 0.5, -0.12 - 0.1 * push, 1); put(o, K.hu, 0, 1, 0.12);
+  const v = mix(0.2, 0.42, climb);
+  for (const s of [1, -1]) { const l = s > 0, c = (q + (l ? 0 : 0.5)) % 1; let x, y, z; if (c < 0.58) { const t = c / 0.58, e = t < 0.45 ? 0.12 * (t / 0.45) : 0.12 + 0.88 * sm((t - 0.45) / 0.55); x = s * (0.07 + mix(0.34, 0.36, climb) * e) + (1 - e) * px * 0.75; y = 0.08; z = 0.1 - mix(0.3, 0.42, climb) * e; } else { const t = sm((c - 0.58) / 0.42); x = mix(s * mix(0.41, 0.43, climb), s * 0.07 + px * 0.75, t); y = 0.08 + 0.15 * Math.sin(Math.PI * t); z = mix(mix(-0.2, -0.32, climb), 0.1, t); }
+    put(o, l ? K.fl : K.fr, x, y, z); const lift = c > 0.58 ? Math.sin(Math.PI * sm((c - 0.58) / 0.42)) : 0; put(o, l ? K.dl : K.dr, s * v, lift * 0.12, 1); put(o, l ? K.ul : K.ur, c < 0.58 ? -s * 0.18 * sm(c / 0.58) : 0, 1, 0); put(o, l ? K.kl : K.kr, s * 0.25, 0, 1);
+    // the hand from in front of the face to behind the hip; the pole tip stays in the snow while it pushes
+    const hx = s * mix(0.2, 0.27, push) + px, hy = mix(1.3 - 0.1 * climb, 0.74, push), hz = mix(0.42, -0.42, push); put(o, l ? K.hl : K.hr, hx, hy + (half > 0.42 ? 0.1 * Math.sin(Math.PI * (half - 0.42) / 0.58) : 0), hz); put(o, l ? K.el : K.er, s * 0.75, -0.25, -0.6);
+    const pushT = half < 0.42 ? half / 0.42 : 0; if (half < 0.42) put(o, l ? K.tl : K.tr, s * 0.42 + px, 0, mix(0.12, -1.45, pushT)); else { const t = (half - 0.42) / 0.58; put(o, l ? K.tl : K.tr, s * mix(0.42, 0.4, t) + px, 0.32 * Math.sin(Math.PI * t), mix(-1.45, 0.02, sm(t))); } }
+  sling(o); return o;
+}
+/** Downhill: low, hands in front, poles under the arms. */
+export function tuck(o: Pose, ph: number): Pose {
+  const b = 0.012 * Math.sin(ph * 1.7); put(o, K.P, 0, 0.64 + b, -0.24); put(o, K.a1, 0, 0.42, 0.9); put(o, K.a2, 0, 0.2, 0.98); put(o, K.F, 0, -0.98, 0.2); put(o, K.hf, 0, 0.02, 1); put(o, K.hu, 0, 1, 0);
+  for (const s of [1, -1]) { const l = s > 0; put(o, l ? K.fl : K.fr, s * 0.13, 0.08, 0.02 + s * 0.05); put(o, l ? K.dl : K.dr, 0, 0, 1); put(o, l ? K.ul : K.ur, 0, 1, 0); put(o, l ? K.kl : K.kr, s * 0.12, 0, 1); put(o, l ? K.hl : K.hr, s * 0.09, 0.86 + b, 0.62); put(o, l ? K.el : K.er, s * 0.35, -1, 0); put(o, l ? K.tl : K.tr, s * 0.34, 0.82, -0.9); }
+  sling(o); return o;
+}
+/** Waiting for the start, or out of breath behind the line. */
+export function stand(o: Pose, ph: number, tired = 0): Pose {
+  const b = Math.sin(ph * 0.45) * 0.01, lean = 0.12 + tired * 0.75; put(o, K.P, 0, 0.9 - tired * 0.06, -0.02 - tired * 0.16); put(o, K.a1, 0, Math.cos(lean * 0.9), Math.sin(lean * 0.9)); put(o, K.a2, 0, Math.cos(lean * 1.2 + b), Math.sin(lean * 1.2 + b)); put(o, K.F, 0, -Math.sin(lean * 1.2), Math.cos(lean * 1.2)); put(o, K.hf, 0.12 * Math.sin(ph * 0.13), -0.05 - tired * 0.6, 1); put(o, K.hu, 0, 1, tired * 0.5);
+  for (const s of [1, -1]) { const l = s > 0; put(o, l ? K.fl : K.fr, s * 0.12, 0.08, s * 0.06); put(o, l ? K.dl : K.dr, s * 0.03, 0, 1); put(o, l ? K.ul : K.ur, 0, 1, 0); put(o, l ? K.kl : K.kr, s * 0.1, 0, 1); put(o, l ? K.hl : K.hr, s * mix(0.24, 0.14, tired), mix(1.06, 0.6, tired) + b, mix(0.3, 0.22, tired)); put(o, l ? K.el : K.er, s * 0.5, -0.3, -0.8); put(o, l ? K.tl : K.tr, s * 0.34, 0, 0.3); }
+  sling(o); return o;
+}
+/** Shooting positions: targets lie along +z. kick 0..1 right after a shot, wob = heart beat and breath. */
+export function shoot(o: Pose, standing: boolean, ph: number, kick: number, calm: number): Pose {
+  const w = (standing ? 0.008 : 0.0025) * (1.4 - calm), sx = Math.sin(ph * 0.9) * w, sy = Math.sin(ph * 0.61 + 1) * w;
+  if (standing) {   // left side to the targets, chest to the right, elbow on the hip
+    put(o, K.P, 0.02, 0.92, 0); put(o, K.a1, 0.05, 1, -0.06); put(o, K.a2, 0.04, 1, -0.2); put(o, K.F, -0.97, 0, 0.25); put(o, K.hf, -0.12, -0.03, 1); put(o, K.hu, 0.14, 1, 0);
+    put(o, K.fl, -0.03, 0.08, 0.21); put(o, K.fr, 0.02, 0.08, -0.2); put(o, K.dl, -1, 0, 0.16); put(o, K.dr, -1, 0, -0.1); put(o, K.kl, -1, 0, 0.3); put(o, K.kr, -1, 0, -0.3);
+    put(o, K.rp, -0.115 + sx, 1.475 + sy, 0.14 - kick * 0.03); put(o, K.rf, sx * 0.8, kick * 0.02 + sy, 1); put(o, K.ru, 0, 1, 0); put(o, K.hl, -0.1 + sx, 1.385 + sy, 0.29); put(o, K.hr, -0.12 + sx, 1.41 + sy, 0.07); put(o, K.el, 0.15, -1, -0.1); put(o, K.er, -0.8, -0.35, -0.7);
+  } else {
+    put(o, K.P, 0, 0.13, -0.42); put(o, K.a1, 0, 0.22, 1); put(o, K.a2, 0, 0.5, 0.88); put(o, K.F, 0, -0.88, 0.5); put(o, K.hf, -0.02, 0.02, 1); put(o, K.hu, 0.1, 1, 0);
+    put(o, K.fl, 0.42, 0.1, -1.12); put(o, K.fr, -0.4, 0.1, -1.14); put(o, K.dl, 0.9, 0, -0.42); put(o, K.dr, -0.9, 0, -0.42); put(o, K.kl, 0.4, -0.5, 0); put(o, K.kr, -0.4, -0.5, 0);
+    put(o, K.rp, -0.08 + sx, 0.35 + sy, 0.36 - kick * 0.02); put(o, K.rf, sx * 0.6, kick * 0.015 + sy, 1); put(o, K.ru, 0, 1, 0); put(o, K.hl, -0.05 + sx, 0.29 + sy, 0.66); put(o, K.hr, -0.09 + sx, 0.28 + sy, 0.29); put(o, K.el, 0.5, -1, -0.1); put(o, K.er, -0.9, -0.8, -0.2);
+  }
+  put(o, K.ul, 0, 1, 0); put(o, K.ur, 0, 1, 0); put(o, K.tl, 0.75, 0, standing ? -0.5 : -1.1); put(o, K.tr, -0.75, 0, standing ? -0.5 : -1.1); return o;
+}
+export function blend(o: Pose, a: Pose, b: Pose, t: number): Pose { for (let i = 0; i < SIZE; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; }
+
+const _x = new Vector3(), _y = new Vector3(), _z = new Vector3();
+/** Two bones to a target: where the knee or the elbow goes. */
+const mid = new Vector3(), end = new Vector3(), dir = new Vector3(), hint = new Vector3(), from = new Vector3();
+function bend(a: number, b: number) { dir.subVectors(end, from); let d = dir.length(); const m = (a + b) * 0.998; dir.divideScalar(d || 1); if (d > m) { d = m; end.copy(from).addScaledVector(dir, d); } const lo = Math.abs(a - b) + 0.02; if (d < lo) d = lo; const k = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - k * k)); hint.addScaledVector(dir, -hint.dot(dir)); if (hint.lengthSq() < 1e-8) hint.set(0, 0, 1); hint.normalize(); mid.copy(from).addScaledVector(dir, k).addScaledVector(hint, h); }
+export class Figure {
+  mesh: SkinnedMesh; bones: Bone[]; key = ''; private geo: BufferGeometry; private col: BufferAttribute; private bib: Mesh; private tex: CanvasTexture; private cv: HTMLCanvasElement; private poles = true;
+  constructor() {
+    const b = body(); this.geo = new BufferGeometry(); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) this.geo.setAttribute(k, b.getAttribute(k)); this.geo.setIndex(b.index); this.col = new BufferAttribute(new Float32Array(G.mat.length * 3), 3); this.geo.setAttribute('color', this.col);
+    this.bones = REST.map(() => { const q = new Bone(); q.matrixAutoUpdate = false; return q; }); this.mesh = new SkinnedMesh(this.geo, mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; for (const q of this.bones) this.mesh.add(q); this.mesh.bind(new Skeleton(this.bones, INV), new Matrix4());
+    this.cv = document.createElement('canvas'); this.cv.width = 128; this.cv.height = 128; this.tex = new CanvasTexture(this.cv); this.tex.colorSpace = SRGBColorSpace; const p = new PlaneGeometry(0.25, 0.24, 6, 1), a = p.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i); a.setZ(i, 0.147 - x * x * 3.4); a.setY(i, a.getY(i) + 0.04); } p.computeVertexNormals(); this.bib = new Mesh(p, new MeshStandardMaterial({ map: this.tex, roughness: 0.8 })); this.bones[B.C].add(this.bib);
+  }
+  /** Clothes: team colours, skin, hair, bib number. */
+  dress(L: Look, no: string, key: string) {
+    if (this.key === key) return; this.key = key; const c = (s: string, k = 1) => { const q = new Color(s); return [q.r * k, q.g * k, q.b * k]; }, C: Record<Mat, number[]> = { suit: c(L.c1), suit2: c(L.c2), dark: c(L.c1, 0.05).map((v, i) => v + [0.012, 0.014, 0.022][i]), skin: c(L.skin), hat: L.hat ? c(L.c1) : c(L.hair), hat2: L.hat ? c(L.c2) : c(L.c1), hair: c(L.hair), lens: c('#ff7a2a', 0.8), boot: c('#1b1f26'), ski: c('#22262e'), skiB: c(L.c1), pole: c('#23282f'), wood: c('#7a4a24'), gun: c('#14171c'), glove: c('#15191f'), white: c('#f4f6f8') };
+    for (let i = 0; i < G.mat.length; i++) this.col.setXYZ(i, ...(C[G.mat[i]] as V3)); this.col.needsUpdate = true;
+    const x = this.cv.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128); x.fillStyle = L.c1; x.fillRect(0, 0, 128, 22); x.fillRect(0, 112, 128, 16); x.fillStyle = '#10141a'; x.font = "700 86px 'Barlow Condensed','Arial Narrow',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(no, 64, 70); this.tex.needsUpdate = true; this.mesh.scale.setScalar(L.w ? 0.94 : 1);
+  }
+  private set(i: number, p: Vector3, down: Vector3, fwd: Vector3) { _y.copy(down).negate().normalize(); _z.copy(fwd).addScaledVector(_y, -fwd.dot(_y)); if (_z.lengthSq() < 1e-7) _z.set(0, 0, 1); _z.normalize(); _x.crossVectors(_y, _z); const m = this.bones[i].matrix; m.makeBasis(_x, _y, _z); m.setPosition(p); }
+  pose(o: Pose) {
+    const v = (k: number, t: Vector3) => t.set(o[k], o[k + 1], o[k + 2]), P = v(K.P, new Vector3()), a1 = v(K.a1, new Vector3()).normalize(), a2 = v(K.a2, new Vector3()).normalize(), F = v(K.F, new Vector3()).normalize(), t1 = new Vector3(), t2 = new Vector3(), dn = new Vector3();
+    const up = t1.set(0, 1, 0).multiplyScalar(0.35).add(a1).normalize().clone(); if (P.y < 0.4) up.copy(a1);
+    this.set(B.H, P, dn.copy(up).negate(), F); const sp = P.clone().addScaledVector(up, 0.05); this.set(B.T, sp, dn.copy(a1).negate(), F); const ch = sp.clone().addScaledVector(a1, 0.22); this.set(B.C, ch, dn.copy(a2).negate(), F); const X = new Vector3().crossVectors(a2, F).normalize(), hd = ch.clone().addScaledVector(a2, 0.28); v(K.hu, t1).normalize(); v(K.hf, t2); this.set(B.N, hd, dn.copy(t1).negate(), t2);
+    const HX = new Vector3().crossVectors(up, F).normalize();
+    for (const s of [0, 1]) { const x = s ? -1 : 1;
+      from.copy(P).addScaledVector(HX, x * 0.095).addScaledVector(up, -0.03); v(s ? K.fr : K.fl, end); v(s ? K.kr : K.kl, hint); const kn = hint.clone(); bend(L1, L2); this.set(B.th + s, from, dn.subVectors(mid, from), kn); this.set(B.sh + s, mid, dn.subVectors(end, mid), kn); v(s ? K.ur : K.ul, t1).normalize(); v(s ? K.dr : K.dl, t2); this.set(B.ft + s, end, dn.copy(t1).negate(), t2);
+      from.copy(ch).addScaledVector(a2, 0.2).addScaledVector(X, x * 0.19); v(s ? K.hr : K.hl, end); v(s ? K.er : K.el, hint); const eh = hint.clone().negate(); bend(A1, A2); this.set(B.ua + s, from, dn.subVectors(mid, from), eh); this.set(B.fa + s, mid, dn.subVectors(end, mid), eh); this.set(B.ha + s, end, dn.subVectors(end, mid), eh);
+      v(s ? K.tr : K.tl, t1); if (this.poles) this.set(B.po + s, end, dn.subVectors(t1, end), t2.set(0, 0, 1)); else { const g = new Vector3(x * 0.72, 0.02, P.y < 0.4 ? -0.9 : -0.55); this.set(B.po + s, g, dn.set(0.05 * x, 0, -1), t2.set(0, 1, 0)); } }
+    v(K.rp, t1); v(K.ru, t2); this.set(B.ri, t1, dn.copy(t2).negate(), v(K.rf, new Vector3()));
+  }
+  /** Poles in the hands, or lying beside the mat. */
+  hold(on: boolean) { this.poles = on; }
+}

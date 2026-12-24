@@ -13,7 +13,7 @@ const POS = [0.34, 0.7];   // intermediate times on every lap
 export interface Course { h: (u: number) => number; slope: (u: number) => number; u: (T: number, mid: number, f: number) => number; f: (T: number, mid: number, u: number) => number }
 export function courseOf(place: string, lapM: number): Course {
   const s = (k: string) => hash(place + k), z = (0.62 * lapM) / 3300, A = [(16 + 10 * s('a')) * z, (8 + 6 * s('b')) * z, (3 + 2 * s('c')) * z], P = [6.28 * s('p'), 6.28 * s('q'), 6.28 * s('r')], K = [2, 5, 11];
-  const flat = (u: number) => Math.min(1, u / 0.05, (1 - u) / 0.05);    // level around the range
+  const flat = (u: number) => { const d = (Math.min(u, 1 - u) * lapM - 45) / (0.1 * lapM), v = Math.max(0, Math.min(1, d)); return v * v * (3 - 2 * v); };    // level around the range
   const raw = (u: number) => A.reduce((q, a, i) => q + a * (Math.sin(6.283 * K[i] * u + P[i]) - Math.sin(P[i])), 0), h = (u: number) => raw(u) * flat(u), slope = (u: number) => (h(Math.min(1, u + 0.002)) - h(Math.max(0, u - 0.002))) / (lapM * 0.004);
   const N = 400, T = [0], C = [0]; for (let i = 0; i < N; i++) { const q = slope((i + 0.5) / N); T.push(T[i] + 1 / Math.max(0.45, Math.min(2, 1 - q * 5))); C.push(C[i] + Math.max(0, q - 0.015) + 1e-5); } const S = T[N], K1 = C[N];
   // everybody needs the same time on the flat and downhill; what he is faster or slower than the middle of the field falls on the climbs
@@ -48,8 +48,8 @@ export function liveOf(r: Done, g: Game): Live {
     return { x, bib: order ? order.get(x.id)! + 1 : d === 'PU' ? 0 : x.rank, start, end: t, segs, cp, at, who: lg ?? [x.id] } as Racer;
   });
   if (!order) [...racers].sort((a, b) => a.start - b.start || hash(a.x.id) - hash(b.x.id)).forEach((q, i) => { q.bib = i + 1; });
-  // lanes as in the rules: by bib number at the first shooting of a mass start or relay, afterwards in the order of arrival; any free one with single starts
-  if (interval) for (const q of racers) for (const s of q.segs) { if (s.k === 'range') s.lane = 1 + Math.floor(hash(`${q.x.id}${s.stage}lane`) * 30); }
+  // lanes as in the rules: by bib number at the first shooting of a mass start or relay, afterwards in the order of arrival; the first free one with single starts
+  if (interval) { const free = Array(31).fill(-1e9); racers.flatMap(q => q.segs.filter(s => s.k === 'range')).sort((p, q) => p.t0 - q.t0).forEach(s => { let l = 1; while (l < 30 && free[l] > s.t0) l++; s.lane = l; free[l] = s.t1 + 4; }); }   // the first free one, they stand close together
   else for (let st = 0; st < (per - 1) * legs; st++) racers.map(q => [q, q.segs.find(s => s.k === 'range' && s.stage === st)!] as const).filter(z => z[1]).sort((a, b) => a[1].t0 - b[1].t0).forEach(([q, s], i) => { s.lane = st === 0 && d !== 'PU' ? ((q.bib - 1) % 30) + 1 : (i % 30) + 1; });
   return { r, racers, checks, lapM: lapKm * 1000, laps: per, legs, interval, end: Math.max(...racers.map(q => q.end)), t0: -8, g: r.def.g };
 }
@@ -70,3 +70,9 @@ export const table = (L: Live, j: number, t: number) => L.racers.filter(q => q.a
 export const dist = (q: Racer, t: number, c: Course) => { const w = where(q, t, c); if (w.k === 'wait') return -1; if (w.k === 'done') return 1e4 - q.cp.at(-1)! / 1e3; const s = w.seg!; return s.leg * 100 + s.lap * 10 + (w.k === 'ski' ? w.u * 8 : w.k === 'range' ? 8 + w.f : 9 + w.f * 0.99); };
 /** Metres covered on skis, to see who is near whom on the road. */
 export const metres = (L: Live, w: Where) => (w.seg ? (w.seg.leg * L.laps + w.seg.lap + w.u) * L.lapM : 0);
+/** The five targets at this moment: up, down or missed (a spare can still bring it down). */
+export function targets(q: Racer, s: Seg, t: number) {
+  const S = shotsOf(q, s.stage), n = S.length, at = S.split('').map((_, i) => shotTime(s, i, n)), fired = at.filter(z => z <= t).length, st: ('up' | 'hit' | 'miss')[] = ['up', 'up', 'up', 'up', 'up']; let last = -1;
+  for (let i = 0; i < fired; i++) if (i < 5) { st[i] = S[i] === '1' ? 'hit' : 'miss'; last = i; } else { const j = st.indexOf('miss'); if (S[i] === '1' && j >= 0) { st[j] = 'hit'; } last = j; }
+  return { st, fired, n, last, since: fired ? t - at[fired - 1] : 99, spares: Math.max(0, fired - 5), over: fired === n };
+}

@@ -52,9 +52,9 @@ function num(c: Ctx, x: number, y: number, u: number, b: string) { c.fillStyle =
 
 export interface View { L: Live; course: Course; t: number; me: string; looks: Map<string, Look>; names: (q: Racer, leg: number) => string; ranks: Map<Racer, number>; cond: Cond; stride: number; zoom: number; W: number; H: number; shot: Shot }
 /** What the picture shows: the range with its lanes, a group on the course, two rivals side by side, or one chosen athlete. */
-export interface Shot { k: 'range' | 'group' | 'duel' | 'follow'; lanes: (Racer | null)[]; who: Racer[]; cam: number[]; s: number; cut: number; passes: Map<Racer, number> }
+export interface Shot { k: 'range' | 'group' | 'duel' | 'follow' | 'loop'; lanes: (Racer | null)[]; who: Racer[]; cam: number[]; s: number; cut: number; passes: Map<Racer, number> }
 export const newShot = (): Shot => ({ k: 'group', lanes: [], who: [], cam: [], s: 60, cut: 0, passes: new Map() });
-const NIGHT = new Set(['Kontiolahti', 'Östersund', 'Nové Město', 'Oslo Holmenkollen', 'Otepää']), ALPS = new Set(['Hochfilzen', 'Le Grand-Bornand', 'Pokljuka', 'Ruhpolding', 'Antholz-Anterselva', 'Lenzerheide', 'French Alps', 'Soldier Hollow', 'Canmore']);
+export const NIGHT = new Set(['Kontiolahti', 'Östersund', 'Nové Město', 'Oslo Holmenkollen', 'Otepää']), ALPS = new Set(['Hochfilzen', 'Le Grand-Bornand', 'Pokljuka', 'Ruhpolding', 'Antholz-Anterselva', 'Lenzerheide', 'French Alps', 'Soldier Hollow', 'Canmore']);
 const smooth = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); };
 export function draw(c: Ctx, v: View) {
   const { W, H, L, shot } = v, night = NIGHT.has(L.r.def.place), alps = ALPS.has(L.r.def.place), sky = c.createLinearGradient(0, 0, 0, H * 0.7), M = L.lapM, W0 = (q: Racer) => where(q, v.t, v.course);
@@ -134,7 +134,7 @@ function range(c: Ctx, v: View, night: boolean, alps: boolean) {
 }
 const DPOS = (L: Live, lap: number) => DISC[L.r.def.d].pos[lap];
 /** Where everybody is on the lap. */
-function map(c: Ctx, v: View) {
+export function map(c: Ctx, v: View) {
   const { W, L, t } = v, r = W < 560 ? 34 : 50, cx = W - r * 1.7 - 12, cy = r + 14, P = (u: number) => { const a = u * 6.283 + 1.57, k = 1 + 0.18 * Math.sin(3 * a + hash(L.r.def.place) * 6) + 0.1 * Math.sin(5 * a); return [cx + Math.cos(a) * r * 1.5 * k, cy + Math.sin(a) * r * 0.78 * k]; };
   c.fillStyle = 'rgba(10,17,27,.62)'; c.beginPath(); c.roundRect(cx - r * 1.95, 6, r * 3.75, r * 2.2, 10); c.fill(); c.strokeStyle = '#e8eef5'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i <= 60; i++) { const [x, y] = P(i / 60); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); const [sx, sy] = P(0); c.fillStyle = '#a3182f'; c.fillRect(sx - 13, sy - 4, 26, 8);
   const hot = (q: Racer) => (v.shot.k === 'range' ? v.shot.lanes.includes(q) : v.shot.who.includes(q));
