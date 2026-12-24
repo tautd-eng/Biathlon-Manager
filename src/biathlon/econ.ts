@@ -19,12 +19,13 @@ export function proj(g: Game, a: Athlete, i: number, eye: string) {
 // ------------------------------------------------------------------ the market
 /** What an athlete of this level earns; convex, so one star costs more than two good ones. */
 export const worthOf = (g: Game, x: G, l: number) => MIN + g.eco.k * Math.max(0, g.eco.r[x] - l) ** 1.45;
-export const mkt = (g: Game, x: G, l: number) => Math.min(MAX, worthOf(g, x, l));
-/** Set every summer so that the best 240 athletes together would cost 95% of all the caps: room to build a team of stars, not for everybody to have one. */
+/** Prices flatten out towards the highest salary, so the very best still cost more than the merely good. */
+export const mkt = (g: Game, x: G, l: number) => { const w = worthOf(g, x, l); return w / Math.sqrt(1 + (w / (MAX * 1.02)) ** 2); };
+/** Set every summer so that the best 240 athletes together would cost 84% of all the caps: room to build a team of stars, not for everybody to have one. */
 export function setEco(g: Game) {
   const top = Object.fromEntries(GS.map(x => [x, live(g).filter(a => a.g === x).map(lost).sort((p, q) => p - q).slice(0, SQUAD * TEAMS.length)])) as Record<G, number[]>;
   g.eco = { k: 1, r: { M: top.M.at(-1)! + 2, W: top.W.at(-1)! + 2 } };
-  let lo = 0, hi = 0.05; for (let i = 0; i < 50; i++) { g.eco.k = (lo + hi) / 2; const sum = GS.reduce((s, x) => s + top[x].reduce((q, l) => q + mkt(g, x, l), 0), 0); if (sum > 0.95 * TEAMS.length) hi = g.eco.k; else lo = g.eco.k; }
+  let lo = 0, hi = 0.05; for (let i = 0; i < 50; i++) { g.eco.k = (lo + hi) / 2; const sum = GS.reduce((s, x) => s + top[x].reduce((q, l) => q + mkt(g, x, l), 0), 0); if (sum > 0.84 * TEAMS.length) hi = g.eco.k; else lo = g.eco.k; }
 }
 export const YEARS = [1, 2, 3, 4];
 /** The salary he asks for a contract of n seasons. */
