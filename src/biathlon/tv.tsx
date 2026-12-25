@@ -4,14 +4,14 @@ import { type Athlete, REAL, ageOf, lost, ovr } from './model';
 import { DISC, chase, fmt } from './race';
 import { type Done, type Game, solosOf, teamTable, totals } from './game';
 import { type Course, type Live, type Racer, metres, table, where } from './timeline';
-import { hash, realOf } from './courses';
+import { hash } from './courses';
 import { CourseMap, Profile } from './coursecard';
 import { Emblem, Face, Flag } from './art';
 import { LV, TD, day, nth, title } from './ui';
 /** The opening starts here; eight seconds before the start the helicopter takes over. */
 export const OPEN = -29, PARTS = [-29, -21.5, -14.5, -7.5];
 /** Weather in numbers, always the same for the same race. */
-export function air(r: Done, season: number) { const h = hash(`${r.def.place}${r.def.n}${season}t`), cold = realOf(r.def.place) ? 0 : 0; return { temp: Math.round(-2 - 9 * h + (r.cond.pace < 0.97 ? -2 : r.cond.pace > 1.03 ? 3 : 0) + cold), wind: Math.max(0.2, 0.9 + Math.abs(r.cond.wind) * 6 * (r.cond.wind > 0 ? 1 : 0.15)) }; }
+export function air(r: Done, season: number) { const h = hash(`${r.def.place}${r.def.n}${season}t`); if (r.def.place === 'Schalke') return { temp: 3, wind: 0.3 }; return { temp: Math.round(-2 - 9 * h + (r.cond.pace < 0.97 ? -2 : r.cond.pace > 1.03 ? 3 : 0) ), wind: Math.max(0.2, 0.9 + Math.abs(r.cond.wind) * 6 * (r.cond.wind > 0 ? 1 : 0.15)) }; }
 /** Wind at the range right now: it comes in gusts. */
 export const gust = (base: number, T: number) => Math.max(0, base * (1 + 0.35 * Math.sin(T / 7.3) + 0.25 * Math.sin(T / 2.9 + 1.3)));
 const facts = (g: Game, a: Athlete) => { const x = a.g, T = totals(g, 'WC', x), i = T.findIndex(t => t.id === a.id); let hit = 0, all = 0, n = 0; for (const r of solosOf(g, 'WC', x)) { const q = r.rows.find(z => z.id === a.id); if (!q) continue; n++; all += q.miss.length * 5; hit += q.miss.length * 5 - q.miss.reduce((s, v) => s + v, 0); } return { rank: i < 0 ? 0 : i + 1, wins: i < 0 ? 0 : T[i].wins, pod: i < 0 ? 0 : T[i].pod, hit: all ? Math.round((hit / all) * 100) : 0, n }; };
