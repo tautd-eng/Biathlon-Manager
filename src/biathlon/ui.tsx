@@ -5,7 +5,7 @@ import { DISC } from './race';
 import { Game, Lvl, RaceDef, covering, ill, potential } from './game';
 import { Y, payroll, pct } from './econ';
 import { TEAMS } from './teams';
-import { Emblem, Face, Flag } from './art';
+import { Emblem, Face, Flag, Icon, Ridge } from './art';
 export const TD = Object.fromEntries(TEAMS.map(t => [t.tid, t])), GS: G[] = ['W', 'M'];
 export const LV: Record<Lvl, string> = { WC: 'World Cup', IBU: 'IBU Cup', WCH: 'World Championships', OG: 'Olympic Games' };
 export const gName = (g: G | 'X') => (g === 'M' ? 'Men' : g === 'W' ? 'Women' : 'Mixed');
@@ -35,8 +35,8 @@ const COLS: Record<string, [string, (a: Athlete, g: Game) => number]> = {
 export function List({ xs, g, open, act, sex, money, team, limit = 40 }: { xs: Athlete[]; g: Game; open: Open; act?: (a: Athlete) => any; sex?: boolean; money?: boolean; team?: boolean; limit?: number }) {
   const [by, setBy] = useState('ovr'), [all, setAll] = useState(false), cols = ['age', 'ovr', 'pot', 'ski', 'prone', 'stand', 'range', ...(money ? ['sal', 'exp'] : [])], dir = by === 'age' ? 1 : -1;
   const rows = xs.map(a => [COLS[by][1](a, g) * dir + lost(a) / 1e4, a] as const).sort((p, q) => p[0] - q[0]).map(x => x[1]);
-  return <><div className="scroll"><table><thead><tr><th>Athlete</th>{team && <th>Team</th>}{sex && <th></th>}{cols.map(k => <th key={k} className="n" aria-sort={by === k ? 'descending' : undefined}><button className="hd" onClick={() => setBy(k)}>{COLS[k][0]}{by === k ? ' ▾' : ''}</button></th>)}{act && <th></th>}</tr></thead><tbody>
-    {(all ? rows : rows.slice(0, limit)).map(a => <tr key={a.id}><td><Who a={a} g={g} open={open} /></td>{team && <td><Team tid={a.tid} /></td>}{sex && <td className={'sex ' + a.g}>{gName(a.g)}</td>}{cols.map(k => { const v = COLS[k][1](a, g); return <td key={k} className="n">{k === 'ovr' || k === 'pot' ? <Rt v={v} /> : k === 'sal' ? (a.c ? pct(v) : '–') : k === 'exp' ? (a.c ? v < Y(g) ? 'ended' : yr(v) : '–') : v}</td>; })}{act && <td className="n">{act(a)}</td>}</tr>)}
+  return <><div className="scroll"><table><thead><tr><th>Athlete</th>{team && <th>Team</th>}{sex && <th className="wide-only"></th>}{cols.map(k => <th key={k} className="n" aria-sort={by === k ? 'descending' : undefined}><button className="hd" onClick={() => setBy(k)}>{COLS[k][0]}{by === k ? ' ▾' : ''}</button></th>)}{act && <th></th>}</tr></thead><tbody>
+    {(all ? rows : rows.slice(0, limit)).map(a => <tr key={a.id}><td><Who a={a} g={g} open={open} /></td>{team && <td><Team tid={a.tid} /></td>}{sex && <td className="wide-only"><span className={'sex ' + a.g}>{gName(a.g)}</span></td>}{cols.map(k => { const v = COLS[k][1](a, g); return <td key={k} className="n">{k === 'ovr' || k === 'pot' ? <Rt v={v} /> : k === 'sal' ? (a.c ? pct(v) : '–') : k === 'exp' ? (a.c ? v < Y(g) ? 'ended' : yr(v) : '–') : k === 'age' ? v : <span className={heat(v)}>{v}</span>}</td>; })}{act && <td className="n">{act(a)}</td>}</tr>)}
   </tbody></table></div>{rows.length > limit && <button className="quiet" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}{!rows.length && <p className="hint">Nobody here.</p>}</>;
 }
 export function CapBar({ g, tid }: { g: Game; tid: string }) { const p = payroll(g, tid); return <div className="cap"><div className={'bar' + (p > 1 ? ' over' : '')}><i style={{ width: `${Math.min(100, p * 100)}%` }} /></div><span>Payroll <strong>{pct(p)}</strong> of the cap · {p > 1 ? <b className="ill">{pct(p - 1)} over</b> : <>{pct(1 - p)} free</>}</span></div>; }
@@ -46,3 +46,12 @@ export function Card({ a, g, open, top, main, sub, foot }: { a: Athlete; g: Game
   return <div className="pcard" style={{ '--c': t?.color ?? '#4a5a6c', '--c2': t?.color2 ?? '#9fb0c0' } as any}>{top && <span className="pc-top">{top}</span>}<button className="pc-b" onClick={() => open(a)}><Face a={a} age={ageOf(a, Y(g))} size={76} />{main != null && <span className="pc-main">{main}</span>}<strong>{a.first} {a.last}</strong></button><span className="pc-sub"><Flag nat={a.nat} /> {sub}</span><span className="pc-ovr">{ovr(a)}</span>{foot && <div className="pc-foot">{foot}</div>}</div>;
 }
 export const status = (g: Game, a: Athlete) => (ill(g, a) ? `Out: ${g.hurt[a.id]}, ${g.out[a.id]} ${g.out[a.id] > 1 ? 'events' : 'event'}` : covering(g, a) ? 'Called up: races the World Cup' : a.res ? 'Reserve: races the IBU Cup' : 'World Cup starter');
+
+/** The top of a page: what it is, the figures that matter now, and its buttons, over a ridge in the team's colours. */
+export function Band({ g, k, h, sub, chips = [], children }: { g: Game; k: string; h: any; sub?: any; chips?: [any, any][]; children?: any }) {
+  const t = TD[g.me]; return <header className="band" style={{ '--c': t.color, '--c2': t.color2 } as any}><Ridge c1={t.color} c2={t.color2} /><span className="bi"><Icon k={k} s={150} /></span><div className="bt"><h1>{h}</h1>{sub && <p>{sub}</p>}</div>{chips.length > 0 && <dl>{chips.map(([l, v], i) => <div key={i}><dt>{l}</dt><dd>{v}</dd></div>)}</dl>}{children && <div className="bc">{children}</div>}</header>;
+}
+const heat = (v: number) => (v >= 90 ? 'h4' : v >= 82 ? 'h3' : v >= 72 ? 'h2' : v >= 62 ? 'h1' : 'h0');
+/** Place: the first three stand out. */
+export const Pl = ({ n }: { n: number }) => <span className={'pl p' + (n <= 3 ? n : 0)}>{n}</span>;
+export const Meter = ({ v, max, c }: { v: number; max: number; c?: string }) => <span className="meter"><i style={{ width: `${Math.max(1.5, (v / Math.max(1, max)) * 100)}%`, background: c }} /></span>;
