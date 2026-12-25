@@ -20,7 +20,7 @@ export interface Game {
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
   bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; staff: Coach[]; plan: Record<string, string>;
-  /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
+  /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; fast?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
 }
 const GS: G[] = ['M', 'W'];
 export const name = (a: Athlete) => `${a.first} ${a.last}`;
@@ -49,7 +49,7 @@ export function setReserve(g: Game, tid: string, x: G, id?: string) { const q = 
   const to = !r.res, other = to ? q.find(a => a.res && !ill(g, a)) ?? q.find(a => a.res) : [...q].reverse().find(a => !a.res && ill(g, a)) ?? [...q].reverse().find(a => !a.res); if (other) { r.res = r.down = to; other.res = other.down = !to; } }
 export function newGame(all: Athlete[], me: string, seed: number, fantasy = false): Game {
   const g: Game = { v: 3, season: 2027, phase: 'season', me, rng: new Rng(seed).s, athletes: {}, done: [], next: 0, out: {}, hurt: {}, past: [], used: {}, nid: 1, news: [], newsN: 0,
-    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 1, sq: SQUAD, wide: 1 };
+    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 1, sq: SQUAD, wide: 1, fast: 1 };
   for (const s of [2027, 2028]) addPicks(g, s);
   for (const a of all) g.athletes[a.id] = structuredClone(a);
   setEco(g); withRng(g, rng => newStaff(g, rng)); startTraining(g);
@@ -108,7 +108,7 @@ export const solosOf = (g: Game, lvl: Lvl, x: G) => g.done.filter(r => r.def.lvl
 export function totals(g: Game, lvl: Lvl, x: G, d?: string) {
   const p: Record<string, { pts: number; wins: number; pod: number }> = {};
   for (const r of solosOf(g, lvl, x)) if (!d || r.def.d === d) for (const q of r.rows) { const o = (p[q.id] ??= { pts: 0, wins: 0, pod: 0 }); o.pts += pointsFor(q.rank); if (q.rank === 1) o.wins++; if (q.rank <= 3) o.pod++; }
-  return Object.entries(p).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
+  return Object.entries(p).filter(e => g.athletes[e[0]]).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
 }
 /** Team standings: the three best of each team in every race, plus relays (double). */
 export function teamTable(g: Game) {
@@ -192,7 +192,6 @@ export function toDraft(g: Game, legends: Legend[]) {
   g.draft = Array.from({ length: ROUNDS * order.length }, (_, i) => ({ n: i + 1, round: Math.floor(i / order.length) + 1, orig: order[i % order.length], tid: '' }));
   for (const p of g.draft) p.tid = g.picks.find(q => q.s === g.season && q.round === p.round && q.orig === p.orig)!.owner;
   g.offers = []; g.out = {}; g.hurt = {}; g.dead = g.dead.filter(d => d.s > g.season);
-  for (const a of Object.values(g.athletes)) if (a.gone && !a.car.some(c => c.tid)) delete g.athletes[a.id];
   g.phase = 'draft'; setEco(g); g.big = eligible(g).sort((p, q) => value(p, Y(g), 'me') - value(q, Y(g), 'me')).slice(0, 110).map(a => a.id);
 }
 const SWING = 0.0085;   // real change from one season to the next: ±1.2–1.6% for the young, noise of the measurement included
@@ -256,6 +255,8 @@ export function nextSeason(g: Game, legends: Legend[]) {
   for (const t of TEAMS) fill(g, t.tid);
   lastCuts(g);
   g.phase = 'season'; g.season++; withRng(g, rng => juniors(g, legends, rng));
+  // only now: the pages of the past season still show them all summer; the winners of the IBU Cup stay in the history
+  const kept = new Set(g.past.flatMap(p => [...p.ibu, ...p.men, ...p.women])); for (const a of Object.values(g.athletes)) if (a.gone && !a.car.some(c => c.tid) && !kept.has(a.id)) delete g.athletes[a.id];
   for (const a of live(g)) a.starts = 0;
   withRng(g, rng => staffReady(g, rng)); startTraining(g);
   g.done = []; g.next = 0; g.out = {}; g.hurt = {}; g.draft = undefined; g.log = []; g.bids = []; g.offers = [];

@@ -66,18 +66,18 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
       // whoever is out of it saves himself for the next race
       if (!rel && l && (bunch || chase(disc))) s *= 1 + 0.02 * Math.max(0, Math.min(1, (x.t - first - 45) / 120));
       const was = x.t; x.t += s; x.ski += s; if (bunch || chase(disc)) lap.push([x, was, s]); else x.d.l.push(r1(s)); }
-    if (lap.length) draft(lap, last ? 0.3 : bunch ? 0.6 : 0.35);
+    if (lap.length) draft(lap, last ? 0.3 : disc === 'MS' ? 0.6 : 0.35);
     if (last) { for (const x of runs) if (rel || q === L - 1) x.split.push(x.t); continue; }
     const order = [...runs].sort((p, k) => p.t - k.t), stand = D.pos[l] === 'S', final = l === laps - 2 && q === L - 1, st = q * (laps - 1) + l;
     order.forEach((x, place) => { const a = x.legs[q], z = x.tr[q], T = TEMPO[a.tac ?? 'N'], hot = z.ne > -99 ? Math.max(0, 1 - 0.15 * z.ne) : 1;
       const stake = final ? (place === 0 ? 1 : place < 3 ? 0.7 : place < 6 ? 0.35 : 0) : l === laps - 2 && place < 3 ? 0.25 : 0, wind = c.wind + 0.12 * rng.normal(), w = wind > 0 ? wind * Math.max(0.3, 1 - 0.3 * z.wi) : wind * (1 + 0.1 * z.wi);
       // the best miss more in front of their own crowd (Harb-Wu & Krumer 2019); leaders miss more when it counts (Lindner 2017)
-      const home = a.nat === v.nat && a.ski < 0.012 ? 0.1 * hot : 0, day = 0.17 + 0.24 * Math.exp(-0.12 * z.co) * rng.normal(), off = day - 0.18 * x.form[q] / REAL.daySd - home - 0.14 * stake * hot * (v.big ? 1.25 : 1);
+      const home = a.nat === v.nat && a.ski < 0.012 ? 0.1 * hot : 0, day = 0.17 - (rel && !pairs(disc) ? 0.13 : 0) + 0.24 * Math.exp(-0.12 * z.co) * rng.normal(), off = day - 0.18 * x.form[q] / REAL.daySd - home - 0.14 * stake * hot * (v.big ? 1.25 : 1);
       let m = 0, sh = '', shaky = 0; const p5 = (i: number) => hitP(a, stand, w, T.hit + off + (stand ? SHOT_S : SHOT_P)[i] - (i === 4 && m === 0 ? 0.2 * stake * hot : 0) - shaky);
       const alien = rng.next() < FACTS.cross; for (let i = 0; i < 5; i++) if (alien || !rng.chance(p5(i))) { m++; sh += '0'; if (stake && stand) shaky += 0.08 * stake * hot; } else sh += '1';
       let r = REAL.range[a.g] * (1 + a.range) * T.time * Math.exp(REAL.rangeSd * rng.normal()) + 1.5 * stake * hot; const g = rng.next();
       if (alien) (x.d.e ??= []).push({ k: 'cross', i: st, s: 0, u: 0 }); else if (g < FACTS.gun) { const lost = 10 + 24 * rng.next(); r += lost; (x.d.e ??= []).push({ k: 'gun', i: st, s: r1(lost), u: 0 }); } else if (stake >= 0.35 && m >= 3) (x.d.e ??= []).push({ k: 'nerve', i: st, s: 0, u: place + 1 });
-      if (rel) { const p = hitP(a, stand, w, T.hit + off - 0.05); let sp = 3; while (sp > 0 && m > 0) { sp--; r += SPARE; if (rng.chance(p)) { m--; sh += '1'; } else sh += '0'; } }
+      if (rel) { const p = hitP(a, stand, w, T.hit + off - 0.1); let sp = 3; while (sp > 0 && m > 0) { sp--; r += SPARE; if (rng.chance(p)) { m--; sh += '1'; } else sh += '0'; } }
       x.t += r; x.range += r; x.miss.push(m); x.d.r.push(r1(r)); x.d.s.push(sh); x.t += m * penalty(disc, a.g); if (!rel) x.split.push(x.t); });
   }
 }
