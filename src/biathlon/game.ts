@@ -1,5 +1,5 @@
 // The game: seasons, squads of six men and six women, the IBU Cup, development, the draft. Money and trades: econ.ts.
-import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offOf, offPeak, ovr, sigm } from './model';
+import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offOf, offPeak, ovr, rangeR, shotR, sigm, skiR } from './model';
 import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
 import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
@@ -167,7 +167,7 @@ function finish(g: Game) {
   const tag = bigR[0]?.def.lvl === 'OG' ? 'Olympics' : 'Worlds';
   for (const r of bigR) for (const x of r.rows.slice(0, 3)) for (const id of new Set((x as any).legs as string[] ?? [x.id])) (medals[id] ??= []).push(`${['Gold', 'Silver', 'Bronze'][x.rank - 1]} · ${tag} ${DISC[r.def.d].name}`);
   for (const a of live(g)) { const i = T[a.g].findIndex(x => x.id === a.id), t = T[a.g][i], j = I[a.g].findIndex(x => x.id === a.id);
-    a.car.push({ s: g.season, tid: a.tid, rank: i + 1, pts: t?.pts ?? 0, ibu: j + 1, wins: t?.wins ?? 0, pod: t?.pod ?? 0, medals: medals[a.id] ?? [], ovr: ovr(a) }); }
+    a.car.push({ s: g.season, tid: a.tid, rank: i + 1, pts: t?.pts ?? 0, ibu: j + 1, wins: t?.wins ?? 0, pod: t?.pod ?? 0, medals: medals[a.id] ?? [], ovr: ovr(a), sk: [skiR(a), rangeR(a), shotR(a.prone), shotR(a.stand)] }); }
   const who = (r: Done) => (DISC[r.def.d].rel ? TEAMS.find(t => t.tid === r.rows[0].id)!.name : name(g.athletes[r.rows[0].id]));
   g.past.push({ s: g.season, teams: tt.slice(0, 3).map(t => t.tid), men: T.M.slice(0, 3).map(x => x.id), women: T.W.slice(0, 3).map(x => x.id), ibu: [I.M[0].id, I.W[0].id], big: { name: `${tag} · ${bigR[0]?.def.place}`, gold: bigR.map(r => ({ race: RACE(r.def), who: who(r) })) } });
   g.phase = 'recap'; seal(g);
@@ -202,7 +202,7 @@ export function toDraft(g: Game, legends: Legend[]) {
 const SWING = 0.0085;   // real change from one season to the next: ±1.2–1.6% for the young, noise of the measurement included
 function develop(g: Game, a: Athlete, rng: Rng) {
   const season = g.season, sk = starsOf(g, a.tid, 'ski') - 2.6, sh = starsOf(g, a.tid, 'shoot') - 2.6;
-  const age = ageOf(a, season), o = offOf(a, age), n = offOf(a, age + 1), raced = Math.min(1, a.starts / 12), young = age <= 25, jump = young && rng.chance(0.035) ? -0.022 * Math.abs(rng.normal()) * (lost(a) > 0 ? 1 : 0.3) : young ? 0.0006 : 0,   // now and then somebody finds another gear
+  const age = ageOf(a, season), o = offOf(a, age), n = offOf(a, age + 1), raced = Math.min(1, a.starts / 12), young = age <= 25, jump = young && rng.chance(0.02) ? -0.022 * Math.abs(rng.normal()) * (lost(a) > 0 ? 1 : 0.3) : young ? 0.0016 : 0,   // now and then somebody finds another gear
     fo = a.tid ? focusOf(g, a) : undefined, gain = age <= 22 ? 1.2 : age <= 26 ? 1 : age <= 30 ? 0.6 : 0.3;
   for (const k of K4) {
     const dev = a[k] - a.tal[k] - o[k], sd = k === 'ski' ? (young ? SWING : 0.0065) : k === 'range' ? 0.02 : 0.1;
@@ -225,7 +225,7 @@ function juniors(g: Game, legends: Legend[], rng: Rng) {
       const l = lost({ ...L, g: x }), h = l > 40 ? (40 + (l - 40) * 0.5) / l : 1;   // those far behind come back a little nearer, or the end of the field gets worse every year
       const plain = rng.chance(0.35) ? 0.02 * Math.abs(rng.normal()) : 0;   // a famous name is no promise: without these the field would be too deep
       const both = 0.38 * Math.max(-2, Math.min(2, ((x === 'M' ? -0.004 : -0.012) - L.ski * h) / 0.014));   // the talented are often good at both
-      const tal: Skill = { ski: L.ski * h + 0.015 + 0.012 * rng.normal() + plain, range: L.range * h + 0.02 * rng.normal(), prone: L.prone * h - 0.05 + both + 0.2 * rng.normal(), stand: L.stand * h - 0.05 + both + 0.2 * rng.normal() };
+      const tal: Skill = { ski: L.ski * h + 0.02 + 0.012 * rng.normal() + plain, range: L.range * h + 0.02 * rng.normal(), prone: L.prone * h - 0.05 + both + 0.2 * rng.normal(), stand: L.stand * h - 0.05 + both + 0.2 * rng.normal() };
       const id = `J${g.nid++}`;
       g.athletes[id] = { id, first: L.first, last: `${L.last} ${nth === 1 ? 'Jr.' : ['III', 'IV', 'V', 'VI'][Math.min(3, nth - 2)]}`, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, late, starts: 0, car: [], tal,
         ski: tal.ski + o.ski + 0.005 * rng.normal(), range: tal.range + o.range, prone: tal.prone + o.prone + 0.08 * rng.normal(), stand: tal.stand + o.stand + 0.08 * rng.normal() };

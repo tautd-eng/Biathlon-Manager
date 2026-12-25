@@ -29,4 +29,4 @@ export function Lineup({ g, open, act, sick }: { g: Game; open: Open; act: Act; 
             foot={<>{no && !ill(g, a) && <span>{no}</span>}{!pu && <button className={'sm' + (other ? ' on' : '')} aria-pressed={sel === a.id} onClick={() => { if (other) { act(() => swapPlaces(g, a.id, S!.id)); setSel(null); } else setSel(sel === a.id ? null : a.id); }}>{other ? `Swap with ${S!.last}` : sel === a.id ? 'Cancel' : 'Swap'}</button>}</>} /></div>; })}</div></div>; })}</section>;
 }
 /** Skiing form now: the training plan and the good and bad weeks everybody has. */
-const formWord = (a: Athlete) => { const f = -(a.form ?? 0) * 100; return f > 1 ? 'In top form' : f > 0.4 ? 'In good form' : f > -0.4 ? 'Normal form' : f > -1 ? 'Not at the best' : 'Out of form'; };
+export const formWord = (a: Athlete) => { const f = -(a.form ?? 0) * 100; return f > 1 ? 'In top form' : f > 0.4 ? 'In good form' : f > -0.4 ? 'Normal form' : f > -1 ? 'Not at the best' : 'Out of form'; };

@@ -32,7 +32,7 @@ export interface Athlete {
 }
 export type Focus = 'ski' | 'range' | 'prone' | 'stand' | 'dn' | 'en' | 'fi' | 'ne' | 'wi' | 'co';
 export interface Skill { ski: number; range: number; prone: number; stand: number }
-export interface Career { s: number; tid: string | null; rank: number; pts: number; ibu: number; wins: number; pod: number; medals: string[]; ovr: number }
+export interface Career { s: number; tid: string | null; rank: number; pts: number; ibu: number; wins: number; pod: number; medals: string[]; ovr: number; /** speed, range speed, prone and standing at the end of that season */ sk?: number[] }
 /** How far an athlete is from his peak at each age from 18 (ski share, accuracy in logits). From 26 on: season-to-season changes of 1,291 careers.
  *  Before: steeper than those changes, which only know the young ones already good enough for the World Cup; set so that the first top 40, top 6 and podium come at the real age (test/youth.ts). */
 const SKI_AGE = [66, 56, 47, 38, 30, 22.5, 15.5, 10, 5.5, 2, 0, 0, 1.5, 3, 5.5, 8.5, 11, 14.5, 18, 23, 30, 39, 48, 57, 66], SHOT_AGE = [50, 44, 38, 31, 24, 17, 11, 6, 3];
