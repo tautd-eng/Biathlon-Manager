@@ -1,0 +1,62 @@
+// The forest: three spruces built bough by bough, and far away a picture of each of them.
+import * as T from 'three';
+type C2 = CanvasRenderingContext2D;
+const rnd = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+/** One bough seen from above, growing along +x: side shoots with needles, and the snow that lies on them. */
+function bough(c: C2, W: number, H: number, load: number, q: () => number) {
+  const y0 = H / 2, needle = (x: number, y: number, a: number, len: number, w: number) => { const n = Math.ceil(len / 2.6); for (let i = 0; i < n; i++) { const t = i / n, px = x + Math.cos(a) * len * t, py = y + Math.sin(a) * len * t; for (const s of [-1, 1]) { const b = a + s * (0.62 + q() * 0.4), l = w * (1 - t * 0.45) * (0.8 + q() * 0.4), g = 0.65 + q() * 0.6; c.strokeStyle = `rgb(${31 * g},${54 * g},${36 * g})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(b) * l, py + Math.sin(b) * l); c.stroke(); } } },
+    snow: [number, number, number][] = [], wood = (x: number, y: number, a: number, l: number, w: number) => { c.strokeStyle = '#33261c'; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); };
+  const lie = (x: number, y: number, a: number, l: number, r: number) => { const from = q() * 0.25, to = 0.6 + q() * 0.42; for (let t = from; t < to; t += 0.035 + 1.6 / l) snow.push([x + Math.cos(a) * l * t + (q() - 0.5) * r * 0.7, y + Math.sin(a) * l * t + (q() - 0.5) * r * 0.7, r * (0.65 + q() * 0.6) * (1 - 0.45 * t)]); };
+  wood(0, y0, 0, W * 0.93, 5);
+  for (let x = W * 0.03, k = 0; x < W * 0.95; x += 9 + q() * 6, k++) { const u = x / W, L = H * 0.47 * Math.min(1, 0.4 + u * 1.7) * Math.pow(1 - u, 0.62) * (0.72 + q() * 0.4) + 9, s = k % 2 ? 1 : -1, a = s * (0.82 + (q() - 0.5) * 0.3 - u * 0.2), y = y0; wood(x, y, a, L, 2.2); needle(x, y, a, L, 9);
+    for (let t = 0.22; t < 0.9; t += 0.17 + q() * 0.08) for (const z of [-1, 1]) if (q() < 0.8) { const l = L * 0.36 * (1 - t * 0.6), px = x + Math.cos(a) * L * t, py = y + Math.sin(a) * L * t, b = a + z * 0.75; needle(px, py, b, l, 7.5); if (q() < load * 0.6) lie(px, py, b, l, 3.4); }
+    if (q() < load) lie(x, y, a, L, 5.6); }
+  needle(W * 0.05, y0, 0, W * 0.92, 10); lie(W * 0.05, y0, 0, W * 0.5, 6 * load); if (q() < load) lie(W * 0.45, y0, 0, W * 0.45, 6);
+  c.save(); c.globalAlpha = 0.5; c.fillStyle = '#0d1814'; for (const [x, y, r] of snow) { c.beginPath(); c.arc(x + 1.5, y + 2.4, r * 1.12, 0, 7); c.fill(); } c.restore();
+  c.fillStyle = '#b9cbe0'; for (const [x, y, r] of snow) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } c.fillStyle = '#f3f7fc'; for (const [x, y, r] of snow) { c.beginPath(); c.arc(x - r * 0.12, y - r * 0.2, r * 0.76, 0, 7); c.fill(); }
+}
+const ROWS = 4;
+/** A tree one metre tall: boughs in a loose spiral, each folded along its stem and hanging under its load. */
+function spruce(seed: number, small: boolean, wide: number, sag: number, thin: number): T.BufferGeometry {
+  const q = rnd(seed), P: number[] = [], N: number[] = [], U: number[] = [], C: number[] = [], I: number[] = [], n = Math.round((small ? 92 : 170) * thin), steps = small ? 1 : 2, v = new T.Vector3();
+  for (let i = 0; i < n; i++) { const f = Math.pow((i + q() * 0.8) / n, 0.86), y0 = 0.055 + f * 0.915, a = i * 2.39996 + (q() - 0.5) * 0.7, cx = Math.cos(a), cz = Math.sin(a), len = (wide * Math.pow(1 - f, 0.8) + 0.016) * (0.74 + q() * 0.42), wd = len * (0.36 + 0.1 * q()) + 0.004, lift = f > 0.82 ? 0.75 * ((f - 0.82) / 0.18) : -0.12 - sag * (1 - f), droop = sag * (0.35 + 0.65 * (1 - f)) * (0.8 + q() * 0.4), row = Math.floor(q() * ROWS), tone = 0.8 + q() * 0.35, tw = (q() - 0.5) * 0.35, k = P.length / 3;
+    for (let j = 0; j <= steps; j++) { const r = j / steps, up = len * (lift * r - droop * r * r * 0.9 + sag * 0.35 * r * r * r), ao = tone * (0.24 + 0.76 * Math.pow(r, 0.8)) * (0.72 + 0.28 * f); for (const s of [-1, 0, 1]) { const w = wd * s * (steps === 1 ? 1 : 0.85 + 0.15 * r); P.push(cx * r * len - cz * w, y0 + up - Math.abs(w) * (0.42 + sag * 0.5) + w * tw, cz * r * len + cx * w); v.set(cx * (0.25 + 0.6 * r) - cz * s * 0.32, 0.62, cz * (0.25 + 0.6 * r) + cx * s * 0.32).normalize(); N.push(v.x, v.y, v.z); U.push(r, (row + 0.5 + s * 0.5 * 0.99) / ROWS); C.push(ao, ao, ao); }
+      if (j) for (const s of [0, 1]) { const o = k + (j - 1) * 3 + s, m = o + 3; I.push(o, o + 1, m, o + 1, m + 1, m); } } }
+  // the leader at the top
+  for (const a of [0, 1.05, 2.1]) { const k = P.length / 3, x = Math.cos(a) * 0.011, z = Math.sin(a) * 0.011; for (const [s, y] of [[-1, 0.93], [1, 0.93], [1, 1.02], [-1, 1.02]]) { P.push(x * s, y, z * s); N.push(0, 1, 0); U.push(y > 1 ? 0.99 : 0.72, (0.5 + s * 0.3) / ROWS); C.push(0.8, 0.8, 0.8); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); return g;
+}
+export class Forest {
+  private near: { m: T.InstancedMesh; s: T.Sphere }[] = []; private u = { uNear: { value: 0 }, uEye: { value: new T.Vector2() }, uFoc: { value: new T.Vector2() }, uLod: { value: new T.Vector2() } };
+  private pics: T.WebGLRenderTarget;
+  constructor(r: T.WebGLRenderer, sc: T.Scene, trees: T.Matrix4[], private small: boolean, uNear: { value: number }, load: number) {
+    this.u.uNear = uNear; this.u.uLod.value.set(small ? 34 : 62, small ? 24 : 18); const q = rnd(77), W = small ? 256 : 512, H = W / 2, cv = document.createElement('canvas'); cv.width = W; cv.height = H * ROWS; const c = cv.getContext('2d')!; c.lineCap = 'round'; for (let i = 0; i < ROWS; i++) { c.save(); c.beginPath(); c.rect(0, i * H, W, H); c.clip(); c.translate(0, i * H); c.scale(W / 512, W / 512); bough(c, 512, 256, load * [1, 0.72, 0.45, 0.86][i], q); c.restore(); }
+    // under the transparent places lies the colour of needles, so that small pictures of it do not turn pale
+    c.globalCompositeOperation = 'destination-over'; c.fillStyle = 'rgba(30,48,36,.004)'; c.fillRect(0, 0, W, cv.height);
+    const map = new T.CanvasTexture(cv); map.colorSpace = T.SRGBColorSpace; map.anisotropy = small ? 2 : 8;
+    const shapes = [spruce(3, small, 0.2, 0.42, 1), spruce(8, small, 0.155, 0.62, 1), spruce(21, small, 0.225, 0.3, 0.8)], bark = '#231c18', trunk = new T.CylinderGeometry(0.0022, 0.0125, 0.98, 6).translate(0, 0.42, 0);
+    this.pics = this.portrait(r, shapes, map, trunk, bark, small);
+    const lod = (m: T.Material, kind: 'hi' | 'lo' | 'trunk') => { m.onBeforeCompile = z => { Object.assign(z.uniforms, this.u); z.vertexShader = `uniform float uNear;uniform vec2 uEye,uFoc,uLod;${kind === 'lo' ? 'attribute float iV;' : ''}\n` + z.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+{vec2 at=(modelMatrix*instanceMatrix[3]).xz;float d=min(distance(at,uEye),uLod.y+distance(at,uFoc));if(d${kind === 'lo' ? '<=' : '>'}uLod.x${kind === 'trunk' ? '*1.0' : ''}||distance(at,uEye)<uNear)transformed*=0.;}`).replace('#include <uv_vertex>', `#include <uv_vertex>${kind === 'lo' ? '\nvMapUv.x=(uv.x+iV)/3.;' : ''}`);
+      // from below one sees needles, not snow; every tree has its own green
+      if (kind === 'hi') z.fragmentShader = z.fragmentShader.replace('#include <color_fragment>', 'if(!gl_FrontFacing){float l=smoothstep(.25,.6,diffuseColor.g);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.02,.035,.025),l);}else if(diffuseColor.g>.3)diffuseColor.rgb*=1.;\n#include <color_fragment>'); }; m.customProgramCacheKey = () => 'tree' + kind; return m; };
+    const std = { alphaToCoverage: true, side: T.DoubleSide, roughness: 0.95 } as const, bm = lod(new T.MeshStandardMaterial({ ...std, map, alphaTest: 0.38, vertexColors: true }), 'hi') as T.MeshStandardMaterial, fm = lod(new T.MeshStandardMaterial({ ...std, map: this.pics.texture, alphaTest: 0.36 }), 'lo'), tm = lod(new T.MeshStandardMaterial({ color: bark, roughness: 1 }), 'trunk');
+    const flat = (() => { const P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = []; [0, 1.05, 2.1].forEach((a, k) => { const x = Math.cos(a) * 0.26, z = Math.sin(a) * 0.26; for (const [s, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(x * s, -0.02 + y * 1.06, z * s); const v = new T.Vector3(x * s, 0.18 + 0.12 * y, z * s).normalize(); N.push(v.x, v.y, v.z); U.push(s < 0 ? 0 : 1, y); } I.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I); return g; })();
+    const all = trees.map(m => ({ m, v: Math.floor(q() * 3), t: new T.Color().setHSL(0.27 + q() * 0.13, q() * 0.08, 0.88 + q() * 0.12) })), split = (size: number) => { const cells = new Map<string, typeof all>(); for (const e of all) { const k = `${Math.floor(e.m.elements[12] / size)},${Math.floor(e.m.elements[14] / size)}`; (cells.get(k) ?? cells.set(k, []).get(k)!).push(e); } return [...cells.values()]; };
+    const mesh = (g: T.BufferGeometry, m: T.Material, xs: typeof all, sh: boolean, tint = true) => { const z = new T.InstancedMesh(g, m, xs.length); xs.forEach((e, i) => { z.setMatrixAt(i, e.m); if (tint) z.setColorAt(i, e.t); }); z.castShadow = sh; z.receiveShadow = sh; z.computeBoundingSphere(); sc.add(z); return z; };
+    for (const xs of split(110)) { const g = new T.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, flat.getAttribute(k)); g.setIndex(flat.index); g.setAttribute('iV', new T.InstancedBufferAttribute(new Float32Array(xs.map(e => e.v)), 1)); mesh(g, fm, xs, false); }
+    for (const xs of split(56)) { for (let v = 0; v < 3; v++) { const ys = xs.filter(e => e.v === v); if (ys.length) { const m = mesh(shapes[v], bm, ys, true); this.near.push({ m, s: m.boundingSphere! }); } } const t = mesh(trunk, tm, xs, false, false); this.near.push({ m: t, s: t.boundingSphere! }); }
+  }
+  /** The three trees photographed once, for everything beyond the nearest rows. */
+  private portrait(r: T.WebGLRenderer, shapes: T.BufferGeometry[], map: T.Texture, trunk: T.BufferGeometry, bark: string, small: boolean) {
+    const h = small ? 512 : 1024, w = h / 2, rt = new T.WebGLRenderTarget(w * 3, h, { colorSpace: T.SRGBColorSpace, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, samples: 4 }), sc = new T.Scene(), cam = new T.OrthographicCamera(-0.26, 0.26, 1.04, -0.02, 0.1, 6), mat = new T.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.38, side: T.DoubleSide, toneMapped: false, color: new T.Color(1.4, 1.42, 1.48) }), tb = new T.MeshBasicMaterial({ color: bark, toneMapped: false }), old = r.getRenderTarget(), cc = r.getClearColor(new T.Color()), ca = r.getClearAlpha(), ac = r.autoClear, st = r.getScissorTest();
+    mat.onBeforeCompile = z => { z.fragmentShader = z.fragmentShader.replace('#include <color_fragment>', 'if(!gl_FrontFacing)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.02,.035,.025),smoothstep(.25,.6,diffuseColor.g));\n#include <color_fragment>\ndiffuseColor.a=1.;'); };
+    const m = new T.Mesh(shapes[0], mat), t = new T.Mesh(trunk, tb); sc.add(m, t); r.autoClear = false; r.setScissorTest(false); rt.viewport.set(0, 0, w * 3, h); r.setRenderTarget(rt); r.setClearColor('#1a2a20', 0); r.clear();
+    cam.position.set(0, 3 * Math.sin(0.2), 3 * Math.cos(0.2)); cam.rotation.set(-0.2, 0, 0); cam.updateMatrixWorld();
+    shapes.forEach((g, i) => { m.geometry = g; rt.viewport.set(i * w, 0, w, h); r.setRenderTarget(rt); r.render(sc, cam); });
+    r.setRenderTarget(old); r.setClearColor(cc, ca); r.autoClear = ac; r.setScissorTest(st); rt.texture.anisotropy = small ? 2 : 4; mat.dispose(); tb.dispose(); return rt;
+  }
+  /** Before every picture: where the camera stands and what it looks at. */
+  look(eye: T.Vector3, at: T.Vector3) { const { u } = this, R = u.uLod.value; u.uEye.value.set(eye.x, eye.z); u.uFoc.value.set(at.x, at.z); for (const { m, s } of this.near) m.visible = Math.min(Math.hypot(s.center.x - eye.x, s.center.z - eye.z), R.y + Math.hypot(s.center.x - at.x, s.center.z - at.z)) - s.radius < R.x; }
+  dispose() { this.pics.dispose(); }
+}

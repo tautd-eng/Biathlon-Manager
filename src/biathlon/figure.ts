@@ -117,18 +117,23 @@ export const newPose = (): Pose => new Float32Array(SIZE);
 const TAU = Math.PI * 2, sm = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The rifle rides on the back, muzzle up and to the left. */
 function sling(o: Pose) { const c = [0, 1, 2].map(i => o[K.P + i] + o[K.a1 + i] * 0.27), a = [0, 1, 2].map(i => o[K.a2 + i]), f = [0, 1, 2].map(i => o[K.F + i]); put(o, K.rp, c[0] + a[0] * 0 - f[0] * 0.15 - 0.02, c[1] - f[1] * 0.15, c[2] - f[2] * 0.15); const s = [a[1] * f[2] - a[2] * f[1], a[2] * f[0] - a[0] * f[2], a[0] * f[1] - a[1] * f[0]]; put(o, K.rf, a[0] + s[0] * 0.18, a[1] + s[1] * 0.18, a[2] + s[2] * 0.18); put(o, K.ru, -f[0], -f[1], -f[2]); }
-/** Skating: ph = phase of the full cycle, climb 0..1 (short, steep, one pole push a cycle) – 0 is the fast one-skate. */
+/** Skating: ph = phase of the full cycle, climb 0..1 (short, steep, one pole push a cycle, one side leading) – 0 is the fast one-skate.
+ *  The whole weight glides on one ski, sinks, and is thrown over to the other while the leg behind stretches out. */
 export function skate(o: Pose, ph: number, climb: number): Pose {
-  const q = (((ph / TAU) % 1) + 1) % 1, sway = Math.cos((q - 0.2) * TAU), amp = mix(0.13, 0.09, climb), half = climb > 0.5 ? q : (q * 2) % 1;
-  // the arms: planted at 0, pushed through by 0.42, brought forward again
-  const push = half < 0.42 ? sm(half / 0.42) : 1 - sm((half - 0.42) / 0.58), lean = mix(0.42, 0.62, climb) + 0.3 * push - 0.06, px = sway * amp, py = 0.86 - mix(0.02, 0.06, climb) - 0.055 * push + 0.02 * Math.cos(q * TAU * 2);
-  put(o, K.P, px, py, -0.1 - 0.06 * push); put(o, K.a1, -sway * 0.05, Math.cos(lean * 0.8), Math.sin(lean * 0.8)); put(o, K.a2, -sway * 0.08, Math.cos(lean * 1.15), Math.sin(lean * 1.15)); const tw = sway * 0.12; put(o, K.F, tw, -Math.sin(lean * 1.15), Math.cos(lean * 1.15)); put(o, K.hf, tw * 0.5, -0.12 - 0.1 * push, 1); put(o, K.hu, 0, 1, 0.12);
-  const v = mix(0.2, 0.42, climb);
-  for (const s of [1, -1]) { const l = s > 0, c = (q + (l ? 0 : 0.5)) % 1; let x, y, z; if (c < 0.58) { const t = c / 0.58, e = t < 0.45 ? 0.12 * (t / 0.45) : 0.12 + 0.88 * sm((t - 0.45) / 0.55); x = s * (0.07 + mix(0.34, 0.36, climb) * e) + (1 - e) * px * 0.75; y = 0.08; z = 0.1 - mix(0.3, 0.42, climb) * e; } else { const t = sm((c - 0.58) / 0.42); x = mix(s * mix(0.41, 0.43, climb), s * 0.07 + px * 0.75, t); y = 0.08 + 0.15 * Math.sin(Math.PI * t); z = mix(mix(-0.2, -0.32, climb), 0.1, t); }
-    put(o, l ? K.fl : K.fr, x, y, z); const lift = c > 0.58 ? Math.sin(Math.PI * sm((c - 0.58) / 0.42)) : 0; put(o, l ? K.dl : K.dr, s * v, lift * 0.12, 1); put(o, l ? K.ul : K.ur, c < 0.58 ? -s * 0.18 * sm(c / 0.58) : 0, 1, 0); put(o, l ? K.kl : K.kr, s * 0.25, 0, 1);
+  const q = (((ph / TAU) % 1) + 1) % 1, sway = Math.cos((q - 0.24) * TAU), amp = mix(0.165, 0.115, climb), off = climb > 0.5, half = off ? (q + 0.02) % 1 : (q * 2 + 0.04) % 1, end = off ? 0.46 : 0.42;
+  // the arms: planted at 0, pushed through, brought forward again
+  const push = half < end ? sm(half / end) : 1 - sm((half - end) / (1 - end)), drive = half < end ? Math.sin(Math.PI * sm(half / end)) : 0, two = Math.cos((q - 0.06) * TAU * 2), lean = mix(0.4, 0.66, climb) + 0.34 * push, px = sway * amp + climb * 0.02, py = 0.845 - mix(0, 0.03, climb) + 0.028 * two - 0.045 * push, pz = -0.09 - 0.07 * push;
+  put(o, K.P, px, py, pz); put(o, K.a1, sway * 0.05, Math.cos(lean * 0.8), Math.sin(lean * 0.8)); put(o, K.a2, -sway * 0.07 + climb * 0.05, Math.cos(lean * 1.18), Math.sin(lean * 1.18)); const tw = sway * mix(0.17, 0.1, climb); put(o, K.F, tw, -Math.sin(lean * 1.18), Math.cos(lean * 1.18)); put(o, K.hf, tw * 0.25, -0.08 - 0.16 * push, 1); put(o, K.hu, -sway * 0.05, 1, 0.12);
+  const v = mix(0.19, 0.4, climb), T0 = 0.6;
+  for (const s of [1, -1]) { const l = s > 0, c = (q + (l ? 0 : 0.5)) % 1, far = -mix(0.17, 0.26, climb), hipX = (z: number) => z * amp + climb * 0.02 + s * 0.095,
+      // the stretched leg: as far out as it reaches from where the hip will be when the ski leaves the snow
+      outX = hipX(Math.cos(((l ? T0 : T0 - 0.5) - 0.24) * TAU)) + s * Math.sqrt(Math.max(0.02, 0.832 * 0.832 - 0.725 * 0.725 - (far + 0.1) * (far + 0.1))), inX = s * 0.055; let x, y = 0.08, z, e = 0, up = 0;
+    if (c < T0) { const t = c / T0, g = Math.min(1, t / 0.5); e = sm((t - 0.42) / 0.58); x = mix(mix(inX, px + s * 0.03, sm(g)), outX, e); z = mix(mix(0.13, 0.0, sm(g)), far, e); }
+    else { const t = (c - T0) / (1 - T0), k = sm(t); up = Math.sin(Math.PI * Math.pow(t, 0.8)); x = mix(outX, inX, k); z = mix(far, 0.13, sm(t * 1.05)) - 0.05 * up; y = 0.08 + mix(0.13, 0.1, climb) * up; }
+    put(o, l ? K.fl : K.fr, x, y, z); put(o, l ? K.dl : K.dr, s * v * (c < T0 ? 1 : 1 - 0.35 * up), up * -0.05, 1); put(o, l ? K.ul : K.ur, c < T0 ? -s * 0.4 * e : -s * 0.4 * (1 - sm((c - T0) / 0.12)), 1, 0); put(o, l ? K.kl : K.kr, s * mix(0.12, 0.34, e), 0, 1);
     // the hand from in front of the face to behind the hip; the pole tip stays in the snow while it pushes
-    const hx = s * mix(0.2, 0.27, push) + px, hy = mix(1.3 - 0.1 * climb, 0.74, push), hz = mix(0.42, -0.42, push); put(o, l ? K.hl : K.hr, hx, hy + (half > 0.42 ? 0.1 * Math.sin(Math.PI * (half - 0.42) / 0.58) : 0), hz); put(o, l ? K.el : K.er, s * 0.75, -0.25, -0.6);
-    const pushT = half < 0.42 ? half / 0.42 : 0; if (half < 0.42) put(o, l ? K.tl : K.tr, s * 0.42 + px, 0, mix(0.12, -1.45, pushT)); else { const t = (half - 0.42) / 0.58; put(o, l ? K.tl : K.tr, s * mix(0.42, 0.4, t) + px, 0.32 * Math.sin(Math.PI * t), mix(-1.45, 0.02, sm(t))); } }
+    const lead = climb * s, hx = s * mix(0.2 - 0.03 * climb, 0.25, push) + px * 0.8, hy = mix(1.29 - 0.1 * climb + 0.07 * lead, 0.8 - 0.06 * climb, push), hz = mix(0.42 + 0.05 * lead, -0.5, push), back = half >= end ? (half - end) / (1 - end) : 0; put(o, l ? K.hl : K.hr, hx, hy + (back ? 0.05 * Math.sin(Math.PI * back) : 0) - 0.05 * drive, hz); put(o, l ? K.el : K.er, s * mix(0.5, 0.42, push), mix(-0.8, 0.35, push), mix(-0.4, -0.9, push));
+    if (half < end) put(o, l ? K.tl : K.tr, s * 0.4 + px * 0.7, 0, mix(0.06, -1.5, half / end)); else put(o, l ? K.tl : K.tr, s * mix(0.4, 0.38, back) + px * 0.7, 0.36 * Math.sin(Math.PI * Math.pow(back, 0.75)), mix(-1.5, -0.02, sm(back))); }
   sling(o); return o;
 }
 /** Downhill: low, hands in front, poles under the arms. */
