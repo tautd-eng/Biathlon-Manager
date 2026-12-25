@@ -4,7 +4,7 @@ import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weat
 import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { ROUNDS, SQUAD, TEAMS } from './teams';
-import { Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
+import { Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf } from './staff';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
 import { Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
@@ -80,7 +80,7 @@ function newEvent(g: Game, def: RaceDef, rng: Rng) {
     g.hurt[a.id] = what; const sub = squad(g, a.tid, a.g).find(z => z.res);
     if (a.tid === g.me || lost(a) < 0) tell(g, 'health', `${name(a)} is out with ${what} (${n === 1 ? 'this event' : n + ' events'})${a.tid === g.me && !a.res && sub && !ill(g, sub) ? `; ${name(sub)} comes up from the IBU Cup` : ''}.`, { id: a.id, tid: a.tid, big: a.tid === g.me });
   }
-  requests(g, rng, def); aiTrades(g, rng, def);
+  requests(g, rng, def); aiTrades(g, rng, def); aiSign(g, rng);
   for (const t of TEAMS) if (t.tid !== g.me) for (const x of GS) setReserve(g, t.tid, x);
 }
 const best = (xs: Athlete[]) => [...xs].sort((a, b) => lost(a) - lost(b));
@@ -162,7 +162,7 @@ export function toDraft(g: Game, legends: Legend[]) {
   withRng(g, rng => {
     for (const a of live(g)) {
       const age = ageOf(a, g.season), p = a.tid ? (age < 29 ? 0 : RETIRE[Math.min(10, age - 29)] * (lost(a) < 12 ? 0.5 : 1)) : age < 24 ? (age > 21 && lost(a) > 75 ? 0.35 : 0) : (age < 26 ? 0.6 : age < 28 ? 0.7 : 0.85) * (lost(a) < 35 ? 0.4 : 1);
-      if (rng.chance(p)) { a.gone = g.season; induct(g, a); if (a.tid === g.me || a.car.some(c => c.rank === 1)) tell(g, 'retire', `${name(a)} retires at ${age}.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); }
+      if (rng.chance(p)) { a.gone = g.season; delete a.c2; delete g.req?.[a.id]; if (g.block) g.block = g.block.filter(k => k !== a.id); induct(g, a); if (a.tid === g.me || a.car.some(c => c.rank === 1)) tell(g, 'retire', `${name(a)} retires at ${age}.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); }
     }
     for (const a of live(g)) develop(g, a, rng);
     staffSummer(g, rng); order = lottery(g, order, rng);
