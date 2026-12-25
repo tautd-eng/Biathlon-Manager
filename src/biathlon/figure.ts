@@ -1,5 +1,5 @@
 // One athlete in 3D: a single skinned mesh (body, skis, poles, rifle) and the poses – skating, tuck, standing, prone.
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Bone, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Skeleton, SkinnedMesh, SRGBColorSpace, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Bone, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Skeleton, SkinnedMesh, SRGBColorSpace, Texture, Vector3 } from 'three';
 import type { Look } from './scene';
 type V3 = [number, number, number];
 // bones: pelvis, spine, chest, head, then left/right thigh, shin, foot, upper arm, forearm, hand, pole, and the rifle
@@ -53,7 +53,8 @@ function body(w: number) {
     box([x * 0.095, 0.0345, 0.35], [0.034, 0.003, 0.5], [[ft, 1]], 'skiB'); box([x * 0.095, 0.0265, -0.45], [0.034, 0.003, 0.4], [[ft, 1]], 'skiB');
     tube([{ p: [x * 0.19, 0.91, 0], rx: 0.014, rz: 0.014, w: [[po, 1]] }, { p: [x * 0.19, 0.76, 0], rx: 0.012, rz: 0.012, w: [[po, 1]] }], 6, () => 'gun'); tube([{ p: [x * 0.19, 0.77, 0], rx: 0.0085, rz: 0.0085, w: [[po, 1]] }, { p: [x * 0.19, -0.58, 0], rx: 0.0055, rz: 0.0055, w: [[po, 1]] }], 6, () => 'pole'); tube([{ p: [x * 0.19, -0.5, 0.01], rx: 0.004, rz: 0.004, w: [[po, 1]] }, { p: [x * 0.19, -0.53, 0.014], rx: 0.03, rz: 0.042, w: [[po, 1]] }], 8, () => 'white');
   }
-  const n: W = [[N, 1]]; ball([0, 1.645, 0.018], [0.075, 0.108, 0.09], n, 'skin', 0, 1, 16, 12); ball([0, 1.628, 0.104], [0.012, 0.02, 0.016], n, 'skin', 0, 1, 8, 6);
+  for (const x of [-1, 1]) tube([{ p: [x * 0.1, 1.462, 0.02], rx: 0.013, rz: 0.05, w: [[C, 1]] }, { p: [x * 0.112, 1.43, 0.066], rx: 0.013, rz: 0.034, w: [[C, 1]] }, { p: [x * 0.122, 1.38, 0.082], rx: 0.013, rz: 0.018, w: [[C, 1]] }, { p: [x * 0.132, 1.31, 0.084], rx: 0.013, rz: 0.016, w: [[C, 1]] }, { p: [x * 0.15, 1.24, 0.05], rx: 0.013, rz: 0.03, w: [[C, 0.6], [T, 0.4]] }], 6, () => 'gun');
+  const n: W = [[N, 1]]; box([0, 1.588, 0.1015], [0.034, 0.006, 0.01], n, 'hair'); ball([0, 1.645, 0.018], [0.075, 0.108, 0.09], n, 'skin', 0, 1, 16, 12); ball([0, 1.628, 0.104], [0.012, 0.02, 0.016], n, 'skin', 0, 1, 8, 6);
   ball([0, 1.655, 0.002], [0.086, 0.115, 0.1], n, 'hair', 0, 0.62, 16, 8); ball([0, 1.66, 0.003], [0.0895, 0.118, 0.104], n, 'hat', 0, 0.44, 18, 8); tube([{ p: [0, 1.655, 0.004], rx: 0.0905, rz: 0.1055, w: n }, { p: [0, 1.695, 0.004], rx: 0.089, rz: 0.1035, w: n }], 18, () => 'hat2', false);
   if (w) { const t: W = [[B.tail, 1]], ring = (y: number, z: number, r: number) => ({ p: [0, y, z] as V3, rx: r, rz: r * 0.85, w: t }); tube([ring(1.685, -0.085, 0.022), ring(1.67, -0.125, 0.034), ring(1.61, -0.145, 0.037), ring(1.52, -0.142, 0.033), ring(1.42, -0.132, 0.024), ring(1.34, -0.125, 0.008)], 9, i => (i === 0 ? 'hat2' : 'hair')); }
   else ball([0, 1.638, 0.016], [0.0785, 0.105, 0.0945], n, 'beard', 0.62, 1, 16, 6);
@@ -65,7 +66,18 @@ function body(w: number) {
 }
 const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02, side: DoubleSide });
 // clean edges between the colours of a suit: every face takes the colour of one corner
-mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', 'flat varying vec4 vColor;'); s.fragmentShader = s.fragmentShader.replace('#include <color_pars_fragment>', 'flat varying vec4 vColor;'); };
+mat.onBeforeCompile = s => {
+  s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', 'flat varying vec4 vColor;attribute vec2 aM;flat varying vec2 vM;varying vec3 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvM=aM;vR=position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <color_pars_fragment>', `flat varying vec4 vColor;flat varying vec2 vM;varying vec3 vR;
+float fh(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}float fn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fold(vec3 p){float j=exp(-pow((p.y-.49)/.09,2.))+exp(-pow((p.y-1.13)/.07,2.))*step(.15,abs(p.x))+exp(-pow((p.y-.9)/.07,2.))+.25;return fn(p*vec3(22.,64.,22.))*j+fn(p*vec3(60.,150.,60.))*.22;}`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=vM.x;')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if(vM.y>0.){float dc=length(vViewPosition),fa=smoothstep(34.,8.,dc)*vM.y;if(fa>0.){float h=fold(vR);vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);float hx=dFdx(h),hy=dFdy(h);vec3 r1=cross(py,normal),r2=cross(normal,px);float dt=dot(px,r1);normal=normalize(abs(dt)*normal-sign(dt)*(hx*r1+hy*r2)*.0075*fa);}}`); };
+/** How a material shines, and whether it is cloth that creases. */
+const FEEL: Record<Mat, [number, number]> = { suit: [0.58, 1], suit2: [0.58, 1], dark: [0.52, 1], skin: [0.62, 0], hat: [0.8, 0.5], hat2: [0.8, 0.4], hair: [0.7, 0.5], lens: [0.08, 0], boot: [0.35, 0], ski: [0.16, 0], skiB: [0.14, 0], pole: [0.3, 0], wood: [0.42, 0], gun: [0.28, 0], glove: [0.75, 0.5], white: [0.5, 0], beard: [0.9, 0] };
+/** The sky and the snow, mirrored in glasses, skis and barrels. */
+export const mirror = (t: Texture | null, k = 0.55) => { mat.envMap = t; mat.envMapIntensity = k; mat.needsUpdate = true; };
 
 // ---- poses: everything as numbers, so that one pose can melt into another
 /** pelvis, spine up, chest up, chest forward, head forward, head up, feet (pos, dir), hands, elbow and knee hints, pole tips, rifle (pos, dir, up) */
@@ -142,7 +154,7 @@ export class Figure {
     this.bones = REST.map(() => { const q = new Bone(); q.matrixAutoUpdate = false; return q; }); this.mesh = new SkinnedMesh(this.build(0), mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; for (const q of this.bones) this.mesh.add(q); this.mesh.bind(new Skeleton(this.bones, body(0).inv.map(m => m.clone())), new Matrix4());
     this.cv = document.createElement('canvas'); this.cv.width = 128; this.cv.height = 128; this.tex = new CanvasTexture(this.cv); this.tex.colorSpace = SRGBColorSpace; const p = new PlaneGeometry(0.25, 0.24, 6, 1), a = p.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i); a.setZ(i, 0.147 - x * x * 3.4); a.setY(i, a.getY(i) + 0.04); } p.computeVertexNormals(); this.bib = new Mesh(p, new MeshStandardMaterial({ map: this.tex, roughness: 0.8 })); this.bones[B.C].add(this.bib);
   }
-  private build(w: number) { if (this.geos[w]) return this.geos[w]!; const b = body(w), g = new BufferGeometry(); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, b.geo.getAttribute(k)); g.setIndex(b.geo.index); g.setAttribute('color', new BufferAttribute(new Float32Array(b.mat.length * 3), 3)); return (this.geos[w] = g); }
+  private build(w: number) { if (this.geos[w]) return this.geos[w]!; const b = body(w), g = new BufferGeometry(); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, b.geo.getAttribute(k)); g.setIndex(b.geo.index); g.setAttribute('color', new BufferAttribute(new Float32Array(b.mat.length * 3), 3)); g.setAttribute('aM', new BufferAttribute(new Float32Array(b.mat.flatMap(m => FEEL[m])), 2)); return (this.geos[w] = g); }
   /** Clothes: team colours, skin, hair, bib number. */
   dress(L: Look, no: string, key: string) {
     if (this.key === key) return; this.key = key; this.w = L.w ? 1 : 0; const B2 = body(this.w); this.mesh.geometry = this.build(this.w); this.mesh.skeleton.boneInverses.forEach((m, i) => m.copy(B2.inv[i])); this.bib.scale.set(L.w ? 0.84 : 1, L.w ? 0.94 : 1, L.w ? 1.06 : 1.05); const c = (s: string, k = 1) => { const q = new Color(s); return [q.r * k, q.g * k, q.b * k]; }, C: Record<Mat, number[]> = { suit: c(L.c1), suit2: c(L.c2), dark: c(L.c1, 0.05).map((v, i) => v + [0.012, 0.014, 0.022][i]), skin: c(L.skin), hat: L.hat ? c(L.c1) : c(L.hair), hat2: L.hat ? c(L.c2) : c(L.c1), hair: c(L.hair), lens: c('#ff7a2a', 0.8), boot: c('#1b1f26'), ski: c('#22262e'), skiB: c(L.c1), pole: c('#23282f'), wood: c('#7a4a24'), gun: c('#14171c'), glove: c('#15191f'), white: c('#f4f6f8'), beard: L.beard ? c(L.hair, 0.75) : c(L.skin) };
