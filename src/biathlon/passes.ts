@@ -1,6 +1,6 @@
 // Every time somebody overtakes on the course and is among the first ten afterwards. The race is known, so the director can be there in time.
 import { Course, Live, Racer, dist, metres, where } from './timeline';
-export interface Pass { t: number; a: Racer; b: Racer; pos: number; leg: number; /** seen as it happened, seen again later, or jumped over */ /** two at the line within a second */ fin?: boolean; how?: 'live' | 'replay' | 'skipped' }
+export interface Pass { t: number; a: Racer; b: Racer; pos: number; leg: number; /** seen as it happened, seen again later, or jumped over */ /** two at the line within a second */ fin?: boolean; /** single starts: the clock he came to */ arr?: number; how?: 'live' | 'replay' | 'skipped' }
 const RUNUP = 260;   // metres after a start together in which the rows only sort themselves out
 export function passesOf(L: Live, c: Course, top = 10): Pass[] {
   if (L.interval) return []; const out: Pass[] = [], massed = L.racers.every(q => q.start === L.racers[0].start), D = (q: Racer, t: number) => dist(q, t, c);
@@ -20,3 +20,12 @@ export function passesOf(L: Live, c: Course, top = 10): Pass[] {
 export const photos = (L: Live): Pass[] => { if (L.interval) return []; const q = [...L.racers].sort((a, b) => a.end - b.end).slice(0, 4), out: Pass[] = []; for (let i = 0; i < Math.min(3, q.length - 1); i++) if (q[i + 1].end - q[i].end < 1) out.push({ t: q[i + 1].end, a: q[i], b: q[i + 1], pos: i + 1, leg: L.legs - 1, fin: true }); return out; };
 /** Would a picture that follows `q` show this pass? */
 export const near = (L: Live, c: Course, q: Racer, p: Pass, t: number, m = 11) => { const z = where(q, t, c), y = where(p.a, t, c); return z.k === 'ski' && y.k === 'ski' && Math.abs(metres(L, z) - metres(L, y)) < m; };
+/** Single starts: somebody comes to a clock and is among the first ten there. `n` = how many had been through before. */
+export interface Arrival { t: number; q: Racer; j: number; pos: number; n: number; how?: 'live' | 'replay' | 'told' }
+export function arrivals(L: Live, top = 10): Arrival[] {
+  if (!L.interval) return []; const out: Arrival[] = [];
+  L.checks.forEach((_, j) => { const best: number[] = []; let n = 0; for (const q of L.racers.filter(q => q.at[j] != null).sort((a, b) => a.at[j] - b.at[j])) { const c = q.cp[j], pos = 1 + best.filter(x => x < c).length; if (pos <= top) { best.push(c); best.sort((a, b) => a - b); best.length = Math.min(best.length, top); out.push({ t: q.at[j], q, j, pos, n }); } n++; } });
+  return out.sort((a, b) => a.t - b.t);
+}
+/** Worth a picture of its own: a place among the best three, or a place in the first ten once a real order is there. */
+export const telling = (a: Arrival) => a.n >= 3 && (a.pos <= 3 || a.n >= 15);
