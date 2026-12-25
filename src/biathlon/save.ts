@@ -1,8 +1,21 @@
-// The whole game is one object in IndexedDB (a database of its own, apart from the other games on this address).
+// Saved games live in IndexedDB (a database of its own, apart from the other games on this address): one object per game and a list of them.
 import type { Game } from './game';
+export interface Slot { sid: string; tid: string; season: number; phase: string; at: number; place: string }
 const open = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open('biathlon-manager-game', 1); r.onupgradeneeded = () => r.result.createObjectStore('g'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-async function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest): Promise<T> { const db = await open(); return new Promise((ok, no) => { const t = db.transaction('g', mode), r = f(t.objectStore('g')); t.oncomplete = () => { db.close(); ok(r.result as T); }; t.onerror = () => no(t.error); }); }
-export const loadGame = async (): Promise<Game | null> => { try { const g = await run<Game | undefined>('readonly', s => s.get('current')); return g?.v === 3 ? g : null; } catch { return null; } };
+async function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest): Promise<T> { const db = await open(); return new Promise((ok, no) => { const t = db.transaction('g', mode), r = f(t.objectStore('g')); t.oncomplete = () => { db.close(); ok(r.result as T); }; t.onerror = () => { db.close(); no(t.error); }; t.onabort = () => { db.close(); no(t.error); }; }); }
 let chain: Promise<unknown> = Promise.resolve();
+const queue = (f: () => Promise<unknown>): Promise<boolean> => { const p = chain.then(f).then(() => true, () => false); chain = p; return p; };
+export const slots = async (): Promise<Slot[]> => { try { return ((await run<Slot[] | undefined>('readonly', s => s.get('list'))) ?? []).sort((a, b) => b.at - a.at); } catch { return []; } };
+const setList = async (f: (xs: Slot[]) => Slot[]) => { const xs = f((await run<Slot[] | undefined>('readonly', s => s.get('list'))) ?? []); await run('readwrite', s => s.put(xs, 'list')); };
+const newId = () => Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
 /** false = this browser does not allow saving */
-export const saveGame = (g: Game | null): Promise<boolean> => { const copy = g && structuredClone(g); const p = chain.then(() => run('readwrite', s => (copy ? s.put(copy, 'current') : s.delete('current')))).then(() => true, () => false); chain = p; return p; };
+export const saveGame = (g: Game, place = ''): Promise<boolean> => { g.sid ??= newId(); const copy = structuredClone(g), sid = g.sid; return queue(async () => { await run('readwrite', s => s.put(copy, 'g:' + sid)); await setList(xs => [{ sid, tid: copy.me, season: copy.season, phase: copy.phase, at: Date.now(), place }, ...xs.filter(x => x.sid !== sid)]); await run('readwrite', s => s.put(sid, 'last')); }); };
+/** The game played last; without an id, or the one asked for. */
+export const loadGame = async (sid?: string): Promise<Game | null> => { try {
+  const old = await run<Game | undefined>('readonly', s => s.get('current')); if (old?.v === 3 && !sid) { if (await saveGame(old)) await run('readwrite', s => s.delete('current')); return old; }   // the only game of older versions
+  const id = sid ?? (await run<string | undefined>('readonly', s => s.get('last'))); if (!id) return null; const g = await run<Game | undefined>('readonly', s => s.get('g:' + id)); return g?.v === 3 ? g : null; } catch { return null; } };
+export const dropGame = (sid: string) => queue(async () => { await run('readwrite', s => s.delete('g:' + sid)); await setList(xs => xs.filter(x => x.sid !== sid)); if ((await run<string>('readonly', s => s.get('last'))) === sid) await run('readwrite', s => s.delete('last')); });
+/** Back to the list of games without opening one at the next start. */
+export const closeGame = () => queue(() => run('readwrite', s => s.delete('last')));
+/** A game read from a file becomes a new saved game. */
+export function parseGame(text: string): Game | null { try { const g = JSON.parse(text); if (g?.v !== 3 || !g.athletes || !g.me || !Array.isArray(g.done)) return null; delete g.sid; return g; } catch { return null; } }

@@ -6,18 +6,20 @@ import { Lvl, RaceDef, calendar } from './calendar';
 import { ROUNDS, SQUAD, TEAMS } from './teams';
 import { Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf } from './staff';
+import { Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
 export type { Lvl, RaceDef };
 export interface Done { def: RaceDef; rows: Row[]; cond: Cond }
-export interface Pick { n: number; round: number; tid: string; orig: string; id?: string }
-export type Kind = 'trade' | 'health' | 'win' | 'sign' | 'retire' | 'draft';
+export interface Pick { n: number; round: number; tid: string; orig: string; id?: string; /** his place on our scouts' board when he was taken */ v?: number }
+export type Kind = 'trade' | 'health' | 'win' | 'sign' | 'retire' | 'draft' | 'award';
 export interface News { k: Kind; t: string; id?: string; tid?: string | null; big?: boolean; d: string; n: number }
-export interface Past { s: number; teams: string[]; men: string[]; women: string[]; ibu: string[]; big: { name: string; gold: { race: string; who: string }[] }; draft?: Pick[] }
+export interface Past { s: number; teams: string[]; men: string[]; women: string[]; ibu: string[]; big: { name: string; gold: { race: string; who: string }[] }; draft?: Pick[]; awards?: Award[]; table?: { tid: string; pts: number; wins: number; pod: number }[]; pre?: string[] }
 export type Phase = 'fantasy' | 'season' | 'recap' | 'draft' | 'contracts' | 'market';
 export interface Game {
   v: 3; season: number; phase: Phase; me: string; rng: [number, number, number, number]; athletes: Record<string, Athlete>;
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
   bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; staff: Coach[]; plan: Record<string, string>;
+  /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; lott?: { s: number; was: string[]; now: string[] };
 }
 const GS: G[] = ['M', 'W'];
 export const name = (a: Athlete) => `${a.first} ${a.last}`;
@@ -25,6 +27,8 @@ export const live = (g: Game) => Object.values(g.athletes).filter(a => !a.gone);
 export const squad = (g: Game, tid: string, x?: G) => { const q: [number, Athlete][] = []; for (const id in g.athletes) { const a = g.athletes[id]; if (a.tid === tid && (!x || a.g === x) && !a.gone) q.push([lost(a), a]); } return q.sort((a, b) => a[0] - b[0]).map(z => z[1]); };
 const CAL = new Map<number, RaceDef[]>();
 export const cal = (g: Game) => CAL.get(g.season) ?? CAL.set(g.season, calendar(g.season)).get(g.season)!;
+/** The next race of the main season; the IBU Cup is run on the way. */
+export const nextMain = (g: Game) => cal(g).slice(g.next).find(d => d.lvl !== 'IBU');
 export const withRng = <T,>(g: Game, f: (r: Rng) => T): T => { const r = new Rng(g.rng), v = f(r); g.rng = [...r.s]; return v; };
 import { hash } from "./courses";
 export { hash };
@@ -60,7 +64,7 @@ export function newGame(all: Athlete[], me: string, seed: number, fantasy = fals
 }
 function addPicks(g: Game, s: number) { for (const t of TEAMS) for (let r = 1; r <= ROUNDS; r++) g.picks.push({ s, round: r, orig: t.tid, owner: t.tid }); }
 /** Squads are set for the first time: contracts and reserves. */
-function kickOff(g: Game) { for (const a of live(g)) if (a.tid) a.ex = true; withRng(g, rng => firstContracts(g, rng)); for (const t of TEAMS) for (const x of GS) setReserve(g, t.tid, x); g.draft = undefined; g.phase = 'season'; }
+function kickOff(g: Game) { for (const a of live(g)) if (a.tid) a.ex = true; withRng(g, rng => firstContracts(g, rng)); for (const t of TEAMS) for (const x of GS) setReserve(g, t.tid, x); g.draft = undefined; g.phase = 'season'; preview(g); }
 // ------------------------------------------------------------------ racing
 export const ill = (g: Game, a: Athlete) => (g.out[a.id] ?? 0) > 0;
 /** Four start; when one is ill or injured, the reserve is called up from the IBU Cup at once. */
@@ -75,7 +79,7 @@ function newEvent(g: Game, def: RaceDef, rng: Rng) {
     g.hurt[a.id] = what; const sub = squad(g, a.tid, a.g).find(z => z.res);
     if (a.tid === g.me || lost(a) < 0) tell(g, 'health', `${name(a)} is out with ${what} (${n === 1 ? 'this event' : n + ' events'})${a.tid === g.me && !a.res && sub && !ill(g, sub) ? `; ${name(sub)} comes up from the IBU Cup` : ''}.`, { id: a.id, tid: a.tid, big: a.tid === g.me });
   }
-  aiTrades(g, rng, def);
+  requests(g, rng, def); aiTrades(g, rng, def);
   for (const t of TEAMS) if (t.tid !== g.me) for (const x of GS) setReserve(g, t.tid, x);
 }
 const best = (xs: Athlete[]) => [...xs].sort((a, b) => lost(a) - lost(b));
@@ -145,20 +149,21 @@ function finish(g: Game) {
     a.car.push({ s: g.season, tid: a.tid, rank: i + 1, pts: t?.pts ?? 0, ibu: j + 1, wins: t?.wins ?? 0, pod: t?.pod ?? 0, medals: medals[a.id] ?? [], ovr: ovr(a) }); }
   const who = (r: Done) => (DISC[r.def.d].rel ? TEAMS.find(t => t.tid === r.rows[0].id)!.name : name(g.athletes[r.rows[0].id]));
   g.past.push({ s: g.season, teams: tt.slice(0, 3).map(t => t.tid), men: T.M.slice(0, 3).map(x => x.id), women: T.W.slice(0, 3).map(x => x.id), ibu: [I.M[0].id, I.W[0].id], big: { name: `${tag} · ${bigR[0]?.def.place}`, gold: bigR.map(r => ({ race: RACE(r.def), who: who(r) })) } });
-  g.phase = 'recap';
+  g.phase = 'recap'; seal(g);
 }
 const RETIRE = [0.02, 0.03, 0.05, 0.08, 0.12, 0.2, 0.3, 0.42, 0.55, 0.7, 0.85];   // from 29
 /** Retirements, a year older, new juniors for the IBU Cup, then draft day. */
 export function toDraft(g: Game, legends: Legend[]) {
   if (g.phase !== 'recap') return;
-  const order = teamTable(g).reverse().map(t => t.tid);
+  let order = teamTable(g).reverse().map(t => t.tid);
   withRng(g, rng => {
     for (const a of live(g)) {
       const age = ageOf(a, g.season), p = a.tid ? (age < 29 ? 0 : RETIRE[Math.min(10, age - 29)] * (lost(a) < 12 ? 0.5 : 1)) : age < 24 ? (age > 21 && lost(a) > 75 ? 0.35 : 0) : (age < 26 ? 0.6 : age < 28 ? 0.7 : 0.85) * (lost(a) < 35 ? 0.4 : 1);
-      if (rng.chance(p)) { a.gone = g.season; if (a.tid === g.me || a.car.some(c => c.rank === 1)) tell(g, 'retire', `${name(a)} retires at ${age}.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); }
+      if (rng.chance(p)) { a.gone = g.season; induct(g, a); if (a.tid === g.me || a.car.some(c => c.rank === 1)) tell(g, 'retire', `${name(a)} retires at ${age}.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); }
     }
     for (const a of live(g)) develop(g, a, rng);
-    staffSummer(g, rng);
+    staffSummer(g, rng); order = lottery(g, order, rng);
+    for (const a of live(g)) if (a.c2) { a.c = a.c2; delete a.c2; }
     // ratings are relative: 0 is always the average of the 30 best skiers, and an average World Cup field on the range
     for (const x of GS) { const w = live(g).filter(a => a.g === x), top = [...w].sort((a, b) => a.ski - b.ski).slice(0, 30), wc = best(w).slice(0, 80);
       for (const k of K4) { const xs = k === 'ski' ? top : wc, base = k === 'range' ? 0.07 : k === 'ski' ? 0 : 0.05, d = xs.reduce((s, a) => s + a[k], 0) / xs.length - base; for (const a of w) { a[k] -= d; a.tal[k] -= d; } } }
@@ -167,7 +172,7 @@ export function toDraft(g: Game, legends: Legend[]) {
   for (const p of g.draft) p.tid = g.picks.find(q => q.s === g.season && q.round === p.round && q.orig === p.orig)!.owner;
   g.offers = []; g.out = {}; g.hurt = {}; g.dead = g.dead.filter(d => d.s > g.season);
   for (const a of Object.values(g.athletes)) if (a.gone && !a.car.some(c => c.tid)) delete g.athletes[a.id];
-  g.phase = 'draft'; setEco(g);
+  g.phase = 'draft'; setEco(g); g.big = eligible(g).sort((p, q) => value(p, Y(g), 'me') - value(q, Y(g), 'me')).slice(0, 110).map(a => a.id);
 }
 const SWING = 0.0085;   // real change from one season to the next: ±1.2–1.6% for the young, noise of the measurement included
 function develop(g: Game, a: Athlete, rng: Rng) {
@@ -211,7 +216,7 @@ export const suggest = (g: Game, tid: string) => eligible(g).map(a => [a, gain(g
 export function pick(g: Game, id?: string) {
   const p = onClock(g); if (!p || (g.phase !== 'draft' && g.phase !== 'fantasy')) return;
   const a = (id && eligible(g).find(x => x.id === id)) || suggest(g, p.tid);
-  if (a) { p.id = a.id; a.tid = p.tid; a.ex = true; if (g.phase === 'draft') { a.drafted = { s: g.season, pick: p.n, tid: p.tid }; a.c = { sal: rookieSal(p.n), exp: Y(g) + ROOKIE_YEARS - 1, rk: true }; } } else p.id = '-';
+  if (a) { if (g.phase === 'draft') { const i = g.big?.indexOf(a.id) ?? -1; p.v = i < 0 ? 120 : i + 1; } p.id = a.id; a.tid = p.tid; a.ex = true; if (g.phase === 'draft') { a.drafted = { s: g.season, pick: p.n, tid: p.tid }; a.c = { sal: rookieSal(p.n), exp: Y(g) + ROOKIE_YEARS - 1, rk: true }; } } else p.id = '-';
   if (onClock(g)) return;
   if (g.phase === 'fantasy') return kickOff(g);
   g.past.at(-1)!.draft = g.draft; g.picks = g.picks.filter(q => q.s > g.season); addPicks(g, g.season + 2); g.phase = 'contracts';
@@ -230,5 +235,6 @@ export function nextSeason(g: Game, legends: Legend[]) {
   withRng(g, rng => staffReady(g, rng)); startTraining(g);
   g.done = []; g.next = 0; g.out = {}; g.hurt = {}; g.draft = undefined; g.log = []; g.bids = []; g.offers = [];
   for (const t of TEAMS) for (const x of GS) setReserve(g, t.tid, x);
+  g.board = []; g.lott = undefined; preview(g);
 }
 export { sigm };

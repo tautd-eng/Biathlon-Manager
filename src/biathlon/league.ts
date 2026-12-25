@@ -1,0 +1,113 @@
+// What surrounds the racing, as in the NBA game: awards, records, the Hall of Fame, the season preview, how content athletes are, the draft lottery.
+import { Athlete, G, Rng, ageOf, lost, ovr } from './model';
+import { DISC, pointsFor } from './race';
+import { SQUAD, TEAMS } from './teams';
+import { Done, Game, cal, hash, ill, live, name, solosOf, squad, teamTable, tell, totals } from './game';
+import { Y, mkt, proj } from './econ';
+const GS: G[] = ['W', 'M'], ord = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+const BIG = (r: Done) => r.def.lvl === 'WCH' || r.def.lvl === 'OG';
+export interface Award { k: string; l: string; id?: string; tid?: string; v: string }
+export interface Rec { id: string; v: number; s: number; w: string }
+export interface Fame { id: string; s: number; pts: number }
+export interface Preview { s: number; t: string[]; W: string[]; M: string[] }
+/** How much a team should score: the best count for more than the rest (fits the final standings of simulated seasons best). */
+export const power = (g: Game, tid: string) => GS.reduce((s, x) => s + squad(g, tid, x).map(lost).sort((a, b) => a - b).slice(0, 4).reduce((q, v) => q + Math.exp(-v / 40), 0), 0);
+export const powerList = (g: Game) => TEAMS.map(t => [t.tid, power(g, t.tid)] as const).sort((a, b) => b[1] - a[1]);
+/** What everybody expects before the first race; kept, so that it can be held against the season. */
+export function preview(g: Game) { const top = (x: G) => live(g).filter(a => a.g === x && a.tid).sort((p, q) => lost(p) - lost(q)).slice(0, 8).map(a => a.id); g.pre = { s: g.season, t: powerList(g).map(x => x[0]), W: top('W'), M: top('M') }; }
+
+// ------------------------------------------------------------------ awards
+const missed = (g: Game, x: G) => { const p: Record<string, [number, number]> = {}; for (const r of solosOf(g, 'WC', x)) for (const q of r.rows) { const o = (p[q.id] ??= [0, 0]); o[0] += q.miss.reduce((s, v) => s + v, 0); o[1] += q.miss.length * 5; } return p; };
+/** Where the awards stand now; after the last race: who gets them. */
+export function awards(g: Game): Award[] {
+  const out: Award[] = []; if (!g.done.some(r => r.def.lvl === 'WC')) return out;
+  const medals: Record<string, number> = {}; for (const r of g.done) if (BIG(r) && !DISC[r.def.d].rel) r.rows.slice(0, 3).forEach((q, i) => { medals[q.id] = (medals[q.id] ?? 0) + [100, 60, 40][i]; });
+  const over = g.phase !== 'season';
+  for (const x of GS) { const who = x === 'W' ? 'Women' : 'Men', T = totals(g, 'WC', x), at = new Map(T.map((t, i) => [t.id, i])), last = (a: Athlete) => a.car.filter(c => c.s < g.season).at(-1), A = (id: string) => g.athletes[id];
+    const best = [...T].sort((p, q) => q.pts + (medals[q.id] ?? 0) - p.pts - (medals[p.id] ?? 0))[0]; if (!best) continue;
+    out.push({ k: 'aoty', l: `Athlete of the season, ${who}`, id: best.id, v: `${best.pts} points, ${best.wins} ${best.wins === 1 ? 'win' : 'wins'}` });
+    out.push({ k: 'globe', l: `Big crystal globe, ${who}`, id: T[0].id, v: `${T[0].pts} points` });
+    for (const [d, l] of [['SP', 'Sprint'], ['PU', 'Pursuit'], ['IN', 'Individual'], ['MS', 'Mass start']]) { const w = totals(g, 'WC', x, d)[0]; if (w) out.push({ k: 'small', l: `${l} globe, ${who}`, id: w.id, v: `${w.pts} points` }); }
+    const rook = T.find(t => { const a = A(t.id); return a.tid && !a.car.some(c => c.s < g.season && c.rank > 0) && (g.past.length > (over ? 1 : 0) || ageOf(a, g.season) <= 22); }); if (rook) out.push({ k: 'roty', l: `Rookie of the season, ${who}`, id: rook.id, v: `${ord(at.get(rook.id)! + 1)} overall, ${rook.pts} points` });
+    const up = T.slice(0, 40).map(t => [t, last(A(t.id))] as const).filter(z => z[1] && z[1].tid).map(([t, c]) => [t, t.pts - c!.pts] as const).sort((p, q) => q[1] - p[1])[0]; if (up && up[1] > 0) out.push({ k: 'mip', l: `Most improved, ${who}`, id: up[0].id, v: `${up[1]} points more than last season` });
+    const m = Object.entries(missed(g, x)), mx = Math.max(0, ...m.map(v => v[1][1])), sh = m.filter(v => v[1][1] >= mx * 0.6).sort((p, q) => p[1][0] / p[1][1] - q[1][0] / q[1][1])[0]; if (sh) out.push({ k: 'shot', l: `Best shot, ${who}`, id: sh[0], v: `${((1 - sh[1][0] / sh[1][1]) * 100).toFixed(1)}% hit` });
+    const sub = T.find(t => A(t.id).res && A(t.id).tid); if (sub && sub.pts) out.push({ k: 'sub', l: `Best reserve, ${who}`, id: sub.id, v: `${sub.pts} points when called up` });
+  }
+  if (g.pre?.s === g.season) { const tt = teamTable(g).map((t, i) => ({ t: t.tid, d: g.pre!.t.indexOf(t.tid) - i, i })).sort((p, q) => q.d - p.d || p.i - q.i)[0]; if (tt.d > 0) out.push({ k: 'team', l: 'Surprise of the season', tid: tt.t, v: `${ord(tt.i + 1)}, expected ${ord(tt.i + tt.d + 1)}` }); }
+  return out;
+}
+
+// ------------------------------------------------------------------ records
+export const RECS: [string, string, (v: number) => string, 1 | -1][] = [
+  ['wins', 'Most wins in a season', v => `${v}`, 1], ['pts', 'Most points in a season', v => `${v}`, 1], ['pod', 'Most podiums in a season', v => `${v}`, 1], ['streak', 'Most wins in a row', v => `${v}`, 1],
+  ['clean', 'Most shootings in a row without a miss', v => `${v}`, 1], ['gap', 'Biggest winning margin', v => `${v.toFixed(1)} s`, 1], ['close', 'Closest finish', v => `${v.toFixed(1)} s`, -1], ['young', 'Youngest winner', v => `${v} years`, -1], ['old', 'Oldest winner', v => `${v} years`, 1], ['dream', 'Most team points in a season', v => `${v}`, 1]];
+/** The season goes into the record book. */
+function book(g: Game) {
+  const R = (g.recs ??= {}), put = (k: string, id: string, v: number, w = '') => { const L = (R[k] ??= []), dir = RECS.find(r => r[0] === k)![3], one = k !== 'gap' && k !== 'close', had = one ? L.find(r => r.id === id) : undefined; if (had) { if ((v - had.v) * dir <= 0) return; L.splice(L.indexOf(had), 1); } L.push({ id, v, s: g.season, w }); L.sort((p, q) => (q.v - p.v) * dir || p.s - q.s); L.length = Math.min(L.length, 10); };
+  for (const x of GS) {
+    for (const t of totals(g, 'WC', x).slice(0, 25)) { if (t.wins) put('wins', t.id, t.wins); put('pts', t.id, t.pts); if (t.pod) put('pod', t.id, t.pod); }
+    const rs = g.done.filter(r => r.def.g === x && r.def.lvl !== 'IBU' && !DISC[r.def.d].rel); let who = '', n = 0; const clean: Record<string, number> = {};
+    for (const r of rs) { const w = r.rows[0], where = `${DISC[r.def.d].name}, ${r.def.place}`; if (w.id === who) n++; else { who = w.id; n = 1; } if (n > 1) put('streak', who, n);
+      put('gap', w.id, +(r.rows[1].t - w.t).toFixed(1), where); put('close', w.id, +(r.rows[1].t - w.t).toFixed(1), where); const age = ageOf(g.athletes[w.id], g.season); put('young', w.id, age, where); put('old', w.id, age, where);
+      for (const q of r.rows) for (const m of q.miss) { clean[q.id] = m ? 0 : (clean[q.id] ?? 0) + 1; if (clean[q.id] > 7) put('clean', q.id, clean[q.id]); } }
+  }
+  for (const t of teamTable(g).slice(0, 3)) put('dream', t.tid, t.pts);
+}
+/** After the last race: awards, the final table and the records are written down. */
+export function seal(g: Game) {
+  const p = g.past.at(-1)!; p.awards = awards(g); p.table = teamTable(g); p.pre = g.pre?.s === g.season ? g.pre.t : undefined; book(g);
+  for (const a of p.awards) if (a.id && g.athletes[a.id]?.tid === g.me && a.k !== 'globe') tell(g, 'award', `${name(g.athletes[a.id])}: ${a.l}.`, { id: a.id, tid: g.me, big: a.k === 'aoty' || a.k === 'roty' });
+}
+/** All-time list: careers seen in this game. */
+export const career = (a: Athlete) => ({ a, w: a.car.reduce((s, c) => s + c.wins, 0), p: a.car.reduce((s, c) => s + c.pod, 0), pts: a.car.reduce((s, c) => s + c.pts, 0), t: a.car.filter(c => c.rank === 1).length, g: a.car.reduce((s, c) => s + c.medals.filter(z => z[0] === 'G').length, 0), m: a.car.reduce((s, c) => s + c.medals.length, 0), top: Math.min(...a.car.map(c => c.rank || 999), 999) });
+export const fameOf = (a: Athlete) => { const c = career(a); return Math.round(c.w * 2.5 + c.p * 0.8 + c.t * 15 + c.g * 6 + (c.m - c.g) * 2 + a.car.filter(z => z.rank > 1 && z.rank <= 5).length * 3); };
+export const FAME = 85;
+/** Retired greats are voted in the summer they stop. */
+export function induct(g: Game, a: Athlete) { const pts = fameOf(a); if (pts < FAME) return; (g.hof ??= []).unshift({ id: a.id, s: g.season, pts }); tell(g, 'award', `${name(a)} enters the Hall of Fame.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); }
+
+// ------------------------------------------------------------------ how content athletes are
+export interface Mood { v: number; why: [string, number][]; wish: string }
+const WISH = ['winning', 'money', 'a World Cup start', 'staying put'];
+/** Everybody weighs winning, money, his role and loyalty differently; what he thinks of his team now, 0–100. q = the team's place among all, 0 is the best. */
+export function mood(g: Game, a: Athlete, q?: number): Mood {
+  const h = (k: string) => 0.55 + 0.9 * hash(a.id + k), age = ageOf(a, Y(g)), w = [h('win') + (age > 29 ? 0.25 : 0), h('money'), h('role') + (age < 25 ? 0.25 : 0), h('stay')], why: [string, number][] = [], add = (t: string, v: number) => { v = Math.round(v); if (v) why.push([t, v]); };
+  if (!a.tid) return { v: 50, why, wish: WISH[w.indexOf(Math.max(...w))] };
+  const r = q ?? powerList(g).findIndex(x => x[0] === a.tid) / (TEAMS.length - 1), raced = g.done.filter(z => z.def.lvl === 'WC').length > 6, tt = raced ? teamTable(g).findIndex(t => t.tid === a.tid) / (TEAMS.length - 1) : r, team = (r + tt) / 2;
+  add(team < 0.35 ? 'The team is among the best' : team > 0.65 ? 'The team is near the bottom' : 'The team is in the middle', (0.5 - team) * 38 * w[0]);
+  if (a.c && !a.c.rk) { const m = mkt(g, a.g, proj(g, a, 0, 'ask')), v = Math.max(-1, Math.min(0.8, Math.log((a.c.sal + 0.01) / (m + 0.01)))) * 26 * w[1]; add(v < -4 ? 'Paid less than he or she is worth'.replace('he or she', a.g === 'M' ? 'he' : 'she') : v > 4 ? 'Paid well' : 'Paid fairly', v); }
+  const mates = squad(g, a.tid, a.g), place = mates.indexOf(a); if (a.res) add(place < 4 ? 'Is good enough to start, but sits in reserve' : 'Reserve', (place < 4 ? -26 : age < 25 ? -4 : -11) * w[2]); else add(age < 25 ? 'Trusted with World Cup starts early' : 'World Cup starter', (age < 25 ? 9 : 5) * w[2]);
+  const win = g.done.slice(-40).filter(z => z.def.lvl !== 'IBU' && !DISC[z.def.d].rel && z.rows.slice(0, 3).some(x => x.id === a.id)).length; if (win) add('On the podium lately', Math.min(14, win * 4));
+  let yrs = 0; for (const c of [...a.car].reverse()) if (c.tid === a.tid) yrs++; else break; if (yrs) add(`${yrs} ${yrs === 1 ? 'season' : 'seasons'} with the team`, Math.min(14, 3.5 * yrs) * w[3]);
+  if (g.req?.[a.id]) add('Has asked to be traded', -15);
+  return { v: Math.max(0, Math.min(100, 55 + why.reduce((s, x) => s + x[1], 0))), why: why.sort((p, z) => Math.abs(z[1]) - Math.abs(p[1])), wish: WISH[w.indexOf(Math.max(...w))] };
+}
+export const moodWord = (v: number) => (v >= 80 ? 'Very happy' : v >= 64 ? 'Happy' : v >= 48 ? 'Content' : v >= 34 ? 'Unhappy' : 'Very unhappy');
+/** Before each event some of the unhappy ones ask to be traded; those who feel better again take it back. */
+export function requests(g: Game, rng: Rng, next?: { date: string }) {
+  const req = (g.req ??= {}), pl = powerList(g).map(x => x[0]); if (next && next.date.slice(5) >= '01-25' && next.date.slice(5) < '07-01') return;
+  for (const id of Object.keys(req)) { const a = g.athletes[id]; if (!a?.tid || a.gone) { delete req[id]; continue; } if (mood(g, a, pl.indexOf(a.tid) / 23).v > 52) { delete req[id]; if (a.tid === g.me) tell(g, 'trade', `${name(a)} no longer wants to leave.`, { id, tid: a.tid, big: true }); } }
+  for (const a of live(g)) { if (!a.tid || req[a.id] || ill(g, a) || ovr(a) < 72 || a.c2) continue; const m = mood(g, a, pl.indexOf(a.tid) / 23).v; if (m < 40 && rng.chance(0.13)) { req[a.id] = g.season; if (a.tid === g.me || ovr(a) >= 88) tell(g, 'trade', `${name(a)} asks ${TEAMS.find(t => t.tid === a.tid)!.name} for a trade.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); } }
+}
+
+// ------------------------------------------------------------------ trade block
+export interface Block { a: Athlete; why: string }
+/** Whom a computer team would rather part with, and why. */
+export function blockOf(g: Game, tid: string, rank = powerList(g).findIndex(x => x[0] === tid)): Block[] {
+  const out: Block[] = [], weak = rank >= 15;
+  for (const a of squad(g, tid)) { const age = ageOf(a, Y(g)), m = mkt(g, a.g, proj(g, a, 0, tid)), left = (a.c?.exp ?? 0) - Y(g);
+    const why = g.req?.[a.id] ? 'Has asked to leave' : weak && age >= 29 && ovr(a) >= 80 ? 'Veteran on a rebuilding team' : a.c && a.c.sal > 0.045 && a.c.sal > m * 1.35 ? 'Paid more than he or she brings'.replace('he or she', a.g === 'M' ? 'he' : 'she') : weak && left <= 0 && !a.c2 && ovr(a) >= 78 ? 'Contract ends this season' : ''; if (why) out.push({ a, why }); }
+  return out.sort((p, q) => +(q.why[0] === 'H') - +(p.why[0] === 'H') || ovr(q.a) - ovr(p.a)).slice(0, 3);
+}
+
+// ------------------------------------------------------------------ draft lottery
+/** The eleven weakest teams draw for the first four picks; the rest follow the table from the bottom. */
+export const ODDS = [15, 14, 13, 12, 11, 9.5, 8, 6.5, 5, 3.5, 2.5];
+export function lottery(g: Game, order: string[], rng: Rng) {
+  const left = order.slice(0, ODDS.length), won: string[] = [];
+  for (let k = 0; k < 4; k++) { const w = left.map(t => ODDS[order.indexOf(t)]), sum = w.reduce((s, v) => s + v, 0); let x = rng.next() * sum, i = 0; while (i < w.length - 1 && (x -= w[i]) > 0) i++; won.push(left.splice(i, 1)[0]); }
+  const res = [...won, ...left, ...order.slice(ODDS.length)]; g.lott = { s: g.season, was: order.slice(0, ODDS.length), now: res.slice(0, ODDS.length) }; const mine = res.indexOf(g.me), was = order.indexOf(g.me);
+  if (mine !== was && mine < ODDS.length) tell(g, 'draft', mine < was ? `Luck in the lottery: ${TEAMS.find(t => t.tid === g.me)!.name} move up from ${was + 1} to ${mine + 1}.` : `${TEAMS.find(t => t.tid === g.me)!.name} fall from ${was + 1} to ${mine + 1} in the lottery.`, { tid: g.me, big: true }); return res;
+}
+/** A pick against his place on our scouts’ board before the draft: taken later than that is a steal. */
+export const gradeOf = (p: { n: number; v?: number }) => { if (p.v == null) return ''; const d = (p.n - p.v) / Math.sqrt(p.n + 3); return d >= 1.5 ? 'A+' : d >= 0.5 ? 'A' : d >= -0.25 ? 'B+' : d >= -1.2 ? 'B' : d >= -2.8 ? 'C' : 'D'; };
+export { pointsFor, SQUAD, cal };

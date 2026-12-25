@@ -1,22 +1,22 @@
 // Before a race: how fast everybody shoots, and who skis which leg of a relay.
 import { Athlete, G, ageOf } from './model';
 import { DISC, Tempo, stageCost } from './race';
-import { Game, cal, side, squad, starters, totals, ill, name } from './game';
+import { Game, nextMain, side, squad, starters, totals, ill, name } from './game';
 import { Face } from './art';
 import { GS, Open } from './ui';
 type Act = (f?: () => void) => void;
 const T: [Tempo, string][] = [['S', 'Safe'], ['N', 'Normal'], ['F', 'Fast']];
 /** The athletes of my team in the next race. */
 export function mineNext(g: Game): Athlete[] {
-  const d = cal(g)[g.next]; if (!d) return []; if (DISC[d.d].rel) return legsOf(g).map(id => g.athletes[id]).filter((a, i, xs) => xs.indexOf(a) === i);
+  const d = nextMain(g); if (!d) return []; if (DISC[d.d].rel) return legsOf(g).map(id => g.athletes[id]).filter((a, i, xs) => xs.indexOf(a) === i);
   const xs = d.lvl === 'IBU' ? squad(g, g.me, d.g as G).filter(a => a.res) : d.lvl === 'WC' ? starters(g, g.me, d.g as G) : squad(g, g.me, d.g as G).filter(a => !ill(g, a));
   if (d.d === 'PU') { const sp = [...g.done].reverse().find(r => r.def.ev === d.ev && r.def.g === d.g && r.def.d === 'SP'); return sp ? xs.filter(a => sp.rows.slice(0, 60).some(r => r.id === a.id)) : xs; }
   if (d.d === 'MS' && d.lvl === 'WC') { const top = new Set(totals(g, 'WC', d.g as G).slice(0, 30).map(z => z.id)); return top.size >= 30 ? xs.filter(a => top.has(a.id)) : xs; }
   return xs;
 }
-export function legsOf(g: Game): string[] { const d = cal(g)[g.next]; return side(GS.flatMap(x => starters(g, g.me, x)), d.d, d.g, g.order?.[d.d + d.g])?.map(a => a.id) ?? []; }
+export function legsOf(g: Game): string[] { const d = nextMain(g); if (!d) return []; return side(GS.flatMap(x => starters(g, g.me, x)), d.d, d.g, g.order?.[d.d + d.g])?.map(a => a.id) ?? []; }
 export function Tactics({ g, open, act }: { g: Game; open: Open; act: Act }) {
-  const d = cal(g)[g.next]; if (!d) return null; const rel = !!DISC[d.d].rel, xs = mineNext(g), legs = rel ? legsOf(g) : [], pool = GS.flatMap(x => starters(g, g.me, x)); if (!xs.length) return null;
+  const d = nextMain(g); if (!d) return null; const rel = !!DISC[d.d].rel, xs = mineNext(g), legs = rel ? legsOf(g) : [], pool = GS.flatMap(x => starters(g, g.me, x)); if (!xs.length) return null;
   const setLeg = (i: number, id: string) => act(() => { const o = [...legs], j = o.indexOf(id), was = o[i]; if (d.d === 'SX') { for (let k = i % 2; k < 4; k += 2) o[k] = id; } else { if (j >= 0) o[j] = was; o[i] = id; } (g.order ??= {})[d.d + d.g] = o; });
   return <section><h2>Tactics for this race</h2><p className="hint">{rel ? 'Every leg shoots prone and then standing, with three spare rounds each time. ' : ''}Fast saves a few seconds on the mat, safe hits more. {['IN', 'SI'].includes(d.d) ? `A miss costs ${d.d === 'IN' ? 'a full minute' : '45 seconds'} here.` : rel ? '' : 'A miss costs a penalty loop.'} The numbers show what each way of shooting costs an athlete on average. Your choice is remembered for the next race of this kind.</p>
     <div className="tac">{(rel && d.d !== 'SX' ? legs : xs.map(a => a.id)).map((id, i) => { const a = g.athletes[id], now = g.tacs?.[d.d + id] ?? 'N', cost = T.map(([t]) => stageCost(a, d.d, t)), lo = Math.min(...cost); return <div key={(rel ? i : '') + id} className="tr">

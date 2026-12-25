@@ -4,7 +4,7 @@ import { DISC } from './race';
 import { demands, infoOf, realOf } from './courses';
 import { courseOf } from './timeline';
 import { traits } from './traits';
-import { Done, Game, cal, name } from './game';
+import { Done, Game, nextMain, name } from './game';
 import { Open, Rich, Seg, TD } from './ui';
 import { mineNext } from './tactics';
 /** Share of the course time a course gives (minus) or takes from an athlete. */
@@ -28,7 +28,7 @@ export function Profile({ place, km = 3.3, w = 640, h = 150 }: { place: string; 
     {(R?.spots ?? []).map(([s, u]) => <text key={s} x={Math.min(w - 40, Math.max(40, u * w))} y={Math.max(13, Y(ys[Math.round(u * N)]) - 9)} fontSize="12" textAnchor="middle" fill="#ffe3a0" stroke="#0a111b" strokeWidth="3" paintOrder="stroke">{s}</text>)}</svg>;
 }
 export function CourseCard({ g, open }: { g: Game; open: Open }) {
-  const d = cal(g)[g.next]; if (!d) return null; const i = infoOf(d.place), [c, t] = demands(d.place), D = DISC[d.d], km = D.km[d.g === 'M' ? 'M' : 'W'] / (D.pos.length + 1), word = (x: number, a: string, b: string, m: string) => (x > 0.5 ? a : x < -0.5 ? b : m);
+  const d = nextMain(g); if (!d) return null; const i = infoOf(d.place), [c, t] = demands(d.place), D = DISC[d.d], km = D.km[d.g === 'M' ? 'M' : 'W'] / (D.pos.length + 1), word = (x: number, a: string, b: string, m: string) => (x > 0.5 ? a : x < -0.5 ? b : m);
   const xs = mineNext(g).map(a => [a, suits(g, a, d.place)] as const).sort((p, q) => p[1] - q[1]);
   return <section><h2>The course in {d.place}</h2><div className="course">{i.real && <CourseMap place={d.place} />}<div><Profile place={d.place} km={km} />
     <p className="cs">{i.real ? <><span><b>{Math.round(i.hd)} m</b> height difference</span><span><b>{Math.round(i.tc)} m</b> of climbing in {(i.len / 1000).toFixed(1)} km</span><span><b>{Math.round(i.mc)} m</b> longest climb</span><span><b>{Math.round(i.steep * 100)}%</b> steepest 100 m</span></> : <span>No map of this venue: an invented course with the climbs of an average one.</span>}</p>

@@ -1,5 +1,6 @@
 // Coaches and training. Three people a team: ski coach, shooting coach, head of the wax cabin (1–5 stars).
 // Training: every week builds fitness that lasts and fatigue that fades fast, so hard weeks cost now and pay after rest.
+import { preview } from './league';
 import { Athlete, Focus, Rng, ageOf } from './model';
 import { TK, traits } from './traits';
 import { cal, hash, live, tell, withRng } from './game';
@@ -81,4 +82,5 @@ export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) fo
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap
+  if (g.phase === 'season' && !g.pre && !g.done.length) preview(g);
   return g; }

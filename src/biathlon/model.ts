@@ -20,6 +20,7 @@ export interface Athlete {
   fit?: number; fat?: number;   // training state: fitness and fatigue (staff.ts)
   car: Career[];
   c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
+  c2?: { sal: number; exp: number };   // extension signed during the season, starts with the next one
   tac?: 'S' | 'F';   // shoots safely or fast (otherwise normally)
   fa?: { s: number; tid: string };   // the summer he left this team without a new deal
   foc?: Focus;            // what he works on besides the team's plan
