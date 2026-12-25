@@ -10,7 +10,7 @@ const LIST: [string, string, string, string, string, string][] = [   // id, name
   ['BMW', 'BMW', 'BMW', 'BM', '#2f7fc4', '#e8eef5'], ['HOR', 'Spotify', 'Hörmann', 'SP', '#1aa851', '#101412'], ['VOL', 'Tesla', 'Volvo', 'TE', '#c9ced4', '#b3122a'], ['POL', 'GoPro', 'Polar', 'GP', '#1597c9', '#10151d'],
 ];
 /** Which mark (crests.tsx) and which frame each team wears, in the order of the list. */
-const CREST: [number, number][] = [[0, 0], [1, 2], [2, 1], [26, 0], [4, 3], [5, 0], [6, 0], [7, 0], [8, 3], [9, 2], [10, 1], [11, 0], [12, 1], [13, 3], [24, 2], [15, 2], [16, 3], [17, 1], [18, 0], [19, 3], [20, 0], [21, 2], [22, 4], [25, 0]];
+const CREST: [number, number][] = [[27, 0], [1, 2], [28, 1], [26, 0], [29, 3], [30, 0], [31, 0], [32, 0], [33, 3], [34, 2], [35, 1], [36, 0], [37, 1], [38, 3], [24, 2], [39, 2], [40, 3], [41, 1], [42, 0], [43, 3], [44, 0], [45, 2], [46, 2], [25, 0]];
 const ORN = [1, 1, 2, 0, 0, 2, 1, 1, 0, 0, 0, 2, 2, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0];   // crown 1, laurel 2
 const light = (x: string) => { const n = parseInt(x.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 /** Dark or white letters on this colour. */
