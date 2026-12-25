@@ -1,7 +1,7 @@
 // The race calendar. 2026–27 is the real programme; 2027–28 to 2029–30 are the IBU's planned venues and weeks.
 import type { G } from './model';
 import type { Disc } from './race';
-export type Lvl = 'WC' | 'IBU' | 'WCH' | 'OG';
+export type Lvl = 'WC' | 'IBU' | 'WCH' | 'OG' | 'STAR';
 export interface RaceDef { n: number; ev: string; lvl: Lvl; place: string; nat: string; date: string; d: Disc; g: G | 'X' }
 type Ev = [string, string, string];
 const REAL27: Ev[] = [
@@ -31,7 +31,7 @@ const HOSTS = ['Ruhpolding', 'Kontiolahti', 'Antholz-Anterselva', 'Nové Město'
 // day offset, class, discipline
 const T: Record<string, string> = { A: '0 M IN,1 W IN,2 X MX,2 X SX,3 M SP,3 W SP', B: '0 M SP,1 W SP,2 M PU,2 W PU,3 M RL,3 W RL', C: '0 W SP,1 M SP,2 M PU,2 W PU,3 M MS,3 W MS', D: '0 W SP,1 M SP,2 M RL,2 W MS,3 M MS,3 W RL', E: '0 W IN,1 M IN,2 X MX,2 X SX,3 M MS,3 W MS' };
 const WCH_T = '0 X MX,2 M SP,3 W SP,4 M PU,4 W PU,6 X SX,7 M IN,8 W IN,9 M RL,10 W RL,11 M MS,11 W MS', OG_T = '0 X MX,2 M IN,3 W IN,5 M SP,6 W SP,7 M PU,7 W PU,9 M RL,10 W RL,12 M MS,13 W MS';
-export function calendar(season: number): RaceDef[] {
+export function calendar(season: number, star = true): RaceDef[] {
   const out: RaceDef[] = [], iso = (md: string) => `${+md.slice(0, 2) > 7 ? season - 1 : season}-${md.slice(0, 2)}-${md.slice(2, 4)}`;
   const put = (lvl: Lvl, place: string, nat: string, prog: [string, string][]) => { const ev = `${lvl}:${place}:${prog[0][0]}`; for (const [date, r] of prog) { const [g, d] = r.split(' '); out.push({ n: 0, ev, lvl, place, nat, date, d: d as Disc, g: g as any }); } };
   const fixed = (lvl: Lvl, e: Ev) => put(lvl, e[0], e[1], e[2].split(',').map(x => [iso(x), x.slice(5)]));
@@ -48,6 +48,7 @@ export function calendar(season: number): RaceDef[] {
     week(og ? 'OG' : 'WCH', host, p.big[1], og ? OG_T : WCH_T, og ? 6 : 3);
   }
   IBU.forEach(e => fixed('IBU', e));
+  if (star) { const d = `${season - 1}-12-${season === 2027 ? 30 : out.some(r => r.date === `${season - 1}-12-28`) ? 27 : 28}`; put('STAR', 'Schalke', 'GER', [[d, 'X TM'], [d, 'X TP']]); }   // the World Team Challenge, no points
   out.sort((a, b) => a.date.localeCompare(b.date)); out.forEach((r, i) => { r.n = i; });
   return out;
 }

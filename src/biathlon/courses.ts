@@ -52,7 +52,8 @@ const infos = new Map<string, Info>();
 /** What the organisers' map says; for venues without one, numbers of an average World Cup lap. */
 export function infoOf(place: string): Info {
   const had = infos.get(place); if (had) return had; const R = DATA[place]; let o: Info;
-  if (!R) o = { real: false, len: 3300, hd: 36 + 12 * hash(place + 'a'), tc: 100, mc: 24, steep: 0.12, turns: 0.5 + 0.5 * hash(place + 'c'), low: 0, high: 0 };
+  if (place === 'Schalke') o = { real: false, len: 1400, hd: 6, tc: 14, mc: 6, steep: 0.07, turns: 1.05, low: 0, high: 0 };   // round a football stadium: flat, many corners
+  else if (!R) o = { real: false, len: 3300, hd: 36 + 12 * hash(place + 'a'), tc: 100, mc: 24, steep: 0.12, turns: 0.5 + 0.5 * hash(place + 'c'), low: 0, high: 0 };
   else { const h = R.h, K = h.length, d = R.len / K; let tc = 0, mc = 0, run = 0, steep = 0, turns = 0; for (let i = 1; i < K; i++) { const q = h[i] - h[i - 1]; if (q > 0) { tc += q; run += q; mc = Math.max(mc, run); } else if (q < -1) run = 0; if (i >= 4) steep = Math.max(steep, (h[i] - h[i - 4]) / (4 * d)); if (i < K - 1) { const a = Math.atan2(R.z[i] - R.z[i - 1], R.x[i] - R.x[i - 1]), b = Math.atan2(R.z[i + 1] - R.z[i], R.x[i + 1] - R.x[i]); let t = Math.abs(b - a); if (t > Math.PI) t = 2 * Math.PI - t; if (h[i + 1] < h[i - 1]) turns += t; } } o = { real: true, len: R.len, hd: Math.max(...h) - Math.min(...h), tc, mc, steep, turns: turns / (R.len / 1000) / 6, low: Math.min(...h), high: Math.max(...h) }; }
   infos.set(place, o); return o;
 }

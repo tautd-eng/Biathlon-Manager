@@ -54,7 +54,7 @@ export interface View { L: Live; course: Course; t: number; me: string; looks: M
 /** What the picture shows: the range with its lanes, a group on the course, two rivals side by side, or one chosen athlete. */
 export interface Shot { k: 'range' | 'group' | 'duel' | 'follow' | 'loop' | 'out'; lanes: (Racer | null)[]; who: Racer[]; cam: number[]; s: number; cut: number; passes: Map<Racer, number> }
 export const newShot = (): Shot => ({ k: 'group', lanes: [], who: [], cam: [], s: 60, cut: 0, passes: new Map() });
-export const NIGHT = new Set(['Kontiolahti', 'Östersund', 'Nové Město', 'Oslo Holmenkollen', 'Otepää']), ALPS = new Set(['Hochfilzen', 'Le Grand-Bornand', 'Pokljuka', 'Ruhpolding', 'Antholz-Anterselva', 'Lenzerheide', 'French Alps', 'Soldier Hollow', 'Canmore']);
+export const NIGHT = new Set(['Schalke', 'Kontiolahti', 'Östersund', 'Nové Město', 'Oslo Holmenkollen', 'Otepää']), ALPS = new Set(['Hochfilzen', 'Le Grand-Bornand', 'Pokljuka', 'Ruhpolding', 'Antholz-Anterselva', 'Lenzerheide', 'French Alps', 'Soldier Hollow', 'Canmore']);
 const smooth = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); };
 export function draw(c: Ctx, v: View) {
   const { W, H, L, shot } = v, night = NIGHT.has(L.r.def.place), alps = ALPS.has(L.r.def.place), sky = c.createLinearGradient(0, 0, 0, H * 0.7), M = L.lapM, W0 = (q: Racer) => where(q, v.t, v.course);

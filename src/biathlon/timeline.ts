@@ -1,6 +1,6 @@
 // A finished race turned back into a clock: where everybody is at any second, every shot, every checkpoint.
 import { G } from './model';
-import { DISC, Disc, Inc, Row, added, penalty } from './race';
+import { chase, DISC, Disc, Inc, Row, added, penalty } from './race';
 import type { Done, Game } from './game';
 import { hash } from './game';
 import { trackOf } from './courses';
@@ -16,7 +16,7 @@ const kept = new Map<string, Course>();
 export function courseOf(place: string, lapM: number): Course { const k = place + Math.round(lapM); let c = kept.get(k); if (!c) kept.set(k, (c = makeCourse(place, lapM))); return c; }
 function makeCourse(place: string, lapM: number): Course {
   const real = trackOf(place, lapM);
-  const s = (k: string) => hash(place + k), z = (0.62 * lapM) / 3300, A = [(16 + 10 * s('a')) * z, (8 + 6 * s('b')) * z, (3 + 2 * s('c')) * z], P = [6.28 * s('p'), 6.28 * s('q'), 6.28 * s('r')], K = [2, 5, 11];
+  const s = (k: string) => hash(place + k), z = ((place === 'Schalke' ? 0.42 : 0.62) * lapM) / 3300, A = [(16 + 10 * s('a')) * z, (8 + 6 * s('b')) * z, (3 + 2 * s('c')) * z], P = [6.28 * s('p'), 6.28 * s('q'), 6.28 * s('r')], K = [2, 5, 11];
   const flat = (u: number) => { const d = (Math.min(u, 1 - u) * lapM - 45) / (0.1 * lapM), v = Math.max(0, Math.min(1, d)); return v * v * (3 - 2 * v); };    // level around the range
   const raw = (u: number) => A.reduce((q, a, i) => q + a * (Math.sin(6.283 * K[i] * u + P[i]) - Math.sin(P[i])), 0), h = real ? (u: number) => { const p = Math.max(0, Math.min(1, u)) * real.N, i = Math.min(real.N - 1, Math.floor(p)); return real.H[i] + (real.H[i + 1] - real.H[i]) * (p - i); } : (u: number) => raw(u) * flat(u), slope = (u: number) => (h(Math.min(1, u + 0.002)) - h(Math.max(0, u - 0.002))) / (lapM * 0.004);
   const N = 400, T = [0], C = [0]; for (let i = 0; i < N; i++) { const q = slope((i + 0.5) / N); T.push(T[i] + 1 / Math.max(0.45, Math.min(2, 1 - q * 5))); C.push(C[i] + Math.max(0, q - 0.015) + 1e-5); } const S = T[N], K1 = C[N];
@@ -57,12 +57,12 @@ export function liveOf(r: Done, g: Game): Live {
       cp.push(last && Math.abs(x.t - t - plus) < 1e-6 ? x.t : t + plus); at.push(t);
     } }
     if (x.d) (x as any).shots = x.d.s; else (x as any).shots = det.s;
-    return { x, bib: order ? order.get(x.id)! + 1 : d === 'PU' ? 0 : x.rank, start, end: t, segs, cp, at, who: lg ?? [x.id] } as Racer;
+    return { x, bib: order ? order.get(x.id)! + 1 : chase(d) ? 0 : x.rank, start, end: t, segs, cp, at, who: lg ?? [x.id] } as Racer;
   });
   if (!order) [...racers].sort((a, b) => a.start - b.start || hash(a.x.id) - hash(b.x.id)).forEach((q, i) => { q.bib = i + 1; });
   // lanes as in the rules: by bib number at the first shooting of a mass start or relay, afterwards in the order of arrival; the first free one with single starts
   if (interval) { const free = Array(31).fill(-1e9); racers.flatMap(q => q.segs.filter(s => s.k === 'range')).sort((p, q) => p.t0 - q.t0).forEach(s => { let l = 1; while (l < 30 && free[l] > s.t0) l++; s.lane = l; free[l] = s.t1 + 4; }); }   // the first free one, they stand close together
-  else for (let st = 0; st < (per - 1) * legs; st++) racers.map(q => [q, q.segs.find(s => s.k === 'range' && s.stage === st)!] as const).filter(z => z[1]).sort((a, b) => a[1].t0 - b[1].t0).forEach(([q, s], i) => { s.lane = st === 0 && d !== 'PU' ? ((q.bib - 1) % 30) + 1 : (i % 30) + 1; });
+  else for (let st = 0; st < (per - 1) * legs; st++) racers.map(q => [q, q.segs.find(s => s.k === 'range' && s.stage === st)!] as const).filter(z => z[1]).sort((a, b) => a[1].t0 - b[1].t0).forEach(([q, s], i) => { s.lane = st === 0 && !chase(d) ? ((q.bib - 1) % 30) + 1 : (i % 30) + 1; });
   return { r, racers, checks, lapM: lapKm * 1000, laps: per, legs, interval, end: Math.max(...racers.map(q => q.end)), t0: -8, g: r.def.g };
 }
 export const shotsOf = (q: Racer, stage: number): string => ((q.x as any).shots as string[])[stage] ?? '11111';

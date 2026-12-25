@@ -2,12 +2,17 @@
 import { Athlete, G, REAL, hitP, Rng } from './model';
 import { demands, infoOf } from './courses';
 import { Traits, traits } from './traits';
-export type Disc = 'SP' | 'PU' | 'IN' | 'MS' | 'RL' | 'MX' | 'SX' | 'SI';
+export type Disc = 'SP' | 'PU' | 'IN' | 'MS' | 'RL' | 'MX' | 'SX' | 'SI' | 'TM' | 'TP';
+/** one woman and one man take turns */
+export const pairs = (d: Disc) => d === 'SX' || d === 'TM' || d === 'TP';
+/** started with the gaps of the race before */
+export const chase = (d: Disc) => d === 'PU' || d === 'TP';
 export const DISC: Record<Disc, { name: string; km: { M: number; W: number }; pos: string; rel?: boolean }> = {
   SP: { name: 'Sprint', km: { M: 10, W: 7.5 }, pos: 'PS' }, PU: { name: 'Pursuit', km: { M: 12.5, W: 10 }, pos: 'PPSS' },
   IN: { name: 'Individual', km: { M: 20, W: 15 }, pos: 'PSPS' }, SI: { name: 'Short Individual', km: { M: 15, W: 12.5 }, pos: 'PSPS' },
   MS: { name: 'Mass Start', km: { M: 15, W: 12.5 }, pos: 'PPSS' }, RL: { name: 'Relay', km: { M: 7.5, W: 6 }, pos: 'PS', rel: true },
   MX: { name: 'Mixed Relay', km: { M: 6, W: 6 }, pos: 'PS', rel: true }, SX: { name: 'Single Mixed Relay', km: { M: 3, W: 3 }, pos: 'PS', rel: true },
+  TM: { name: 'Pairs Mass Start', km: { M: 2.75, W: 2.75 }, pos: 'PS', rel: true }, TP: { name: 'Pairs Pursuit', km: { M: 2.75, W: 2.75 }, pos: 'PS', rel: true },
 };
 export interface Cond { wind: number; pace: number }
 export const weather = (rng: Rng): Cond => ({ wind: REAL.windSd * rng.normal(), pace: 1 + REAL.paceSd * rng.normal() });
@@ -17,7 +22,7 @@ export interface Row { id: string; tid: string | null; t: number; start: number;
 const SPARE = 8.5, FIXED = 60;   // seconds per spare round; per miss in the individual
 
 /** Seconds one miss costs. In the individual races it is added to the time, elsewhere skied in the loop. */
-export const penalty = (d: Disc, g: G) => (d === 'IN' ? FIXED : d === 'SI' ? 45 : REAL.loop[g] * (d === 'SX' ? 0.5 : 1));
+export const penalty = (d: Disc, g: G) => (d === 'IN' ? FIXED : d === 'SI' ? 45 : REAL.loop[g] * (pairs(d) ? 0.5 : 1));
 export const added = (d: Disc) => d === 'IN' || d === 'SI';
 /** Shooting fast or safely: what it does to the time on the mat and to the chance of a hit. */
 export type Tempo = 'S' | 'N' | 'F';
@@ -33,7 +38,7 @@ export function stageCost(a: Athlete, d: Disc, t: Tempo): number {
 export interface Inc { k: 'fall' | 'pole' | 'wall' | 'gun' | 'cross' | 'nerve'; /** lap or visit to the range, counted over the whole race */ i: number; s: number; /** where on the lap */ u: number }
 export interface Venue { place: string; nat: string; season: number; big?: boolean }
 // misses by shot in the last bouts of pursuits and mass starts, 11 seasons (Lindner 2017): the fifth standing shot is the hardest
-const SHOT_S = [0.17, 0.12, -0.05, -0.04, -0.22], SHOT_P = [-0.1, -0.02, 0.06, 0.07, 0], LONG: Record<Disc, number> = { SP: -0.6, PU: 0.2, IN: 1, SI: 0.4, MS: 0.4, RL: -0.6, MX: -0.8, SX: -1 };
+const SHOT_S = [0.17, 0.12, -0.05, -0.04, -0.22], SHOT_P = [-0.1, -0.02, 0.06, 0.07, 0], LONG: Record<Disc, number> = { SP: -0.6, PU: 0.2, IN: 1, SI: 0.4, MS: 0.4, RL: -0.6, MX: -0.8, SX: -1, TM: -1, TP: -1 };
 export const FACTS = { fall: 0.0022, pole: 0.001, wall: 0.004, gun: 0.0022, cross: 0.0003 };   // per lap, lap, race, bout, bout
 interface Run { id: string; tid: string | null; legs: Athlete[]; start: number; t: number; ski: number; range: number; miss: number[]; split: number[]; d: NonNullable<Row['d']>; form: number[]; wall: number; tr: Traits[] }
 /** The whole field lap by lap, so that everybody knows on the range what is at stake. */
@@ -70,7 +75,7 @@ const start = (id: string, tid: string | null, legs: Athlete[], t: number, rng: 
 const rowOf = (x: Run): Row => ({ id: x.id, tid: x.tid, start: x.start, rank: 0, t: x.t, ski: x.ski, range: x.range, miss: x.miss, split: x.split, d: x.d });
 /** gaps: seconds behind at the start of a pursuit */
 export function solo(field: Athlete[], d: Disc, rng: Rng, c: Cond, gaps?: Record<string, number>, v: Venue = HOME): Row[] { const runs = field.map(a => start(a.id, a.tid, [a], gaps?.[a.id] ?? 0, rng, v)); race(runs, d, c, rng, v); return rankRows(runs.map(rowOf)); }
-export function relay(teams: { tid: string; legs: Athlete[] }[], d: Disc, rng: Rng, c: Cond, v: Venue = HOME): (Row & { legs: string[] })[] { const runs = teams.map(x => start(x.tid, x.tid, x.legs, 0, rng, v)); race(runs, d, c, rng, v); return rankRows(runs.map(x => ({ ...rowOf(x), legs: x.legs.map(a => a.id) }))); }
+export function relay(teams: { tid: string; legs: Athlete[] }[], d: Disc, rng: Rng, c: Cond, v: Venue = HOME, gaps?: Record<string, number>): (Row & { legs: string[] })[] { const runs = teams.map(x => start(x.tid, x.tid, x.legs, gaps?.[x.tid] ?? 0, rng, v)); race(runs, d, c, rng, v); return rankRows(runs.map(x => ({ ...rowOf(x), legs: x.legs.map(a => a.id) }))); }
 /** World Cup points for places 1–40. */
 export const POINTS = [90, 75, 65, 55, 50, 45, 41, 37, 34, 31, ...Array.from({ length: 30 }, (_, i) => 30 - i)];
 export const pointsFor = (rank: number) => POINTS[rank - 1] ?? 0;

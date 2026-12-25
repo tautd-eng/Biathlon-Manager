@@ -1,11 +1,12 @@
 // The game: seasons, squads of five men and five women, the IBU Cup, development, the draft. Money and trades: econ.ts.
 import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offOf, offPeak, ovr, sigm } from './model';
-import { Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
+import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
 import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { ROUNDS, SQUAD, TEAMS } from './teams';
 import { Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf } from './staff';
+import { Shoot, honour, pairLegs, races, shootOut } from './star';
 import { Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
 export type { Lvl, RaceDef };
 export interface Done { def: RaceDef; rows: Row[]; cond: Cond }
@@ -19,14 +20,14 @@ export interface Game {
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
   bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; staff: Coach[]; plan: Record<string, string>;
-  /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; lott?: { s: number; was: string[]; now: string[] };
+  /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
 }
 const GS: G[] = ['M', 'W'];
 export const name = (a: Athlete) => `${a.first} ${a.last}`;
 export const live = (g: Game) => Object.values(g.athletes).filter(a => !a.gone);
 export const squad = (g: Game, tid: string, x?: G) => { const q: [number, Athlete][] = []; for (const id in g.athletes) { const a = g.athletes[id]; if (a.tid === tid && (!x || a.g === x) && !a.gone) q.push([lost(a), a]); } return q.sort((a, b) => a[0] - b[0]).map(z => z[1]); };
 const CAL = new Map<number, RaceDef[]>();
-export const cal = (g: Game) => CAL.get(g.season) ?? CAL.set(g.season, calendar(g.season)).get(g.season)!;
+export const cal = (g: Game) => { const k = g.season * 2 + (g.star === g.season ? 1 : 0); return CAL.get(k) ?? CAL.set(k, calendar(g.season, k % 2 === 1)).get(k)!; };
 /** The next race of the main season; the IBU Cup is run on the way. */
 export const nextMain = (g: Game) => cal(g).slice(g.next).find(d => d.lvl !== 'IBU');
 export const withRng = <T,>(g: Game, f: (r: Rng) => T): T => { const r = new Rng(g.rng), v = f(r); g.rng = [...r.s]; return v; };
@@ -64,14 +65,14 @@ export function newGame(all: Athlete[], me: string, seed: number, fantasy = fals
 }
 function addPicks(g: Game, s: number) { for (const t of TEAMS) for (let r = 1; r <= ROUNDS; r++) g.picks.push({ s, round: r, orig: t.tid, owner: t.tid }); }
 /** Squads are set for the first time: contracts and reserves. */
-function kickOff(g: Game) { for (const a of live(g)) if (a.tid) a.ex = true; withRng(g, rng => firstContracts(g, rng)); for (const t of TEAMS) for (const x of GS) setReserve(g, t.tid, x); g.draft = undefined; g.phase = 'season'; preview(g); }
+function kickOff(g: Game) { for (const a of live(g)) if (a.tid) a.ex = true; withRng(g, rng => firstContracts(g, rng)); for (const t of TEAMS) for (const x of GS) setReserve(g, t.tid, x); g.draft = undefined; g.phase = 'season'; g.star = g.season; preview(g); }
 // ------------------------------------------------------------------ racing
 export const ill = (g: Game, a: Athlete) => (g.out[a.id] ?? 0) > 0;
 /** Four start; when one is ill or injured, the reserve is called up from the IBU Cup at once. */
 export function starters(g: Game, tid: string, x: G) { const q = squad(g, tid, x), f = q.filter(a => !a.res && !ill(g, a)); return f.length < 4 ? [...f, ...q.filter(a => a.res && !ill(g, a))] : f; }
 export const covering = (g: Game, a: Athlete) => !!a.res && !!a.tid && !ill(g, a) && squad(g, a.tid, a.g).some(z => !z.res && ill(g, z));
 function newEvent(g: Game, def: RaceDef, rng: Rng) {
-  if (def.lvl === 'IBU') return;
+  if (def.lvl === 'IBU' || def.lvl === 'STAR') return;
   train(g, def.ev);
   for (const id of Object.keys(g.out)) if (--g.out[id] <= 0) { delete g.out[id]; delete g.hurt[id]; }
   for (const a of live(g)) if (a.tid && !g.out[a.id] && rng.chance(0.035 * strain(a) * Math.exp(-0.3 * traits(a, g.season).bo - 0.03))) {
@@ -84,10 +85,10 @@ function newEvent(g: Game, def: RaceDef, rng: Rng) {
 }
 const best = (xs: Athlete[]) => [...xs].sort((a, b) => lost(a) - lost(b));
 export function side(xs: Athlete[], d: Disc, g: G | 'X', order?: string[]): Athlete[] | null {
-  if (order?.length === 4) { const q = order.map(id => xs.find(a => a.id === id)), want = g === 'X' ? (d === 'SX' ? 'WMWM' : 'WWMM') : g.repeat(4); if (q.every((a, i) => a && a.g === want[i]) && new Set(order).size === (d === 'SX' ? 2 : 4)) return q as Athlete[]; }
+  if (order?.length === 4) { const q = order.map(id => xs.find(a => a.id === id)), want = g === 'X' ? (pairs(d) ? 'WMWM' : 'WWMM') : g.repeat(4); if (q.every((a, i) => a && a.g === want[i]) && new Set(order).size === (pairs(d) ? 2 : 4)) return q as Athlete[]; }
   const m = best(xs.filter(a => a.g === 'M')), w = best(xs.filter(a => a.g === 'W'));
   if (g !== 'X') { const q = (g === 'M' ? m : w).slice(0, 4); return q.length === 4 ? [q[2], q[1], q[3], q[0]] : null; }
-  if (d === 'SX') { const a = w[2] ?? w[0], b = m[2] ?? m[0]; return a && b ? [a, b, a, b] : null; }   // the stars run the mixed relay the same day
+  if (pairs(d)) { const a = w[2] ?? w[0], b = m[2] ?? m[0]; return a && b ? [a, b, a, b] : null; }   // the stars run the mixed relay the same day
   return m.length > 1 && w.length > 1 ? [w[1], w[0], m[1], m[0]] : null;
 }
 export const solosOf = (g: Game, lvl: Lvl, x: G) => g.done.filter(r => r.def.lvl === lvl && r.def.g === x && !DISC[r.def.d].rel);
@@ -112,16 +113,18 @@ function field(g: Game, def: RaceDef): Athlete[] {
 }
 export function runNext(g: Game): Done | null {
   const C = cal(g), def = C[g.next]; if (!def || g.phase !== 'season') return null;
+  const show = def.lvl === 'STAR'; if (def.d === 'TM') shootOut(g);
   return withRng(g, rng => {
     if (!g.done.some(r => r.def.ev === def.ev)) newEvent(g, def, rng);
     // the others shoot the way that suits them best in this kind of race, most of the time
     if (def.lvl !== 'IBU') for (const a of live(g)) if (a.tid !== g.me) { const h = hash(`${a.id}${g.season}${def.n}tempo`), t = h < 0.55 ? (['S', 'N', 'F'] as const).reduce((p, q) => (stageCost(a, def.d, q) < stageCost(a, def.d, p) ? q : p)) : 'N'; if (t === 'N') delete a.tac; else a.tac = t; }
     for (const a of squad(g, g.me)) { const t = g.tacs?.[def.d + a.id]; if (t) a.tac = t; else delete a.tac; }
-    const cond = weather(rng), venue = { place: def.place, nat: def.nat, season: g.season, big: nations(def) }; let rows: Row[];
+    const cond = weather(rng); if (show) { cond.wind *= 0.12; cond.pace = 1; } const venue = { place: def.place, nat: def.nat, season: g.season, big: nations(def) }; let rows: Row[];
     // the wax cabins do not hit it equally well every day
     const wax = new Map(TEAMS.map(t => [t.tid, 0.0018 * rng.normal() - 0.0009 * (starsOf(g, t.tid, 'wax') - 2.6)])), base = new Map<Athlete, number>();
-    if (def.lvl !== 'IBU') for (const a of live(g)) if (a.tid) { base.set(a, a.form ?? 0); a.form = (a.form ?? 0) + wax.get(a.tid)!; }
-    if (DISC[def.d].rel) {
+    if (def.lvl !== 'IBU' && !show) for (const a of live(g)) if (a.tid) { base.set(a, a.form ?? 0); a.form = (a.form ?? 0) + wax.get(a.tid)!; }
+    if (show) { const first = def.d === 'TP' ? races(g)[0] : undefined, g0 = first && Object.fromEntries(first.rows.map(r => [r.id, Math.min(45, +(r.t - first.rows[0].t).toFixed(1))])); rows = relay(pairLegs(g), def.d, rng, cond, venue, g0); }   // whoever is further behind starts together after 45 seconds
+    else if (DISC[def.d].rel) {
       const by: Record<string, Athlete[]> = {};
       for (const t of TEAMS)   // relays are always between the teams, at championships too
         by[t.tid] = GS.flatMap(x => starters(g, t.tid, x));
@@ -136,7 +139,7 @@ export function runNext(g: Game): Done | null {
     if (def.lvl !== 'IBU' && !DISC[def.d].rel) { const w = g.athletes[rows[0].id], had = w.car.some(c => c.wins) || g.done.some(r => r.def.lvl === 'WC' && r.rows[0].id === w.id); if (nations(def)) tell(g, 'win', `${name(w)} wins ${def.lvl === 'OG' ? 'Olympic' : 'World Championship'} gold in the ${DISC[def.d].name}.`, { id: w.id, tid: w.tid, big: w.tid === g.me }); else if (!had && g.past.length + (def.date > `${g.season}` ? 1 : 0) > 0 || w.tid === g.me) tell(g, 'win', `${name(w)} wins the ${DISC[def.d].name} in ${def.place}${!had && g.past.length ? ', a first World Cup win' : ''}.`, { id: w.id, tid: w.tid, big: w.tid === g.me }); }
     for (const [a, f] of base) a.form = f;
     if (def.lvl === 'IBU') for (const x of rows) delete x.d; else for (const r of g.done.slice(0, -24)) if (r.rows[0].d) for (const x of r.rows) delete x.d;   // details of the latest races only
-    const done = { def, rows, cond }; g.done.push(done); g.next++; if (g.next >= C.length) finish(g); return done;
+    const done = { def, rows, cond }; g.done.push(done); g.next++; if (def.d === 'TP') honour(g); if (g.next >= C.length) finish(g); return done;
   });
 }
 // ------------------------------------------------------------------ the summer
@@ -235,6 +238,6 @@ export function nextSeason(g: Game, legends: Legend[]) {
   withRng(g, rng => staffReady(g, rng)); startTraining(g);
   g.done = []; g.next = 0; g.out = {}; g.hurt = {}; g.draft = undefined; g.log = []; g.bids = []; g.offers = [];
   for (const t of TEAMS) for (const x of GS) setReserve(g, t.tid, x);
-  g.board = []; g.lott = undefined; preview(g);
+  g.board = []; g.lott = undefined; g.star = g.season; preview(g);
 }
 export { sigm };

@@ -1,5 +1,6 @@
 // Coaches and training. Three people a team: ski coach, shooting coach, head of the wax cabin (1–5 stars).
 // Training: every week builds fitness that lasts and fatigue that fades fast, so hard weeks cost now and pay after rest.
+import { calendar } from './calendar';
 import { preview } from './league';
 import { Athlete, Focus, Rng, ageOf } from './model';
 import { TK, traits } from './traits';
@@ -46,7 +47,7 @@ const FIT0 = 6, FAT0 = 1.6 / 0.65, BASE = FIT0 - FAT0;
 export interface Week { ev: string; place: string; nat: string; lvl: string; date: string; weeks: number }
 /** The events of the season; the plan has one training load for the weeks before each. */
 export function weeksOf(g: Game): Week[] {
-  const out: Week[] = []; for (const d of cal(g)) if (d.lvl !== 'IBU' && out.at(-1)?.ev !== d.ev) out.push({ ev: d.ev, place: d.place, nat: d.nat, lvl: d.lvl, date: d.date, weeks: 0 });
+  const out: Week[] = []; for (const d of cal(g)) if (d.lvl !== 'IBU' && d.lvl !== 'STAR' && out.at(-1)?.ev !== d.ev) out.push({ ev: d.ev, place: d.place, nat: d.nat, lvl: d.lvl, date: d.date, weeks: 0 });
   out.forEach((w, i) => { w.weeks = i ? Math.max(1, Math.round((+new Date(w.date) - +new Date(out[i - 1].date)) / 6048e5)) : 4; }); return out;
 }
 const step = (s: { fit: number; fat: number }, l: number, weeks: number) => { for (let i = 0; i < weeks; i++) { s.fit = s.fit * (1 - 1 / 6) + l; s.fat = s.fat * 0.35 + 1.6 * l * l; } };
@@ -82,5 +83,6 @@ export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) fo
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap
+  if (g.phase === 'season' && g.star !== g.season) { const k = calendar(g.season).findIndex(d => d.lvl === 'STAR'); if (g.next <= k) g.star = g.season; }
   if (g.phase === 'season' && !g.pre && !g.done.length) preview(g);
   return g; }

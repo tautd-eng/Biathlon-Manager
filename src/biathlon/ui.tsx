@@ -7,7 +7,7 @@ import { Y, payroll, pct } from './econ';
 import { TEAMS } from './teams';
 import { Emblem, Face, Flag, Icon, Ridge } from './art';
 export const TD = Object.fromEntries(TEAMS.map(t => [t.tid, t])), GS: G[] = ['W', 'M'];
-export const LV: Record<Lvl, string> = { WC: 'World Cup', IBU: 'IBU Cup', WCH: 'World Championships', OG: 'Olympic Games' };
+export const LV: Record<Lvl, string> = { WC: 'World Cup', IBU: 'IBU Cup', WCH: 'World Championships', OG: 'Olympic Games', STAR: 'World Team Challenge' };
 export const gName = (g: G | 'X') => (g === 'M' ? 'Men' : g === 'W' ? 'Women' : 'Mixed');
 export const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 export const yr = (s: number) => `${s - 1}–${String(s).slice(2)}`;
