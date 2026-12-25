@@ -110,6 +110,8 @@ float bar(vec2 p,vec2 h){vec2 q=h-abs(p);return ed(min(q.x,q.y));}
 vec3 patchy(vec3 c,vec2 p,vec3 bg,vec3 ink){float on=bar(p,vec2(.04,.0125)),row=floor(vZ.y/16.);vec2 u=vec2(p.x/.076+.5,p.y/.0235+.5);float t=u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.?smoothstep(.12,.62,texture2D(uSign,vec2(u.x,1.-(row+1.-u.y)/32.)).r):0.;return mix(c,mix(bg,ink,t),on);}
 float neckline(vec3 p){return 1.503+.16*max(0.,-p.z)-.1*max(0.,p.z);}
 vec3 badge(vec3 c,vec2 p,float h){vec2 u=p/(2.*h)+.5;if(u.x<=0.||u.x>=1.||u.y<=0.||u.y>=1.)return c;float row=floor(vZ.y/16.);vec4 t=textureGrad(uCrest,vec2((mod(row,8.)+.03+u.x*.94)/8.,1.-(floor(row/8.)+.97-u.y*.94)/4.),dFdx(p)/(h*16.),dFdy(p)/(h*8.));return mix(c,t.rgb*.9,t.a);}
+// large letters along a limb, printed on the cloth itself
+vec3 print(vec3 c,vec2 p,vec2 h,vec3 ink){vec2 u=p/(2.*h)+.5;if(u.x<=0.||u.x>=1.||u.y<=0.||u.y>=1.)return c;float row=floor(vZ.y/16.);vec2 q=vec2(1./(2.*h.x),1./(64.*h.y));return mix(c,ink,smoothstep(.2,.55,textureGrad(uSign,vec2(u.x,1.-(row+1.-u.y)/32.),dFdx(p)*q,dFdy(p)*q).r));}
 vec3 suit(vec3 c){float y=vR.y,ax=abs(vR.x),s=sign(vR.x),pt=mod(vZ.y,16.),lt=dot(vC2,vec3(.3,.6,.1));vec3 dk=vC1*.05+vec3(.012,.014,.022),wh=vec3(.86);
  if(vW.x<.5&&vW.y<.5){float an=atan(vR.z,ax),fr=step(0.,vR.z);c=vC1;
   if(pt<.5){c=mix(c,vC2,ed(y-1.37-.55*ax*ax*8.+.02*fr));c=mix(c,vC2,ed(.3-abs(an)+(y-1.15)*.35)*ed(1.4-y));c=mix(c,wh,ed(.004-abs(y-1.37-.55*ax*ax*8.+.02*fr)));}
@@ -119,15 +121,15 @@ vec3 suit(vec3 c){float y=vR.y,ax=abs(vR.x),s=sign(vR.x),pt=mod(vZ.y,16.),lt=dot
   float hem=y-.985+ax*.22*(vR.z>0.?1.:-.6);c=mix(c,dk,ed(-hem));c=mix(c,mix(vC2,wh,.25),ed(.0035-abs(hem)));
   c=mix(c,dk,ed(.0016-ax)*fr*step(1.0,y));                              // zip
   
-  if(vR.z>0.){c=badge(c,vec2(vR.x-.052,y-1.441),.027);c=patchy(c,vec2(vR.x+.052,y-1.438)*1.15,wh,vC1*.55);}
+  if(vR.z>0.){c=badge(c,vec2(vR.x-.05,y-1.443),.034);c=patchy(c,vec2(vR.x+.05,y-1.44)*1.02,wh,vC1*.55);}
  }else if(vW.y<.5){vec2 q=vec2((ax-.095)*1.,vR.z);float an=atan(q.y,q.x),k=smoothstep(.1,.95,y);c=dk;
   float w=pt<1.5?mix(.35,1.05,k)+.35*exp(-pow((y-.5)/.1,2.)):pt<2.5?.9*step(.56,y)+.75*step(y,.5)-abs(fract(y*5.)-.5)*.9:.62;
   c=mix(c,vC1,ed(w-abs(an+.15)));c=mix(c,vC2,ed(.05-abs(abs(an+.15)-w)));
-  if(q.y>0.)c=patchy(c,vec2((vR.x-s*.098)*1.15*1.,(y-.735)),wh,vC1*.5);
+  {float lum=dot(vC1,vec3(.3,.6,.1));vec3 ink=lum>.12?vC1*1.05:lt>.2?vC2:wh;c=print(c,vec2(.7-y,(q.y>0.?1.:-1.)*(vR.x-s*.098)),vec2(.125,.036),mix(ink,wh,.35));}
   c=mix(c,dk,ed(.15-y));
  }else{float cx=vR.x-s*.19,an=atan(vR.z,cx*s);float t=(y-.9)/.55;c=vC1;
   c=mix(c,vC2,ed(mix(.25,1.25,pt<1.5?t:1.-abs(t-.5)*1.6)-abs(an)));if(pt>.5&&pt<2.5)c=mix(c,dk,ed(1.04+.03*sin(an)-y));
-  c=mix(c,dk*2.,ed(.918-y));if(cx*s>0.)c=patchy(c,vec2(-s*vR.z*1.1,(y-1.31)),lt>.45?vC1*.45:wh,lt>.45?wh:vC1*.45);}
+  c=mix(c,dk*2.,ed(.918-y));if(cx*s>0.)c=print(c,vec2(1.285-y,-s*vR.z),vec2(.105,.03),an*an<9.&&lt>.45?vC1*.4:wh);}
  return c;}
 vec3 suitSkin(vec3 c){return suit(c);}
 vec3 face(vec3 c){vec3 p=vR;float fl=mod(vZ.z,4.),hp=floor(vZ.z/4.),w=step(1.5,fl),beard=mod(fl,2.);vec3 hair=vec3(mod(hp,64.),mod(floor(hp/64.),64.),floor(hp/4096.))/63.;hair*=hair;vec3 E=w>.5?vec3(.0322,1.6316,.0816):vec3(.0303,1.639,.1022);float x=abs(p.x),fr=smoothstep(E.z-.05,E.z-.005,p.z);
@@ -144,7 +146,7 @@ vec3 face(vec3 c){vec3 p=vR;float fl=mod(vZ.z,4.),hp=floor(vZ.z/4.),w=step(1.5,f
 vec3 ball(vec3 c){vec3 E=vZ.z>1.5?vec3(.0322,1.6316,.0816):vec3(.0303,1.639,.1022);vec2 d=vec2(abs(vR.x)-E.x,vR.y-E.y-.0004);float r=length(d);c=vec3(.7,.68,.66)*(1.-.45*smoothstep(.0,.011,d.y));c=mix(c,mix(vC2,vC2*.25,smoothstep(.0045,.0063,r)),1.-smoothstep(.0058,.0066,r));c=mix(c,vec3(.01),1.-smoothstep(.0024,.003,r));c+=vec3(.7)*(1.-smoothstep(.0008,.0014,length(d-vec2(.0016,.0024))));return c;}
 vec3 cap(vec3 c){vec3 E=vZ.z>1.5?vec3(.0322,1.6316,.0816):vec3(.0303,1.639,.1022),d=vR-vec3(0.,E.y+.012,E.z-.092);float az=atan(d.x,d.z),el=atan(d.y,length(d.xz)),h=el-radians(-8.+25.*cos(az)),band=ed(.31-h);
  if(mod(vZ.y,16.)>9.){c=vC2*(.5+.75*fn(vec3(az*46.,h*3.,1.)));c=mix(c,vC1,band);}else{c=vC1;c=mix(c,vC2,ed(.05-abs(h-.4)));c=mix(c,vC2,ed(.02-abs(h-.52)));}
- c*=mod(vZ.y,16.)>9.&&band<.5?1.:.88+.12*smoothstep(-.7,.5,sin(az*64.));c*=.75+.25*smoothstep(.0,.05,h);if(d.z>0.)c=patchy(c,vec2(vR.x,(h-.16)*.1)*1.45,vec3(.86),vC1*.5);return c;}
+ c*=mod(vZ.y,16.)>9.&&band<.5?1.:.88+.12*smoothstep(-.7,.5,sin(az*64.));c*=.75+.25*smoothstep(.0,.05,h);if(d.z>0.)c=patchy(c,vec2(vR.x,(h-.16)*.1)*1.12,vec3(.86),vC1*.5);return c;}
 `)
     .replace('#include <color_fragment>', '#include <color_fragment>\nif(vZ.x>.5&&vZ.x<1.5)diffuseColor.rgb=suit(diffuseColor.rgb);else if(vZ.x>3.5&&vZ.x<4.5)diffuseColor.rgb=face(diffuseColor.rgb);else if(vZ.x>4.5&&vZ.x<5.5)diffuseColor.rgb=cap(diffuseColor.rgb);else if(vZ.x>5.5&&vZ.x<6.5)diffuseColor.rgb=ball(diffuseColor.rgb);else if(vZ.x>6.5&&vZ.x<7.5)diffuseColor.rgb*=.55+.8*fn(vec3(vR.x*420.,vR.y*22.,vR.z*420.));else if(vZ.x>8.5&&vZ.x<9.5)diffuseColor.rgb*=mix(1.,.45,smoothstep(1.615,1.655,vR.y));else if(vZ.x>9.5)diffuseColor.rgb*=.8+.4*fn(vec3(vR.x*60.,vR.y*170.,vR.z*14.));')
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=vM.x;if(vZ.x>5.5&&vZ.x<6.5)roughnessFactor=.08;')
