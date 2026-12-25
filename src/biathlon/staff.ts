@@ -2,7 +2,7 @@
 // Training: every week builds fitness that lasts and fatigue that fades fast, so hard weeks cost now and pay after rest.
 import { calendar } from './calendar';
 import { preview } from './league';
-import { Athlete, Focus, REAL, Rng, ageOf, widen } from './model';
+import { Athlete, Focus, REAL, Rng, ageOf, hitP, widen } from './model';
 import { TK, traits } from './traits';
 import { cal, hash, live, renamed, tell, withRng } from './game';
 import type { Game } from './game';
@@ -69,13 +69,26 @@ export function train(g: Game, ev: string, rng: Rng) {
 }
 /** Besides the plan of the team everybody works on one thing of his own. */
 export const FOCUS: [Focus, string][] = [['ski', 'Speed'], ['prone', 'Prone'], ['stand', 'Standing'], ['range', 'Range speed'], ['dn', 'Downhill and corners'], ['en', 'Endurance'], ['fi', 'Last lap'], ['ne', 'Nerves'], ['wi', 'Shooting in the wind'], ['co', 'Consistency']];
+const AVG = { ski: [0.056, 0.036], range: [0.097, 0.062], prone: [-0.19, -0.47], stand: [-0.19, -0.4] } as const;
+/** The four big skills over a summer: the weaker somebody is at a thing, the more there is to win by working on it. */
+export function gainOf(a: Athlete, k: 'ski' | 'range' | 'prone' | 'stand', age: number): number {
+  const w = (a[k] - AVG[k][0]) / AVG[k][1], room = Math.max(0.35, Math.min(1.9, 1 + 0.5 * w)), young = age <= 22 ? 1.2 : age <= 26 ? 1 : age <= 30 ? 0.6 : 0.3;
+  return young * room * { ski: -0.0012, range: -0.017, prone: 0.1, stand: 0.08 }[k];
+}
+/** Seconds a sprint gets faster after a year of it; nothing for what cannot be put in seconds. */
+export function worthOf(g: Game, a: Athlete, f: Focus): number | null {
+  const age = ageOf(a, g.season), km = a.g === 'M' ? 10 : 7.5, way = km * REAL.perKm[a.g];
+  if (f === 'ski') return -gainOf(a, f, age) * way; if (f === 'range') return -gainOf(a, f, age) * 2 * REAL.range[a.g]; if (f === 'prone' || f === 'stand') return 5 * REAL.loop[a.g] * (hitP({ ...a, [f]: a[f] + gainOf(a, f, age) }, f === 'stand') - hitP(a, f === 'stand'));
+  if (f !== 'dn' && f !== 'en' && f !== 'fi') return null; const s = Math.min(1.5 - (a.up?.[f] ?? 0), stepOf(g, a, f)); return s * way * { dn: 0.0028, en: 0.002, fi: 0.0014 }[f];
+}
+const stepOf = (g: Game, a: Athlete, f: Focus) => { const age = ageOf(a, g.season); return 0.42 * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35) * (1 + 0.12 * ((f === 'ne' || f === 'wi' ? starsOf(g, a.tid, 'shoot') : starsOf(g, a.tid, 'ski')) - 2.6)); };
 export function focusOf(g: Game, a: Athlete): Focus {
-  if (a.foc) return a.foc; if (ageOf(a, g.season) <= 24) return a.prone < -0.1 && a.prone <= a.stand ? 'prone' : a.stand < -0.1 ? 'stand' : 'ski';
+  if (a.foc) return a.foc; if (ageOf(a, g.season) <= 24) return (['ski', 'prone', 'stand', 'range'] as Focus[]).map(k => [k, worthOf(g, a, k)!] as const).sort((x, y) => y[1] - x[1])[0][0];
   const t = traits(a, g.season); return (['dn', 'en', 'co', 'wi', 'fi'] as TK[]).sort((x, y) => t[x] - t[y])[0] as Focus;
 }
 /** The finer traits move a little every week of the winter, less with age. */
 function work(g: Game, a: Athlete, weeks: number) {
-  const f = focusOf(g, a); if (f === 'ski' || f === 'range' || f === 'prone' || f === 'stand') return; const age = ageOf(a, g.season), up = (a.up ??= {}), s = 0.42 * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35) * (1 + 0.12 * ((f === 'ne' || f === 'wi' ? starsOf(g, a.tid, 'shoot') : starsOf(g, a.tid, 'ski')) - 2.6));
+  const f = focusOf(g, a); if (f === 'ski' || f === 'range' || f === 'prone' || f === 'stand') return; const up = (a.up ??= {}), s = stepOf(g, a, f);
   up[f] = Math.min(1.5, (up[f] ?? 0) + (s * weeks) / 20);
 }
 /** Tired athletes fall ill more often. */

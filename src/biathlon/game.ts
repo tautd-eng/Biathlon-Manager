@@ -5,7 +5,7 @@ import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { type Brand, ROUNDS, SQUAD, START, TEAMS, wear } from './teams';
 import { lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
-import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf } from './staff';
+import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf, gainOf } from './staff';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
 import { Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
 export type { Lvl, RaceDef };
@@ -206,13 +206,13 @@ const SWING = 0.0085;   // real change from one season to the next: ±1.2–1.6%
 function develop(g: Game, a: Athlete, rng: Rng) {
   const season = g.season, sk = starsOf(g, a.tid, 'ski') - 2.6, sh = starsOf(g, a.tid, 'shoot') - 2.6;
   const age = ageOf(a, season), o = offOf(a, age), n = offOf(a, age + 1), raced = Math.min(1, a.starts / 12), young = age <= 25, jump = young && rng.chance(0.02) ? -0.022 * Math.abs(rng.normal()) * (lost(a) > 0 ? 1 : 0.3) : young ? 0.0016 : 0,   // now and then somebody finds another gear
-    fo = a.tid ? focusOf(g, a) : undefined, gain = age <= 22 ? 1.2 : age <= 26 ? 1 : age <= 30 ? 0.6 : 0.3;
+    fo = a.tid ? focusOf(g, a) : undefined;
   for (const k of K4) {
     const dev = a[k] - a.tal[k] - o[k], sd = k === 'ski' ? (young ? SWING : 0.0065) : k === 'range' ? 0.02 : 0.1;
     // a young athlete who does not race keeps only part of the step, and part of it is lost for good
     const step = n[k] - o[k]; if (age <= 25) a.tal[k] -= (1 - raced) * 0.5 * step;
     if (k === 'ski' && age <= 25) a.tal[k] -= 0.0007 * sk; if ((k === 'prone' || k === 'stand') && age <= 30) a.tal[k] += 0.018 * sh;
-    if (fo === k) a.tal[k] += gain * (k === 'ski' ? -0.0014 : k === 'range' ? -0.011 : 0.055);
+    if (fo === k) a.tal[k] += gainOf(a, k, age);
     if (young) a.tal[k] += (k === 'ski' ? jump : 0) + rng.normal() * (k === 'ski' ? 0.0045 : k === 'range' ? 0.01 : 0.06);   // some go further than anybody thought, some stop
     a[k] = a.tal[k] + n[k] + 0.65 * dev + sd * rng.normal();
   }
