@@ -1,6 +1,6 @@
 // Every time somebody overtakes on the course and is among the first ten afterwards. The race is known, so the director can be there in time.
 import { Course, Live, Racer, dist, metres, where } from './timeline';
-export interface Pass { t: number; a: Racer; b: Racer; pos: number; leg: number; /** seen as it happened, seen again later, or jumped over */ how?: 'live' | 'replay' | 'skipped' }
+export interface Pass { t: number; a: Racer; b: Racer; pos: number; leg: number; /** seen as it happened, seen again later, or jumped over */ /** two at the line within a second */ fin?: boolean; how?: 'live' | 'replay' | 'skipped' }
 const RUNUP = 260;   // metres after a start together in which the rows only sort themselves out
 export function passesOf(L: Live, c: Course, top = 10): Pass[] {
   if (L.interval) return []; const out: Pass[] = [], massed = L.racers.every(q => q.start === L.racers[0].start), D = (q: Racer, t: number) => dist(q, t, c);
@@ -16,5 +16,7 @@ export function passesOf(L: Live, c: Course, top = 10): Pass[] {
   }
   return out.sort((p, q) => p.t - q.t);
 }
+/** Close finishes for the first three places, to be seen again. */
+export const photos = (L: Live): Pass[] => { if (L.interval) return []; const q = [...L.racers].sort((a, b) => a.end - b.end).slice(0, 4), out: Pass[] = []; for (let i = 0; i < Math.min(3, q.length - 1); i++) if (q[i + 1].end - q[i].end < 1) out.push({ t: q[i + 1].end, a: q[i], b: q[i + 1], pos: i + 1, leg: L.legs - 1, fin: true }); return out; };
 /** Would a picture that follows `q` show this pass? */
 export const near = (L: Live, c: Course, q: Racer, p: Pass, t: number, m = 11) => { const z = where(q, t, c), y = where(p.a, t, c); return z.k === 'ski' && y.k === 'ski' && Math.abs(metres(L, z) - metres(L, y)) < m; };
