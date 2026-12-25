@@ -2,7 +2,7 @@
 // Training: every week builds fitness that lasts and fatigue that fades fast, so hard weeks cost now and pay after rest.
 import { calendar } from './calendar';
 import { preview } from './league';
-import { Athlete, Focus, Rng, ageOf } from './model';
+import { Athlete, Focus, REAL, Rng, ageOf, widen } from './model';
 import { TK, traits } from './traits';
 import { cal, hash, live, tell, withRng } from './game';
 import type { Game } from './game';
@@ -62,9 +62,9 @@ export const planOf = (g: Game, tid: string) => { const n = weeksOf(g).length, p
 /** Expected shape at every event if the plan is kept, as percent faster (+) or slower (−). */
 export function forecast(g: Game, plan: string) { const s = { fit: FIT0, fat: FAT0 }; return weeksOf(g).map((w, i) => { step(s, LOAD[plan[i] as Load], w.weeks); return -effect(s) * 100; }); }
 /** Called when an event begins: the training of the weeks before it. */
-export function train(g: Game, ev: string) {
+export function train(g: Game, ev: string, rng: Rng) {
   const w = weeksOf(g), i = w.findIndex(x => x.ev === ev); if (i < 0) return; const plans = new Map(TEAMS.map(t => [t.tid, planOf(g, t.tid)]));
-  for (const a of live(g)) { if (!a.tid) { a.form = 0; continue; } const s = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0 }; step(s, LOAD[plans.get(a.tid)![i] as Load], w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.form = effect(s); work(g, a, w[i].weeks); }
+  for (const a of live(g)) { a.wave = i && a.wave != null ? REAL.waveKeep * a.wave + Math.sqrt(1 - REAL.waveKeep ** 2) * REAL.waveSd * rng.normal() : REAL.waveSd * rng.normal(); if (!a.tid) { a.form = a.wave; continue; } const s = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0 }; step(s, LOAD[plans.get(a.tid)![i] as Load], w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.form = effect(s) + a.wave; work(g, a, w[i].weeks); }
 }
 /** Besides the plan of the team everybody works on one thing of his own. */
 export const FOCUS: [Focus, string][] = [['ski', 'Speed'], ['prone', 'Prone'], ['stand', 'Standing'], ['range', 'Range speed'], ['dn', 'Downhill and corners'], ['en', 'Endurance'], ['fi', 'Last lap'], ['ne', 'Nerves'], ['wi', 'Shooting in the wind'], ['co', 'Consistency']];
@@ -83,6 +83,7 @@ export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) fo
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap
+  if (!g.wide) { g.wide = 1; for (const a of live(g)) { widen(a); widen(a.tal); } setEco(g); }
   if (!g.sq) { g.sq = SQUAD; if (g.phase === 'season' || g.phase === 'recap') sixth(g); else if (g.phase === 'fantasy' && g.draft) { const N = TEAMS.length, first = g.draft.slice(0, N).map(p => p.tid); for (let i = g.draft.length; i < N * SQUAD * 2; i++) { const r = Math.floor(i / N), t = first[r % 2 ? N - 1 - (i % N) : i % N]; g.draft.push({ n: i + 1, round: r + 1, tid: t, orig: t }); } } }
   if (g.phase === 'season' && g.star !== g.season) { const k = calendar(g.season).findIndex(d => d.lvl === 'STAR'); if (g.next <= k) g.star = g.season; }
   if (g.phase === 'season' && !g.pre && !g.done.length) preview(g);

@@ -12,7 +12,7 @@ export const sexes = (g: Game): G[] => { const d = nextMain(g)!; return d.g === 
 /** About normal, always the same for the same words. */
 export const err = (k: string) => (hash(k + 'a') + hash(k + 'b') + hash(k + 'c') - 1.5) * 2;
 /** What the coaches expect. They misjudge everybody a little all season, less once he has raced a lot, and nobody knows who has a good week. */
-export const guess = (g: Game, a: Athlete, d: RaceDef) => { const km = DISC[d.d].km[a.g] * REAL.perKm[a.g]; return expected(a, d.d, d.place, g.season, 'N') + km * (0.012 * (1.25 - 0.6 * Math.min(1, a.starts / 25)) * err(`eye${g.season}${a.id}`) + 0.013 * err(`week${g.season}${d.ev}${a.id}`)); };
+export const guess = (g: Game, a: Athlete, d: RaceDef) => { const km = DISC[d.d].km[a.g] * REAL.perKm[a.g]; return expected(a, d.d, d.place, g.season, 'N') + km * (0.018 * (1.25 - 0.6 * Math.min(1, a.starts / 25)) * err(`eye${g.season}${a.id}`) + 0.02 * err(`week${g.season}${d.ev}${a.id}`)); };
 /** The six of this gender by the coaches' guess: seconds behind the one they rate quickest. */
 export function outlook(g: Game, x: G) {
   const d = nextMain(g)!, q = squad(g, g.me, x), t = q.map(a => guess(g, a, d)), lo = Math.min(...t);
@@ -28,5 +28,5 @@ export function Lineup({ g, open, act, sick }: { g: Game; open: Open; act: Act; 
           return <div key={a.id} className={(starts ? 'st' : 'rs') + (sel === a.id ? ' sel' : '')}><Card a={a} g={g} open={open} top={ill(g, a) ? '✚ Out' : starts && no ? 'Misses this one' : starts ? (a.res ? 'Called up' : 'Starts') : a.res ? 'IBU Cup' : 'Does not start'} main={t === 0 ? 'Top guess' : t < 7.5 ? 'Close' : `~${Math.round(t / 10) * 10} s`} sub={formWord(a)}
             foot={<>{no && !ill(g, a) && <span>{no}</span>}{!pu && <button className={'sm' + (other ? ' on' : '')} aria-pressed={sel === a.id} onClick={() => { if (other) { act(() => swapPlaces(g, a.id, S!.id)); setSel(null); } else setSel(sel === a.id ? null : a.id); }}>{other ? `Swap with ${S!.last}` : sel === a.id ? 'Cancel' : 'Swap'}</button>}</>} /></div>; })}</div></div>; })}</section>;
 }
-/** Skiing form from the training plan, in words. */
-const formWord = (a: Athlete) => { const f = -(a.form ?? 0) * 100; return f > 0.45 ? 'In top form' : f > 0.12 ? 'In good form' : f > -0.2 ? 'Normal form' : f > -0.6 ? 'A little tired' : 'Tired'; };
+/** Skiing form now: the training plan and the good and bad weeks everybody has. */
+const formWord = (a: Athlete) => { const f = -(a.form ?? 0) * 100; return f > 1 ? 'In top form' : f > 0.4 ? 'In good form' : f > -0.4 ? 'Normal form' : f > -1 ? 'Not at the best' : 'Out of form'; };

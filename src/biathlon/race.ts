@@ -45,11 +45,16 @@ export interface Venue { place: string; nat: string; season: number; big?: boole
 const SHOT_S = [0.17, 0.12, -0.05, -0.04, -0.22], SHOT_P = [-0.1, -0.02, 0.06, 0.07, 0], LONG: Record<Disc, number> = { SP: -0.6, PU: 0.2, IN: 1, SI: 0.4, MS: 0.4, RL: -0.6, MX: -0.8, SX: -1, TM: -1, TP: -1 };
 export const FACTS = { fall: 0.0022, pole: 0.001, wall: 0.004, gun: 0.0022, cross: 0.0003 };   // per lap, lap, race, bout, bout
 interface Run { id: string; tid: string | null; legs: Athlete[]; start: number; t: number; ski: number; range: number; miss: number[]; split: number[]; d: NonNullable<Row['d']>; form: number[]; wall: number; tr: Traits[] }
+/** Whoever hangs on behind somebody saves strength, whoever pulls the group alone does not get away easily: small gaps shrink on a lap. */
+function draft(lap: [Run, number, number][], k: number) {
+  lap.sort((a, b) => a[0].t - b[0].t); let prev = lap[0][0].t, raw = prev;
+  lap.forEach(([x, was, s], i) => { const t = x.t; if (i) { const gap = t - raw, near = was - lap[i - 1][1] < 12 ? 1 : 0; const g2 = near && gap < 8 ? gap * (1 - k * (1 - gap / 8)) : gap; const nt = Math.max(prev + g2, was + s * 0.965); raw = t; x.ski += nt - t; x.t = nt; prev = nt; } x.d.l.push(Math.round((x.t - was) * 10) / 10); });
+}
 /** The whole field lap by lap, so that everybody knows on the range what is at stake. */
 function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
   const D = DISC[disc], laps = D.pos.length + 1, rel = !!D.rel, L = rel ? 4 : 1, [C, T2] = demands(v.place), bunch = disc === 'MS' || rel, r1 = (x: number) => Math.round(x * 10) / 10, high = infoOf(v.place).low > 1250 ? 1.4 : 1;
   for (let q = 0; q < L; q++) for (let l = 0; l < laps; l++) {
-    const last = l === laps - 1, n = q * laps + l;
+    const last = l === laps - 1, n = q * laps + l, lap: [Run, number, number][] = [], first = Math.min(...runs.map(x => x.t));
     for (const x of runs) { const a = x.legs[q], z = x.tr[q], km = D.km[a.g] / laps;
       // the first lap is quick, the middle ones slower, the last one again quick
       const pace = l === 0 ? -0.006 : last ? -0.005 : 0.011 / (laps - 2), tired = -0.0045 * z.en * (l / (laps - 1) - 0.5) - 0.0022 * z.en * LONG[disc], fin = -0.0042 * z.fi * (last ? 1 : 0) + (0.0042 / laps) * z.fi;
@@ -58,13 +63,16 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
       if (l === 0) x.wall = !rel || L === 1 ? (rng.chance(FACTS.wall * Math.exp(-0.6 * z.en) * (1 + 0.8 * LONG[disc]) * high * (1 + Math.max(0, (a.fat ?? 0) * 0.5))) ? Math.max(1, laps - 1 - (rng.chance(0.25) ? 1 : 0)) : 99) : 99;
       const fall = FACTS.fall * Math.exp(-0.4 * z.dn) * (1 + 0.35 * T2) * (c.pace > 1.03 ? 1.3 : 1) * (bunch && l === 0 ? 1.8 : 1); if (e < fall) { const lost = 5 + 16 * w * w; s += lost; (x.d.e ??= []).push({ k: 'fall', i: n, s: r1(lost), u }); } else if (e < fall + FACTS.pole) { const lost = 4 + 12 * w; s += lost; (x.d.e ??= []).push({ k: 'pole', i: n, s: r1(lost), u }); }
       if (l >= x.wall) { const lost = s * (0.035 + 0.1 * w * w); s += lost; (x.d.e ??= []).push({ k: 'wall', i: n, s: r1(lost), u: 0.1 }); }
-      x.t += s; x.ski += s; x.d.l.push(r1(s)); }
+      // whoever is out of it saves himself for the next race
+      if (!rel && l && (bunch || chase(disc))) s *= 1 + 0.02 * Math.max(0, Math.min(1, (x.t - first - 45) / 120));
+      const was = x.t; x.t += s; x.ski += s; if (bunch || chase(disc)) lap.push([x, was, s]); else x.d.l.push(r1(s)); }
+    if (lap.length) draft(lap, last ? 0.3 : bunch ? 0.6 : 0.35);
     if (last) { for (const x of runs) if (rel || q === L - 1) x.split.push(x.t); continue; }
     const order = [...runs].sort((p, k) => p.t - k.t), stand = D.pos[l] === 'S', final = l === laps - 2 && q === L - 1, st = q * (laps - 1) + l;
     order.forEach((x, place) => { const a = x.legs[q], z = x.tr[q], T = TEMPO[a.tac ?? 'N'], hot = z.ne > -99 ? Math.max(0, 1 - 0.15 * z.ne) : 1;
       const stake = final ? (place === 0 ? 1 : place < 3 ? 0.7 : place < 6 ? 0.35 : 0) : l === laps - 2 && place < 3 ? 0.25 : 0, wind = c.wind + 0.12 * rng.normal(), w = wind > 0 ? wind * Math.max(0.3, 1 - 0.3 * z.wi) : wind * (1 + 0.1 * z.wi);
       // the best miss more in front of their own crowd (Harb-Wu & Krumer 2019); leaders miss more when it counts (Lindner 2017)
-      const home = a.nat === v.nat && a.ski < 0.012 ? 0.1 * hot : 0, day = 0.17 + 0.24 * Math.exp(-0.12 * z.co) * rng.normal(), off = day - home - 0.14 * stake * hot * (v.big ? 1.25 : 1);
+      const home = a.nat === v.nat && a.ski < 0.012 ? 0.1 * hot : 0, day = 0.17 + 0.24 * Math.exp(-0.12 * z.co) * rng.normal(), off = day - 0.18 * x.form[q] / REAL.daySd - home - 0.14 * stake * hot * (v.big ? 1.25 : 1);
       let m = 0, sh = '', shaky = 0; const p5 = (i: number) => hitP(a, stand, w, T.hit + off + (stand ? SHOT_S : SHOT_P)[i] - (i === 4 && m === 0 ? 0.2 * stake * hot : 0) - shaky);
       const alien = rng.next() < FACTS.cross; for (let i = 0; i < 5; i++) if (alien || !rng.chance(p5(i))) { m++; sh += '0'; if (stake && stand) shaky += 0.08 * stake * hot; } else sh += '1';
       let r = REAL.range[a.g] * (1 + a.range) * T.time * Math.exp(REAL.rangeSd * rng.normal()) + 1.5 * stake * hot; const g = rng.next();
@@ -75,7 +83,7 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
 }
 const rankRows = <T extends { t: number; rank: number }>(rows: T[]) => { rows.sort((a, b) => a.t - b.t); rows.forEach((r, i) => { r.rank = i + 1; }); return rows; };
 const HOME: Venue = { place: '', nat: '', season: 2027 };
-const start = (id: string, tid: string | null, legs: Athlete[], t: number, rng: Rng, v: Venue): Run => { const day = new Map(legs.map(a => [a.id, REAL.daySd * Math.exp(-0.13 * traits(a, v.season).co) * rng.normal()])); return { id, tid, legs, start: t, t, ski: 0, range: 0, miss: [], split: [], d: { l: [], r: [], s: [] }, form: legs.map(a => day.get(a.id)!), wall: 99, tr: legs.map(a => traits(a, v.season)) }; };
+const start = (id: string, tid: string | null, legs: Athlete[], t: number, rng: Rng, v: Venue): Run => { const day = new Map(legs.map(a => [a.id, REAL.daySd * (1 + 5 * Math.max(-0.02, Math.min(0.04, a.ski))) * Math.exp(-0.13 * traits(a, v.season).co) * rng.normal()])); return { id, tid, legs, start: t, t, ski: 0, range: 0, miss: [], split: [], d: { l: [], r: [], s: [] }, form: legs.map(a => day.get(a.id)!), wall: 99, tr: legs.map(a => traits(a, v.season)) }; };
 const rowOf = (x: Run): Row => ({ id: x.id, tid: x.tid, start: x.start, rank: 0, t: x.t, ski: x.ski, range: x.range, miss: x.miss, split: x.split, d: x.d });
 /** gaps: seconds behind at the start of a pursuit */
 export function solo(field: Athlete[], d: Disc, rng: Rng, c: Cond, gaps?: Record<string, number>, v: Venue = HOME): Row[] { const runs = field.map(a => start(a.id, a.tid, [a], gaps?.[a.id] ?? 0, rng, v)); race(runs, d, c, rng, v); return rankRows(runs.map(rowOf)); }

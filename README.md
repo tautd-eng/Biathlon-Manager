@@ -18,3 +18,5 @@ bun install
 bun test/biathlon.ts 100 25
 bun build.ts && cp dist/pwa/* docs/   # docs/ is the published site
 ```
+
+How often favourites win is checked against real World Cup races: `bun test/export.ts sim.json start 24 1`, then `python3 -I prep/ibu/favourites.py real.json sim.json`.
