@@ -34,9 +34,11 @@ export function stageCost(a: Athlete, d: Disc, t: Tempo): number {
     let st = [0, 0, 0, 0, 0, 0]; for (let m = 0; m <= 5; m++) st[m] = [1, 5, 10, 10, 5, 1][m] * q ** m * p ** (5 - m); for (let k = 0; k < 3; k++) { const n = [st[0], 0, 0, 0, 0, 0]; for (let m = 1; m <= 5; m++) { s += st[m] * SPARE; n[m] += st[m] * q; n[m - 1] += st[m] * p; } st = n; } for (let m = 1; m <= 5; m++) s += st[m] * m * penalty(d, a.g); }
   return s;
 }
+/** The finer traits only shift strength between courses and laps, for the ratings are measured over all of them. What is learnt in training comes on top: it never makes anybody slower. */
+const learnt = (a: Athlete, laps: number) => (a.up ? 0.0028 * (a.up.dn ?? 0) + 0.0022 * 0.9 * (a.up.en ?? 0) + (0.0042 / laps) * (a.up.fi ?? 0) : 0);
 /** What a race should take this athlete, luck aside: skiing on this course in today's form, and the range. Only differences mean something. */
 export function expected(a: Athlete, d: Disc, place: string, season: number, t: Tempo): number {
-  const z = traits(a, season), [C, T2] = demands(place), D = DISC[d]; return D.km[a.g] * REAL.perKm[a.g] * (1 + a.ski + (a.form ?? 0) - 0.0028 * (z.cl * C + z.dn * T2) - 0.0022 * z.en * LONG[d]) + stageCost(a, d, t);
+  const z = traits(a, season), [C, T2] = demands(place), D = DISC[d]; return D.km[a.g] * REAL.perKm[a.g] * (1 + a.ski + (a.form ?? 0) - 0.0028 * (z.cl * C + z.dn * T2) - 0.0022 * z.en * LONG[d] - learnt(a, D.pos.length + 1)) + stageCost(a, d, t);
 }
 /** Things that happen: a fall, a broken pole, the wall on the last laps, trouble with the rifle, somebody else's targets, nerves. */
 export interface Inc { k: 'fall' | 'pole' | 'wall' | 'gun' | 'cross' | 'nerve'; /** lap or visit to the range, counted over the whole race */ i: number; s: number; /** where on the lap */ u: number }
@@ -58,7 +60,7 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
     for (const x of runs) { const a = x.legs[q], z = x.tr[q], km = D.km[a.g] / laps;
       // the first lap is quick, the middle ones slower, the last one again quick
       const pace = l === 0 ? -0.006 : last ? -0.005 : 0.011 / (laps - 2), tired = -0.0045 * z.en * (l / (laps - 1) - 0.5) - 0.0022 * z.en * LONG[disc], fin = -0.0042 * z.fi * (last ? 1 : 0) + (0.0042 / laps) * z.fi;
-      let dev = a.ski + (a.form ?? 0) + x.form[q] - 0.0028 * (z.cl * C + z.dn * T2) + tired + fin + REAL.lapSd * Math.sqrt(laps / 3) * Math.exp(-0.12 * z.co) * rng.normal(); if (bunch && q === 0 && l === 0) dev *= 0.5;   // nobody pulls clear of the pack on the first lap
+      let dev = a.ski + (a.form ?? 0) + x.form[q] - 0.0028 * (z.cl * C + z.dn * T2) + tired + fin - learnt(a, laps) + REAL.lapSd * Math.sqrt(laps / 3) * Math.exp(-0.12 * z.co) * rng.normal(); if (bunch && q === 0 && l === 0) dev *= 0.5;   // nobody pulls clear of the pack on the first lap
       let s = km * REAL.perKm[a.g] * c.pace * (1 + dev + pace); const e = rng.next(), u = 0.12 + 0.76 * rng.next(), w = rng.next();
       if (l === 0) x.wall = !rel || L === 1 ? (rng.chance(FACTS.wall * Math.exp(-0.6 * z.en) * (1 + 0.8 * LONG[disc]) * high * (1 + Math.max(0, (a.fat ?? 0) * 0.5))) ? Math.max(1, laps - 1 - (rng.chance(0.25) ? 1 : 0)) : 99) : 99;
       const fall = FACTS.fall * Math.exp(-0.4 * z.dn) * (1 + 0.35 * T2) * (c.pace > 1.03 ? 1.3 : 1) * (bunch && l === 0 ? 1.8 : 1); if (e < fall) { const lost = 5 + 16 * w * w; s += lost; (x.d.e ??= []).push({ k: 'fall', i: n, s: r1(lost), u }); } else if (e < fall + FACTS.pole) { const lost = 4 + 12 * w; s += lost; (x.d.e ??= []).push({ k: 'pole', i: n, s: r1(lost), u }); }

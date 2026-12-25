@@ -67,7 +67,7 @@ export const shotR = (x: number) => line([[-1.15, 45], [0, 74], [0.7, 92], [1.15
 export const ageOf = (a: Athlete, season: number) => Math.floor(season + 0.1 - a.born);
 
 /** Measured ratings pull athletes together; widened so that levels, gaps, repeat winners and favourites match the World Cup of 2019–2026 (prep/ibu/favourites.py). */
-const WIDE = { ski: 1.42, range: 1.2, shot: 1.28 }, slow = (x: number) => x + 0.35 * Math.max(0, x - 0.008), far = (x: number) => slow(x) + 0.3 * Math.min(0, x + 0.012), OLD = { ski: 1.5, shot: 1.5 }, best = (x: number) => slow(x < -0.022 ? -0.022 + (x + 0.022) * 0.6 : x);   // the greatest of forty years together: nobody was that far ahead of all the others at once
+const WIDE = { ski: 1.42, range: 1.2, shot: 1.28 }, slow = (x: number) => x + 0.35 * Math.max(0, x - 0.008), far = (x: number) => slow(x) + 0.3 * Math.min(0, x + 0.012), OLD = { ski: 1.42, shot: 1.4 }, best = (x: number) => slow(x < -0.02 ? -0.02 + (x + 0.02) * 0.45 : x);   // the greatest of forty years together: nobody was that far ahead of all the others at once
 /** Athletes of games saved before the ratings were widened. */
 export const widen = (a: Skill) => { a.ski = slow(a.ski * 1.13); a.range *= 1.2; a.prone *= 1.16; a.stand *= 1.16; };
 export function parseAthletes(csv: string, season = 2027): Athlete[] {

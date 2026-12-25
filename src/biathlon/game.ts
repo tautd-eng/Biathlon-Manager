@@ -173,6 +173,8 @@ function finish(g: Game) {
   g.phase = 'recap'; seal(g);
 }
 const RETIRE = [0.02, 0.03, 0.05, 0.08, 0.12, 0.2, 0.3, 0.42, 0.55, 0.7, 0.85];   // from 29
+/** Seconds the 21st to 85th best lose in a sprint, measured in the winter of 2026–27. */
+const FIELD_LOSES: Record<G, number> = { M: 76, W: 68 };
 /** Retirements, a year older, new juniors for the IBU Cup, then draft day. */
 export function toDraft(g: Game, legends: Legend[]) {
   if (g.phase !== 'recap') return;
@@ -188,6 +190,9 @@ export function toDraft(g: Game, legends: Legend[]) {
     // ratings are relative: 0 is always the average of the 30 best skiers, and an average World Cup field on the range
     for (const x of GS) { const w = live(g).filter(a => a.g === x), top = [...w].sort((a, b) => a.ski - b.ski).slice(0, 30), wc = best(w).slice(0, 80);
       for (const k of K4) { const xs = k === 'ski' ? top : wc, base = k === 'range' ? 0.07 : k === 'ski' ? 0 : 0, d = xs.reduce((s, a) => s + a[k], 0) / xs.length - base; for (const a of w) { a[k] -= d; a.tal[k] -= d; } } }
+    // … and the field behind the best keeps its distance, so that a rating means the same in thirty years
+    for (const x of GS) { const w = live(g).filter(a => a.g === x), five = w.map(a => a.ski).sort((a, b) => a - b).slice(0, 5).reduce((p, v) => p + v / 5, 0), f = five < 0 ? Math.max(0.8, Math.min(1.1, -0.021 / five)) : 1; for (const a of w) if (a.ski < 0) { const d = (f - 1) * a.ski; a.ski += d; a.tal.ski += d; } }   // the five quickest: 2.1% ahead of the thirty best
+    for (const x of GS) { const w = live(g).filter(a => a.g === x), L = best(w).slice(20, 85).map(lost), f = Math.max(0.94, Math.min(1.08, FIELD_LOSES[x] / (L.reduce((s, v) => s + v, 0) / L.length))); for (const a of w) { const l = lost(a); if (l > 0) { const d = ((f - 1) * l) / lost({ ski: 1, range: 0, prone: 0, stand: 0, g: x }); a.ski += d; a.tal.ski += d; } } }
   });
   g.draft = Array.from({ length: ROUNDS * order.length }, (_, i) => ({ n: i + 1, round: Math.floor(i / order.length) + 1, orig: order[i % order.length], tid: '' }));
   for (const p of g.draft) p.tid = g.picks.find(q => q.s === g.season && q.round === p.round && q.orig === p.orig)!.owner;
@@ -217,9 +222,9 @@ function juniors(g: Game, legends: Legend[], rng: Rng) {
     for (let k = 0; k < CLASS && idx.length; k++) {
       const least = Math.min(...idx.map(i => g.used[i] ?? 0)), pool = idx.filter(i => (g.used[i] ?? 0) === least), i = rng.pick(pool), L = legends[i]; idx.splice(idx.indexOf(i), 1);
       const nth = (g.used[i] = (g.used[i] ?? 0) + 1), age = 18 + rng.int(3), late = Math.max(-3, Math.min(3.5, 0.45 * (L.pk - 27) + 0.8 * rng.normal())), o = offPeak(age - late);
-      const l = lost({ ...L, g: x }), h = l > 40 ? (40 + (l - 40) * 0.8) / l : 1;   // those far behind come back a little nearer, or the end of the field gets worse every year
-      const plain = rng.chance(0.6) ? 0.028 * Math.abs(rng.normal()) : 0;   // a famous name is no promise: without these the field would be too deep
-      const both = 0.42 * Math.max(-2, Math.min(2, ((x === 'M' ? -0.004 : -0.012) - L.ski * h) / 0.014));   // the talented are often good at both
+      const l = lost({ ...L, g: x }), h = l > 40 ? (40 + (l - 40) * 0.5) / l : 1;   // those far behind come back a little nearer, or the end of the field gets worse every year
+      const plain = rng.chance(0.35) ? 0.02 * Math.abs(rng.normal()) : 0;   // a famous name is no promise: without these the field would be too deep
+      const both = 0.38 * Math.max(-2, Math.min(2, ((x === 'M' ? -0.004 : -0.012) - L.ski * h) / 0.014));   // the talented are often good at both
       const tal: Skill = { ski: L.ski * h + 0.015 + 0.012 * rng.normal() + plain, range: L.range * h + 0.02 * rng.normal(), prone: L.prone * h - 0.05 + both + 0.2 * rng.normal(), stand: L.stand * h - 0.05 + both + 0.2 * rng.normal() };
       const id = `J${g.nid++}`;
       g.athletes[id] = { id, first: L.first, last: `${L.last} ${nth === 1 ? 'Jr.' : ['III', 'IV', 'V', 'VI'][Math.min(3, nth - 2)]}`, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, late, starts: 0, car: [], tal,
