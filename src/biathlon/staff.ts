@@ -1,6 +1,7 @@
 // Coaches and training. Three people a team: ski coach, shooting coach, head of the wax cabin (1–5 stars).
 // Training: every week builds fitness that lasts and fatigue that fades fast, so hard weeks cost now and pay after rest.
-import { Athlete, Rng } from './model';
+import { Athlete, Focus, Rng, ageOf } from './model';
+import { TK, traits } from './traits';
 import { cal, hash, live, tell, withRng } from './game';
 import type { Game } from './game';
 import { TEAMS } from './teams';
@@ -61,11 +62,22 @@ export function forecast(g: Game, plan: string) { const s = { fit: FIT0, fat: FA
 /** Called when an event begins: the training of the weeks before it. */
 export function train(g: Game, ev: string) {
   const w = weeksOf(g), i = w.findIndex(x => x.ev === ev); if (i < 0) return; const plans = new Map(TEAMS.map(t => [t.tid, planOf(g, t.tid)]));
-  for (const a of live(g)) { if (!a.tid) { a.form = 0; continue; } const s = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0 }; step(s, LOAD[plans.get(a.tid)![i] as Load], w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.form = effect(s); }
+  for (const a of live(g)) { if (!a.tid) { a.form = 0; continue; } const s = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0 }; step(s, LOAD[plans.get(a.tid)![i] as Load], w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.form = effect(s); work(g, a, w[i].weeks); }
+}
+/** Besides the plan of the team everybody works on one thing of his own. */
+export const FOCUS: [Focus, string][] = [['ski', 'Speed'], ['prone', 'Prone'], ['stand', 'Standing'], ['range', 'Range speed'], ['dn', 'Downhill and corners'], ['en', 'Endurance'], ['fi', 'Last lap'], ['ne', 'Nerves'], ['wi', 'Shooting in the wind'], ['co', 'Consistency']];
+export function focusOf(g: Game, a: Athlete): Focus {
+  if (a.foc) return a.foc; if (ageOf(a, g.season) <= 24) return a.prone < -0.1 && a.prone <= a.stand ? 'prone' : a.stand < -0.1 ? 'stand' : 'ski';
+  const t = traits(a, g.season); return (['dn', 'en', 'co', 'wi', 'fi'] as TK[]).sort((x, y) => t[x] - t[y])[0] as Focus;
+}
+/** The finer traits move a little every week of the winter, less with age. */
+function work(g: Game, a: Athlete, weeks: number) {
+  const f = focusOf(g, a); if (f === 'ski' || f === 'range' || f === 'prone' || f === 'stand') return; const age = ageOf(a, g.season), up = (a.up ??= {}), s = 0.42 * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35) * (1 + 0.12 * ((f === 'ne' || f === 'wi' ? starsOf(g, a.tid, 'shoot') : starsOf(g, a.tid, 'ski')) - 2.6));
+  up[f] = Math.min(1.5, (up[f] ?? 0) + (s * weeks) / 20);
 }
 /** Tired athletes fall ill more often. */
 export const strain = (a: Athlete) => 1 + 0.35 * Math.max(0, (a.fat ?? FAT0) - FAT0);
-export function startTraining(g: Game) { for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.45 ? 'steady' : h < 0.85 ? 'big' : 'end'); } }
+export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.45 ? 'steady' : h < 0.85 ? 'big' : 'end'); } }
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap

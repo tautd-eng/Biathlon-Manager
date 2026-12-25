@@ -73,4 +73,11 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok) { const cp = r.clone(); caches.open(C).then(c => c.put(req, cp)); } return r; })));
 });
 `);
+// the same page as a claude.ai artifact: no manifest, no service worker there
+mkdirSync('dist/artifact', { recursive: true });
+writeFileSync('dist/artifact/index.html', `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Biathlon Manager</title>
+<meta name="claude:search" content="A biathlon team manager game: draft and trade athletes, set training and tactics, and watch 3D races with shooting, penalty loops and relays like a television broadcast. Dark stadium look. A sports management simulation played season after season; the game is saved in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+${html.replace(/^<title>.*\n.*\n/, '')}</body></html>`);
 console.log('pwa written to dist/pwa');

@@ -52,7 +52,7 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
       x.t += s; x.ski += s; x.d.l.push(r1(s)); }
     if (last) { for (const x of runs) if (rel || q === L - 1) x.split.push(x.t); continue; }
     const order = [...runs].sort((p, k) => p.t - k.t), stand = D.pos[l] === 'S', final = l === laps - 2 && q === L - 1, st = q * (laps - 1) + l;
-    order.forEach((x, place) => { const a = x.legs[q], z = x.tr[q], T = TEMPO[a.tac ?? 'N'], hot = z.ne > -99 ? Math.max(0, 1 - 0.45 * z.ne) : 1;
+    order.forEach((x, place) => { const a = x.legs[q], z = x.tr[q], T = TEMPO[a.tac ?? 'N'], hot = z.ne > -99 ? Math.max(0, 1 - 0.15 * z.ne) : 1;
       const stake = final ? (place === 0 ? 1 : place < 3 ? 0.7 : place < 6 ? 0.35 : 0) : l === laps - 2 && place < 3 ? 0.25 : 0, wind = c.wind + 0.12 * rng.normal(), w = wind > 0 ? wind * Math.max(0.3, 1 - 0.3 * z.wi) : wind * (1 + 0.1 * z.wi);
       // the best miss more in front of their own crowd (Harb-Wu & Krumer 2019); leaders miss more when it counts (Lindner 2017)
       const home = a.nat === v.nat && a.ski < 0.012 ? 0.1 * hot : 0, day = 0.17 + 0.24 * Math.exp(-0.12 * z.co) * rng.normal(), off = day - home - 0.14 * stake * hot * (v.big ? 1.25 : 1);

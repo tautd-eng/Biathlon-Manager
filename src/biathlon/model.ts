@@ -22,15 +22,23 @@ export interface Athlete {
   c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
   tac?: 'S' | 'F';   // shoots safely or fast (otherwise normally)
   fa?: { s: number; tid: string };   // the summer he left this team without a new deal
+  foc?: Focus;            // what he works on besides the team's plan
+  up?: Partial<Record<string, number>>;   // finer traits gained by it, in standard deviations
+  late?: number;          // years he ripens later (+) or earlier (−) than usual
   gone?: number;          // season after which he retired
 }
+export type Focus = 'ski' | 'range' | 'prone' | 'stand' | 'dn' | 'en' | 'fi' | 'ne' | 'wi' | 'co';
 export interface Skill { ski: number; range: number; prone: number; stand: number }
 export interface Career { s: number; tid: string | null; rank: number; pts: number; ibu: number; wins: number; pod: number; medals: string[]; ovr: number }
 /** How far an athlete is from his peak at each age from 18 (ski share, accuracy in logits). From 26 on: season-to-season changes of 1,291 careers.
  *  Before: steeper than those changes, which only know the young ones already good enough for the World Cup; set so that the first top 40, top 6 and podium come at the real age (test/youth.ts). */
-const SKI_AGE = [56, 47, 38, 30, 22.5, 15.5, 10, 5.5, 2, 0, 0, 1.5, 3, 5.5, 8.5, 11, 14.5, 18, 23, 30, 39, 48, 57, 66], SHOT_AGE = [44, 38, 31, 24, 17, 11, 6, 3];
-const at = (T: number[], age: number, end: number) => T[Math.max(0, Math.min(T.length - 1, age - 18))] ?? end;
-export const offPeak = (age: number): Skill => { const shot = age - 18 >= SHOT_AGE.length ? 0 : at(SHOT_AGE, age, 0) / 100; return { ski: at(SKI_AGE, age, 66) / 1000, range: age < 25 ? (25 - age) * 0.01 : 0, prone: -shot, stand: -shot }; };
+const SKI_AGE = [66, 56, 47, 38, 30, 22.5, 15.5, 10, 5.5, 2, 0, 0, 1.5, 3, 5.5, 8.5, 11, 14.5, 18, 23, 30, 39, 48, 57, 66], SHOT_AGE = [50, 44, 38, 31, 24, 17, 11, 6, 3];
+const at = (T: number[], age: number, before: number) => { const x = age - 18; if (x <= 0) return T[0] - x * before; const i = Math.min(T.length - 1, Math.floor(x)), j = Math.min(T.length - 1, i + 1); return T[i] + (T[j] - T[i]) * Math.min(1, x - i); };
+export const offPeak = (age: number): Skill => { const shot = age >= 27 ? 0 : at(SHOT_AGE, age, 6) / 100 * (age > 26 ? 27 - age : 1); return { ski: at(SKI_AGE, age, 9) / 1000, range: age < 26 ? (26 - age) * 0.01 : 0, prone: -shot, stand: -shot }; };
+/** Not everybody ripens at the same age: the best season of real top-30 athletes came at 23 to 32 (10–90%), a career's peak of our legends at 23 to 31. */
+export const lateOf = (a: Athlete) => a.late ?? (a.late = Math.max(-2.5, Math.min(3, normOf(a.id + a.last) * 1.3)));
+const normOf = (k: string) => { let h = 2166136261; for (const c of k) h = Math.imul(h ^ c.charCodeAt(0), 16777619); let s = 0; for (let i = 0; i < 6; i++) { h = Math.imul(h ^ (h >>> 13), 1540483477); s += ((h ^ (h >>> 15)) >>> 0) / 4294967296; } return (s - 3) * 1.414; };
+export const offOf = (a: Athlete, age: number): Skill => offPeak(age - lateOf(a));
 export const K4 = ['ski', 'range', 'prone', 'stand'] as const;
 /** Measured in real races of 2022–2026 (prep/ibu). Hit rates are those of a World Cup field in average conditions. */
 export const REAL = {
@@ -64,7 +72,7 @@ export function parseAthletes(csv: string, season = 2027): Athlete[] {
     const [last, first, nat, b, ski, rng, p, s, rb] = l.split(',');
     const yy = +b.slice(0, 2);
     const a = { id: `${g}${out.length}`, first, last, nat, g, born: (yy > 60 ? 1900 : 2000) + yy + (+b.slice(2) - 1) / 12, ski: WIDE.ski * +ski / 1000, range: +rng / 100, prone: WIDE.shot * +p / 100, stand: WIDE.shot * +s / 100, tid: null, redBull: rb === 'R', starts: 0, car: [] } as any as Athlete;
-    const o = offPeak(ageOf(a, season)); a.tal = Object.fromEntries(K4.map(k => [k, a[k] - 0.62 * o[k]])) as any;   // who is good early is partly just early
+    const o = offOf(a, ageOf(a, season)); a.tal = Object.fromEntries(K4.map(k => [k, a[k] - 0.62 * o[k]])) as any;   // who is good early is partly just early
     out.push(a);
   }
   return out;

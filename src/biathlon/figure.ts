@@ -3,10 +3,14 @@ import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Bone
 import type { Look } from './scene';
 type V3 = [number, number, number];
 // bones: pelvis, spine, chest, head, then left/right thigh, shin, foot, upper arm, forearm, hand, pole, and the rifle
-const B = { H: 0, T: 1, C: 2, N: 3, th: 4, sh: 6, ft: 8, ua: 10, fa: 12, ha: 14, po: 16, ri: 18 }, NB = 19;
-const REST: V3[] = [[0, 0.95, 0], [0, 1, 0], [0, 1.22, 0], [0, 1.5, 0], [0.095, 0.92, 0], [-0.095, 0.92, 0], [0.095, 0.49, 0], [-0.095, 0.49, 0], [0.095, 0.08, 0], [-0.095, 0.08, 0], [0.19, 1.42, 0], [-0.19, 1.42, 0], [0.19, 1.13, 0], [-0.19, 1.13, 0], [0.19, 0.87, 0], [-0.19, 0.87, 0], [0.19, 0.85, 0], [-0.19, 0.85, 0], [0, 0, 0]];
+const B = { H: 0, T: 1, C: 2, N: 3, th: 4, sh: 6, ft: 8, ua: 10, fa: 12, ha: 14, po: 16, ri: 18, tail: 19 };
+void 0;
+const REST: V3[] = [[0, 0.95, 0], [0, 1, 0], [0, 1.22, 0], [0, 1.5, 0], [0.095, 0.92, 0], [-0.095, 0.92, 0], [0.095, 0.49, 0], [-0.095, 0.49, 0], [0.095, 0.08, 0], [-0.095, 0.08, 0], [0.19, 1.42, 0], [-0.19, 1.42, 0], [0.19, 1.13, 0], [-0.19, 1.13, 0], [0.19, 0.87, 0], [-0.19, 0.87, 0], [0.19, 0.85, 0], [-0.19, 0.85, 0], [0, 0, 0], [0, 1.67, -0.1]];
+/** Half the width of shoulders and hips: men, women. */
+const SHO = [0.198, 0.166], HIP = [0.092, 0.099];
+const restOf = (w: number) => REST.map((p, i): V3 => (i >= B.ua && i < B.ri ? [Math.sign(p[0]) * SHO[w], p[1], p[2]] : i >= B.th && i < B.ua ? [Math.sign(p[0]) * HIP[w], p[1], p[2]] : p));
 const L1 = 0.43, L2 = 0.41, A1 = 0.29, A2 = 0.26;
-type Mat = 'suit' | 'suit2' | 'dark' | 'skin' | 'hat' | 'hat2' | 'hair' | 'lens' | 'boot' | 'ski' | 'skiB' | 'pole' | 'wood' | 'gun' | 'glove' | 'white';
+type Mat = 'suit' | 'suit2' | 'dark' | 'skin' | 'hat' | 'hat2' | 'hair' | 'lens' | 'boot' | 'ski' | 'skiB' | 'pole' | 'wood' | 'gun' | 'glove' | 'white' | 'beard';
 interface Part { pos: number[]; idx: number[]; bone: number[][]; wt: number[][]; mat: Mat[] }
 const G: Part = { pos: [], idx: [], bone: [], wt: [], mat: [] };
 type W = [number, number][];
@@ -24,9 +28,21 @@ function ball(c: V3, r: V3, w: W, m: Mat, from = 0, to = 1, n = 12, h = 8) {
 function box(c: V3, s: V3, w: W, m: Mat) { const f: [V3, V3, V3][] = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]]; for (const [n, u, v] of f) { const q = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => vert([0, 1, 2].map(i => c[i] + ((n[i] + a * u[i] + b * v[i]) * s[i]) / 2) as V3, w, m)); G.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } }
 /** Along z: skis, barrel. */
 function rod(pts: V3[], rx: number[], ry: number[], w: W, m: Mat, n = 8) { const at = pts.map((p, i) => Array.from({ length: n }, (_, k) => { const a = (k / n) * 6.28318; return vert([p[0] + Math.cos(a) * rx[i], p[1] + Math.sin(a) * ry[i], p[2]], w, m); })); for (let i = 0; i + 1 < pts.length; i++) for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][(k + 1) % n], c = at[i + 1][k], d = at[i + 1][(k + 1) % n]; G.idx.push(a, b, c, b, d, c); } }
-let base: BufferGeometry | null = null;
-function body() {
-  if (base) return base; const { H, T, C, N } = B;
+const base: ({ geo: BufferGeometry; mat: Mat[]; inv: Matrix4[] } | undefined)[] = [];
+/** From the common build to a man or a woman: shoulders, waist, hips, limbs, neck. */
+const line = (T: [number, number, number][], y: number, k: number) => { if (y <= T[0][0]) return T[0][k]; for (let i = 1; i < T.length; i++) if (y <= T[i][0]) return T[i - 1][k] + ((T[i][k] - T[i - 1][k]) * (y - T[i - 1][0])) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][k]; };
+const TORSO: [number, number, number][][] = [   // height, width, depth
+  [[0.88, 0.97, 1], [0.95, 0.97, 1], [1.12, 1.05, 1.02], [1.32, 1.09, 1.05], [1.4, 1.1, 1.06], [1.49, 1.18, 1.12], [1.56, 1.12, 1.08]],
+  [[0.83, 1.04, 1.04], [0.88, 1.12, 1.08], [0.95, 1.09, 1.06], [1.03, 0.96, 0.95], [1.1, 0.83, 0.88], [1.2, 0.84, 0.9], [1.3, 0.87, 0.98], [1.4, 0.83, 0.88], [1.46, 0.8, 0.85], [1.56, 0.8, 0.82]]];
+function shape(w: number) {
+  for (let i = 0; i < G.mat.length; i++) { const p = i * 3, b = G.bone[i], q = G.wt[i], has = (a: number, z: number) => b.some((v, k) => q[k] > 0 && v >= a && v < z), x = G.pos[p], y = G.pos[p + 1], z = G.pos[p + 2], s = Math.sign(x);
+    if (has(B.ri, 99) || (b[0] === B.N && q[0] === 1)) { if (b[0] === B.N && w) { G.pos[p] = x * 0.93; G.pos[p + 2] = z * 0.96; } continue; }
+    if (has(B.ua, B.ri)) { const k = b[0] >= B.ha ? 1 : w ? 0.84 : 1.09; G.pos[p] = s * SHO[w] + (x - s * 0.19) * k; G.pos[p + 2] = z * k; continue; }
+    if (has(B.th, B.ua)) { const leg = b[0] < B.ft, k = !leg ? 1 : w ? (y > 0.7 ? 1.03 : y > 0.4 ? 0.95 : 0.9) : y > 0.5 ? 1.03 : 1.08; G.pos[p] = s * HIP[w] + (x - s * 0.095) * k; G.pos[p + 2] = z * k; continue; }
+    const bust = w && z > 0 ? 0.022 * Math.exp(-(((y - 1.31) / 0.055) ** 2)) * (z / 0.12) : 0; G.pos[p] = x * line(TORSO[w], y, 1); G.pos[p + 2] = z * line(TORSO[w], y, 2) + bust; }
+}
+function body(w: number) {
+  if (base[w]) return base[w]!; for (const k of ['pos', 'idx', 'bone', 'wt', 'mat'] as const) G[k].length = 0; const { H, T, C, N } = B;
   tube([{ p: [0, 0.83, 0], rx: 0.09, rz: 0.08, w: [[H, 1]] }, { p: [0, 0.88, -0.005], rx: 0.155, rz: 0.115, w: [[H, 1]] }, { p: [0, 0.95, -0.01], rx: 0.165, rz: 0.12, w: [[H, 1]] }, { p: [0, 1.03, 0], rx: 0.145, rz: 0.1, w: [[H, 0.5], [T, 0.5]] }, { p: [0, 1.12, 0.005], rx: 0.14, rz: 0.1, w: [[T, 1]] }, { p: [0, 1.22, 0.01], rx: 0.158, rz: 0.112, w: [[T, 0.5], [C, 0.5]] }, { p: [0, 1.32, 0.012], rx: 0.18, rz: 0.12, w: [[C, 1]] }, { p: [0, 1.4, 0.004], rx: 0.185, rz: 0.108, w: [[C, 1]] }, { p: [0, 1.45, -0.004], rx: 0.14, rz: 0.085, w: [[C, 1]] }, { p: [0, 1.49, 0], rx: 0.07, rz: 0.065, w: [[C, 0.6], [N, 0.4]] }, { p: [0, 1.56, 0.01], rx: 0.055, rz: 0.058, w: [[N, 1]] }], 18, (i, a) => (i < 3 ? 'dark' : i >= 9 ? 'suit2' : i >= 7 ? 'suit2' : Math.abs(Math.cos(a)) > 0.93 ? 'suit2' : 'suit'));
   for (const s of [0, 1]) { const x = s ? -1 : 1, th = B.th + s, sh = B.sh + s, ft = B.ft + s, ua = B.ua + s, fa = B.fa + s, ha = B.ha + s, po = B.po + s, out = (a: number) => Math.cos(a) * x > 0.9;
     tube([{ p: [x * 0.085, 0.96, 0], rx: 0.07, rz: 0.09, w: [[H, 0.7], [th, 0.3]] }, { p: [x * 0.092, 0.88, 0], rx: 0.086, rz: 0.1, w: [[H, 0.25], [th, 0.75]] }, { p: [x * 0.095, 0.76, 0.006], rx: 0.079, rz: 0.09, w: [[th, 1]] }, { p: [x * 0.095, 0.62, 0.006], rx: 0.064, rz: 0.071, w: [[th, 1]] }, { p: [x * 0.095, 0.53, 0.004], rx: 0.054, rz: 0.059, w: [[th, 0.8], [sh, 0.2]] }, { p: [x * 0.095, 0.48, 0.004], rx: 0.052, rz: 0.057, w: [[th, 0.4], [sh, 0.6]] }, { p: [x * 0.095, 0.41, -0.006], rx: 0.053, rz: 0.058, w: [[sh, 1]] }, { p: [x * 0.095, 0.33, -0.012], rx: 0.054, rz: 0.059, w: [[sh, 1]] }, { p: [x * 0.095, 0.2, -0.004], rx: 0.041, rz: 0.043, w: [[sh, 1]] }, { p: [x * 0.095, 0.1, 0], rx: 0.036, rz: 0.04, w: [[sh, 0.6], [ft, 0.4]] }], 12, (_, a) => (out(a) ? 'suit' : 'dark'));
@@ -39,16 +55,17 @@ function body() {
   }
   const n: W = [[N, 1]]; ball([0, 1.645, 0.018], [0.075, 0.108, 0.09], n, 'skin', 0, 1, 16, 12); ball([0, 1.628, 0.104], [0.012, 0.02, 0.016], n, 'skin', 0, 1, 8, 6);
   ball([0, 1.655, 0.002], [0.086, 0.115, 0.1], n, 'hair', 0, 0.62, 16, 8); ball([0, 1.66, 0.003], [0.0895, 0.118, 0.104], n, 'hat', 0, 0.44, 18, 8); tube([{ p: [0, 1.655, 0.004], rx: 0.0905, rz: 0.1055, w: n }, { p: [0, 1.695, 0.004], rx: 0.089, rz: 0.1035, w: n }], 18, () => 'hat2', false);
+  if (w) { const t: W = [[B.tail, 1]], ring = (y: number, z: number, r: number) => ({ p: [0, y, z] as V3, rx: r, rz: r * 0.85, w: t }); tube([ring(1.685, -0.085, 0.022), ring(1.67, -0.125, 0.034), ring(1.61, -0.145, 0.037), ring(1.52, -0.142, 0.033), ring(1.42, -0.132, 0.024), ring(1.34, -0.125, 0.008)], 9, i => (i === 0 ? 'hat2' : 'hair')); }
+  else ball([0, 1.638, 0.016], [0.0785, 0.105, 0.0945], n, 'beard', 0.62, 1, 16, 6);
   // sports glasses: a curved shield
   { const row: number[][] = [0, 1].map(k => Array.from({ length: 9 }, (_, i) => { const a = -1.05 + (i / 8) * 2.1; return vert([Math.sin(a) * 0.083, 1.632 + k * 0.034, 0.012 + Math.cos(a) * 0.1], n, 'lens'); })); for (let i = 0; i < 8; i++) G.idx.push(row[0][i], row[0][i + 1], row[1][i], row[0][i + 1], row[1][i + 1], row[1][i]); }
   // rifle, muzzle along +z, the origin at the grip
   const r: W = [[B.ri, 1]]; box([0, -0.035, -0.2], [0.032, 0.11, 0.2], r, 'wood'); box([0, 0, -0.03], [0.034, 0.06, 0.22], r, 'wood'); box([0, -0.005, 0.2], [0.04, 0.05, 0.3], r, 'wood'); box([0, -0.07, -0.07], [0.03, 0.1, 0.04], r, 'wood'); box([0, -0.06, 0.14], [0.026, 0.075, 0.05], r, 'gun'); box([0, 0.035, 0.05], [0.026, 0.03, 0.26], r, 'gun'); rod([[0, 0.035, 0.1], [0, 0.035, 0.78]], [0.01, 0.0085], [0.01, 0.0085], r, 'gun'); rod([[0, 0.07, -0.02], [0, 0.07, 0.07]], [0.014, 0.014], [0.014, 0.014], r, 'gun'); rod([[0, 0.055, 0.72], [0, 0.055, 0.77]], [0.013, 0.013], [0.013, 0.013], r, 'gun'); for (let i = 0; i < 3; i++) box([0.028, -0.01, 0.16 + i * 0.06], [0.016, 0.05, 0.045], r, 'white');
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(G.pos), 3)); g.setIndex(G.idx); g.computeVertexNormals(); g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(G.bone.flat()), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(G.wt.flat()), 4)); base = g; return g;
+  shape(w); const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(G.pos), 3)); g.setIndex(G.idx); g.computeVertexNormals(); g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(G.bone.flat()), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(G.wt.flat()), 4)); return (base[w] = { geo: g, mat: G.mat.slice(), inv: restOf(w).map(p => new Matrix4().makeTranslation(-p[0], -p[1], -p[2])) });
 }
 const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02, side: DoubleSide });
 // clean edges between the colours of a suit: every face takes the colour of one corner
 mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', 'flat varying vec4 vColor;'); s.fragmentShader = s.fragmentShader.replace('#include <color_pars_fragment>', 'flat varying vec4 vColor;'); };
-const INV = REST.map(p => new Matrix4().makeTranslation(-p[0], -p[1], -p[2]));
 
 // ---- poses: everything as numbers, so that one pose can melt into another
 /** pelvis, spine up, chest up, chest forward, head forward, head up, feet (pos, dir), hands, elbow and knee hints, pole tips, rifle (pos, dir, up) */
@@ -120,27 +137,29 @@ const _x = new Vector3(), _y = new Vector3(), _z = new Vector3();
 const mid = new Vector3(), end = new Vector3(), dir = new Vector3(), hint = new Vector3(), from = new Vector3();
 function bend(a: number, b: number) { dir.subVectors(end, from); let d = dir.length(); const m = (a + b) * 0.998; dir.divideScalar(d || 1); if (d > m) { d = m; end.copy(from).addScaledVector(dir, d); } const lo = Math.abs(a - b) + 0.02; if (d < lo) d = lo; const k = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - k * k)); hint.addScaledVector(dir, -hint.dot(dir)); if (hint.lengthSq() < 1e-8) hint.set(0, 0, 1); hint.normalize(); mid.copy(from).addScaledVector(dir, k).addScaledVector(hint, h); }
 export class Figure {
-  mesh: SkinnedMesh; bones: Bone[]; key = ''; private geo: BufferGeometry; private col: BufferAttribute; private bib: Mesh; private tex: CanvasTexture; private cv: HTMLCanvasElement; private poles = true;
+  mesh: SkinnedMesh; bones: Bone[]; key = ''; private w = 0; private geos: (BufferGeometry | undefined)[] = []; private bib: Mesh; private tex: CanvasTexture; private cv: HTMLCanvasElement; private poles = true;
   constructor() {
-    const b = body(); this.geo = new BufferGeometry(); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) this.geo.setAttribute(k, b.getAttribute(k)); this.geo.setIndex(b.index); this.col = new BufferAttribute(new Float32Array(G.mat.length * 3), 3); this.geo.setAttribute('color', this.col);
-    this.bones = REST.map(() => { const q = new Bone(); q.matrixAutoUpdate = false; return q; }); this.mesh = new SkinnedMesh(this.geo, mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; for (const q of this.bones) this.mesh.add(q); this.mesh.bind(new Skeleton(this.bones, INV), new Matrix4());
+    this.bones = REST.map(() => { const q = new Bone(); q.matrixAutoUpdate = false; return q; }); this.mesh = new SkinnedMesh(this.build(0), mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; for (const q of this.bones) this.mesh.add(q); this.mesh.bind(new Skeleton(this.bones, body(0).inv.map(m => m.clone())), new Matrix4());
     this.cv = document.createElement('canvas'); this.cv.width = 128; this.cv.height = 128; this.tex = new CanvasTexture(this.cv); this.tex.colorSpace = SRGBColorSpace; const p = new PlaneGeometry(0.25, 0.24, 6, 1), a = p.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i); a.setZ(i, 0.147 - x * x * 3.4); a.setY(i, a.getY(i) + 0.04); } p.computeVertexNormals(); this.bib = new Mesh(p, new MeshStandardMaterial({ map: this.tex, roughness: 0.8 })); this.bones[B.C].add(this.bib);
   }
+  private build(w: number) { if (this.geos[w]) return this.geos[w]!; const b = body(w), g = new BufferGeometry(); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, b.geo.getAttribute(k)); g.setIndex(b.geo.index); g.setAttribute('color', new BufferAttribute(new Float32Array(b.mat.length * 3), 3)); return (this.geos[w] = g); }
   /** Clothes: team colours, skin, hair, bib number. */
   dress(L: Look, no: string, key: string) {
-    if (this.key === key) return; this.key = key; const c = (s: string, k = 1) => { const q = new Color(s); return [q.r * k, q.g * k, q.b * k]; }, C: Record<Mat, number[]> = { suit: c(L.c1), suit2: c(L.c2), dark: c(L.c1, 0.05).map((v, i) => v + [0.012, 0.014, 0.022][i]), skin: c(L.skin), hat: L.hat ? c(L.c1) : c(L.hair), hat2: L.hat ? c(L.c2) : c(L.c1), hair: c(L.hair), lens: c('#ff7a2a', 0.8), boot: c('#1b1f26'), ski: c('#22262e'), skiB: c(L.c1), pole: c('#23282f'), wood: c('#7a4a24'), gun: c('#14171c'), glove: c('#15191f'), white: c('#f4f6f8') };
-    for (let i = 0; i < G.mat.length; i++) this.col.setXYZ(i, ...(C[G.mat[i]] as V3)); this.col.needsUpdate = true;
-    const x = this.cv.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128); x.fillStyle = L.c1; x.fillRect(0, 0, 128, 22); x.fillRect(0, 112, 128, 16); x.fillStyle = '#10141a'; x.font = "700 86px 'Barlow Condensed','Arial Narrow',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(no, 64, 70); this.tex.needsUpdate = true; this.mesh.scale.setScalar(L.w ? 0.94 : 1);
+    if (this.key === key) return; this.key = key; this.w = L.w ? 1 : 0; const B2 = body(this.w); this.mesh.geometry = this.build(this.w); this.mesh.skeleton.boneInverses.forEach((m, i) => m.copy(B2.inv[i])); this.bib.scale.set(L.w ? 0.84 : 1, L.w ? 0.94 : 1, L.w ? 1.06 : 1.05); const c = (s: string, k = 1) => { const q = new Color(s); return [q.r * k, q.g * k, q.b * k]; }, C: Record<Mat, number[]> = { suit: c(L.c1), suit2: c(L.c2), dark: c(L.c1, 0.05).map((v, i) => v + [0.012, 0.014, 0.022][i]), skin: c(L.skin), hat: L.hat ? c(L.c1) : c(L.hair), hat2: L.hat ? c(L.c2) : c(L.c1), hair: c(L.hair), lens: c('#ff7a2a', 0.8), boot: c('#1b1f26'), ski: c('#22262e'), skiB: c(L.c1), pole: c('#23282f'), wood: c('#7a4a24'), gun: c('#14171c'), glove: c('#15191f'), white: c('#f4f6f8'), beard: L.beard ? c(L.hair, 0.75) : c(L.skin) };
+    const col = this.mesh.geometry.getAttribute('color') as BufferAttribute; for (let i = 0; i < B2.mat.length; i++) col.setXYZ(i, ...(C[B2.mat[i]] as V3)); col.needsUpdate = true;
+    const x = this.cv.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128); x.fillStyle = L.c1; x.fillRect(0, 0, 128, 22); x.fillRect(0, 112, 128, 16); x.fillStyle = '#10141a'; x.font = "700 86px 'Barlow Condensed','Arial Narrow',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(no, 64, 70); this.tex.needsUpdate = true; this.mesh.scale.setScalar(L.w ? 0.925 : 1);
   }
+  private sw = 0;
   private set(i: number, p: Vector3, down: Vector3, fwd: Vector3) { _y.copy(down).negate().normalize(); _z.copy(fwd).addScaledVector(_y, -fwd.dot(_y)); if (_z.lengthSq() < 1e-7) _z.set(0, 0, 1); _z.normalize(); _x.crossVectors(_y, _z); const m = this.bones[i].matrix; m.makeBasis(_x, _y, _z); m.setPosition(p); }
   pose(o: Pose) {
     const v = (k: number, t: Vector3) => t.set(o[k], o[k + 1], o[k + 2]), P = v(K.P, new Vector3()), a1 = v(K.a1, new Vector3()).normalize(), a2 = v(K.a2, new Vector3()).normalize(), F = v(K.F, new Vector3()).normalize(), t1 = new Vector3(), t2 = new Vector3(), dn = new Vector3();
     const up = t1.set(0, 1, 0).multiplyScalar(0.35).add(a1).normalize().clone(); if (P.y < 0.4) up.copy(a1);
     this.set(B.H, P, dn.copy(up).negate(), F); const sp = P.clone().addScaledVector(up, 0.05); this.set(B.T, sp, dn.copy(a1).negate(), F); const ch = sp.clone().addScaledVector(a1, 0.22); this.set(B.C, ch, dn.copy(a2).negate(), F); const X = new Vector3().crossVectors(a2, F).normalize(), hd = ch.clone().addScaledVector(a2, 0.28); v(K.hu, t1).normalize(); v(K.hf, t2); this.set(B.N, hd, dn.copy(t1).negate(), t2);
+    if (this.w) { const hm = this.bones[B.N].matrix, root = new Vector3(0, 0.17, -0.1).applyMatrix4(hm), side = P.x * 2.4; this.sw += (side - this.sw) * 0.12; this.set(B.tail, root, dn.set(-(side - this.sw) * 1.6, -1, P.y < 0.75 ? -0.55 : -0.32), t2.set(0, 0, 1)); }
     const HX = new Vector3().crossVectors(up, F).normalize();
     for (const s of [0, 1]) { const x = s ? -1 : 1;
-      from.copy(P).addScaledVector(HX, x * 0.095).addScaledVector(up, -0.03); v(s ? K.fr : K.fl, end); v(s ? K.kr : K.kl, hint); const kn = hint.clone(); bend(L1, L2); this.set(B.th + s, from, dn.subVectors(mid, from), kn); this.set(B.sh + s, mid, dn.subVectors(end, mid), kn); v(s ? K.ur : K.ul, t1).normalize(); v(s ? K.dr : K.dl, t2); this.set(B.ft + s, end, dn.copy(t1).negate(), t2);
-      from.copy(ch).addScaledVector(a2, 0.2).addScaledVector(X, x * 0.19); v(s ? K.hr : K.hl, end); v(s ? K.er : K.el, hint); const eh = hint.clone().negate(); bend(A1, A2); this.set(B.ua + s, from, dn.subVectors(mid, from), eh); this.set(B.fa + s, mid, dn.subVectors(end, mid), eh); this.set(B.ha + s, end, dn.subVectors(end, mid), eh);
+      from.copy(P).addScaledVector(HX, x * HIP[this.w]).addScaledVector(up, -0.03); v(s ? K.fr : K.fl, end); v(s ? K.kr : K.kl, hint); const kn = hint.clone(); bend(L1, L2); this.set(B.th + s, from, dn.subVectors(mid, from), kn); this.set(B.sh + s, mid, dn.subVectors(end, mid), kn); v(s ? K.ur : K.ul, t1).normalize(); v(s ? K.dr : K.dl, t2); this.set(B.ft + s, end, dn.copy(t1).negate(), t2);
+      from.copy(ch).addScaledVector(a2, 0.2).addScaledVector(X, x * SHO[this.w]); v(s ? K.hr : K.hl, end); v(s ? K.er : K.el, hint); const eh = hint.clone().negate(); bend(A1, A2); this.set(B.ua + s, from, dn.subVectors(mid, from), eh); this.set(B.fa + s, mid, dn.subVectors(end, mid), eh); this.set(B.ha + s, end, dn.subVectors(end, mid), eh);
       v(s ? K.tr : K.tl, t1); if (this.poles) this.set(B.po + s, end, dn.subVectors(t1, end), t2.set(0, 0, 1)); else { const g = new Vector3(x * 0.72, 0.02, P.y < 0.4 ? -0.9 : -0.55); this.set(B.po + s, g, dn.set(0.05 * x, 0, -1), t2.set(0, 1, 0)); } }
     v(K.rp, t1); v(K.ru, t2); this.set(B.ri, t1, dn.copy(t2).negate(), v(K.rf, new Vector3()));
   }

@@ -1,11 +1,11 @@
 // The game: seasons, squads of five men and five women, the IBU Cup, development, the draft. Money and trades: econ.ts.
-import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offPeak, ovr, sigm } from './model';
+import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offOf, offPeak, ovr, sigm } from './model';
 import { Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
 import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { ROUNDS, SQUAD, TEAMS } from './teams';
 import { Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
-import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train } from './staff';
+import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf } from './staff';
 export type { Lvl, RaceDef };
 export interface Done { def: RaceDef; rows: Row[]; cond: Cond }
 export interface Pick { n: number; round: number; tid: string; orig: string; id?: string }
@@ -169,14 +169,17 @@ export function toDraft(g: Game, legends: Legend[]) {
   for (const a of Object.values(g.athletes)) if (a.gone && !a.car.some(c => c.tid)) delete g.athletes[a.id];
   g.phase = 'draft'; setEco(g);
 }
+const SWING = 0.0085;   // real change from one season to the next: ±1.2–1.6% for the young, noise of the measurement included
 function develop(g: Game, a: Athlete, rng: Rng) {
   const season = g.season, sk = starsOf(g, a.tid, 'ski') - 2.6, sh = starsOf(g, a.tid, 'shoot') - 2.6;
-  const age = ageOf(a, season), o = offPeak(age), n = offPeak(age + 1), raced = Math.min(1, a.starts / 12);
+  const age = ageOf(a, season), o = offOf(a, age), n = offOf(a, age + 1), raced = Math.min(1, a.starts / 12), young = age <= 25, fo = a.tid ? focusOf(g, a) : undefined, gain = age <= 22 ? 1.2 : age <= 26 ? 1 : age <= 30 ? 0.6 : 0.3;
   for (const k of K4) {
-    const dev = a[k] - a.tal[k] - o[k], sd = k === 'ski' ? 0.0065 : k === 'range' ? 0.02 : 0.1;
+    const dev = a[k] - a.tal[k] - o[k], sd = k === 'ski' ? (young ? SWING : 0.0065) : k === 'range' ? 0.02 : 0.1;
     // a young athlete who does not race keeps only part of the step, and part of it is lost for good
     const step = n[k] - o[k]; if (age <= 25) a.tal[k] -= (1 - raced) * 0.5 * step;
     if (k === 'ski' && age <= 25) a.tal[k] -= 0.0007 * sk; if ((k === 'prone' || k === 'stand') && age <= 30) a.tal[k] += 0.018 * sh;
+    if (fo === k) a.tal[k] += gain * (k === 'ski' ? -0.0014 : k === 'range' ? -0.011 : 0.055);
+    if (young) a.tal[k] += rng.normal() * (k === 'ski' ? 0.003 : k === 'range' ? 0.008 : 0.04);   // some go further than anybody thought, some stop
     a[k] = a.tal[k] + n[k] + 0.65 * dev + sd * rng.normal();
   }
 }
@@ -187,10 +190,10 @@ function juniors(g: Game, legends: Legend[], rng: Rng) {
     const idx = legends.map((_, i) => i).filter(i => legends[i].g === x && !live(g).some(a => a.leg === i));
     for (let k = 0; k < CLASS && idx.length; k++) {
       const least = Math.min(...idx.map(i => g.used[i] ?? 0)), pool = idx.filter(i => (g.used[i] ?? 0) === least), i = rng.pick(pool), L = legends[i]; idx.splice(idx.indexOf(i), 1);
-      const nth = (g.used[i] = (g.used[i] ?? 0) + 1), age = 18 + rng.int(3), o = offPeak(age);
+      const nth = (g.used[i] = (g.used[i] ?? 0) + 1), age = 18 + rng.int(3), late = Math.max(-3, Math.min(3.5, 0.45 * (L.pk - 27) + 0.8 * rng.normal())), o = offPeak(age - late);
       const tal: Skill = { ski: L.ski + 0.015 + 0.012 * rng.normal(), range: L.range + 0.02 * rng.normal(), prone: L.prone - 0.05 + 0.2 * rng.normal(), stand: L.stand - 0.05 + 0.2 * rng.normal() };
       const id = `J${g.nid++}`;
-      g.athletes[id] = { id, first: L.first, last: `${L.last} ${nth === 1 ? 'Jr.' : ['III', 'IV', 'V', 'VI'][Math.min(3, nth - 2)]}`, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, starts: 0, car: [], tal,
+      g.athletes[id] = { id, first: L.first, last: `${L.last} ${nth === 1 ? 'Jr.' : ['III', 'IV', 'V', 'VI'][Math.min(3, nth - 2)]}`, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, late, starts: 0, car: [], tal,
         ski: tal.ski + o.ski + 0.005 * rng.normal(), range: tal.range + o.range, prone: tal.prone + o.prone + 0.08 * rng.normal(), stand: tal.stand + o.stand + 0.08 * rng.normal() };
     }
   }
