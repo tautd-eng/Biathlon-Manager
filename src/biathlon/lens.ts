@@ -13,7 +13,8 @@ export class Lens {
 float lin(vec2 u){float d=texture2D(z,u).r*2.-1.;return 2.*nf.x*nf.y/(nf.y+nf.x-d*(nf.y-nf.x));}
 vec2 at(vec2 u){return clamp(rect.xy+u*rect.zw,rect.xy+px*.5,rect.xy+rect.zw-px*.5);}
 float ign(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float coc(float d){return clamp(ap*(d-foc)/max(d,.3),-1.,1.);}
+// what is in front of the plane stays easier to read than the background
+float coc(float d){float k=ap*(d-foc)/max(d,.3);return clamp(k<0.?k*.4:k,-1.,1.);}
 vec3 pos(vec2 u,float d){return vec3(((u*2.-1.)+sh)*tanv*d,-d);}
 vec3 aces(vec3 c){mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);c=a*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081);return clamp(b*c,0.,1.);}
 void main(){vec2 u=at(v);float d=lin(u),r0=.5,k=coc(d);vec3 col=texture2D(t,u).rgb;
