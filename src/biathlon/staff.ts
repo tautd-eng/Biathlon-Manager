@@ -6,8 +6,8 @@ import { Athlete, Focus, Rng, ageOf } from './model';
 import { TK, traits } from './traits';
 import { cal, hash, live, tell, withRng } from './game';
 import type { Game } from './game';
-import { TEAMS } from './teams';
-import { setEco } from './econ';
+import { SQUAD, TEAMS } from './teams';
+import { setEco, sixth } from './econ';
 export type Role = 'ski' | 'shoot' | 'wax';
 export interface Coach { id: string; first: string; last: string; nat: string; g: 'M' | 'W'; role: Role; stars: number; born: number; tid: string | null; exp: number }
 export const ROLES: [Role, string, string][] = [['ski', 'Ski coach', 'Athletes up to 25 gain more speed over the summer.'], ['shoot', 'Shooting coach', 'Athletes up to 30 gain more accuracy over the summer.'], ['wax', 'Head of wax', 'Better skis on race day for the whole team.']];
@@ -83,6 +83,7 @@ export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) fo
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap
+  if (!g.sq) { g.sq = SQUAD; if (g.phase === 'season' || g.phase === 'recap') sixth(g); else if (g.phase === 'fantasy' && g.draft) { const N = TEAMS.length, first = g.draft.slice(0, N).map(p => p.tid); for (let i = g.draft.length; i < N * SQUAD * 2; i++) { const r = Math.floor(i / N), t = first[r % 2 ? N - 1 - (i % N) : i % N]; g.draft.push({ n: i + 1, round: r + 1, tid: t, orig: t }); } } }
   if (g.phase === 'season' && g.star !== g.season) { const k = calendar(g.season).findIndex(d => d.lvl === 'STAR'); if (g.next <= k) g.star = g.season; }
   if (g.phase === 'season' && !g.pre && !g.done.length) preview(g);
   return g; }

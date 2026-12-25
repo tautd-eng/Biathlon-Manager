@@ -8,7 +8,7 @@ const N = +(process.argv[2] ?? 100), Y = +(process.argv[3] ?? 25), all = parseAt
 const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length, R: any = {}, push = (k: string, v: number) => (R[k] ??= []).push(v), champ: any = { M: {}, W: {} };
 const facts = (g: any, tag: string) => { for (const x of ['M', 'W'] as const) { const w: any = {}, rs = solosOf(g, 'WC', x); for (const r of rs) { w[r.rows[0].id] = (w[r.rows[0].id] ?? 0) + 1; if (r.def.d === 'SP') { push(`${tag} ${x} gap10`, r.rows[9].t - r.rows[0].t); push(`${tag} ${x} gap30`, r.rows[29].t - r.rows[0].t); push(`${tag} ${x} field`, r.rows.length); } } push(`${tag} ${x} winners`, Object.keys(w).length); push(`${tag} ${x} most wins`, Math.max(...Object.values(w) as number[])); } };
 for (let i = 0; i < N; i++) { const g = newGame(all, 'RBL', 1000 + i); while (runNext(g)); facts(g, '1st'); for (const x of ['M', 'W'] as const) { const c = g.athletes[totals(g, 'WC', x)[0].id].last; champ[x][c] = (champ[x][c] ?? 0) + 1; } }
-{ const g = newGame(all, 'MON', 5, true); draftOn(g, true); console.log('fantasy', g.phase, TEAMS.every(t => squad(g, t.tid, 'M').length === 5 && squad(g, t.tid, 'W').length === 5), squad(g, 'MON').map(name).join(', ')); while (runNext(g)); }
+{ const g = newGame(all, 'MON', 5, true); draftOn(g, true); console.log('fantasy', g.phase, TEAMS.every(t => squad(g, t.tid, 'M').length === 6 && squad(g, t.tid, 'W').length === 6), squad(g, 'MON').map(name).join(', ')); while (runNext(g)); }
 const g = newGame(all, 'RBL', 7), t0 = Date.now();
 for (let y = 0; y < Y; y++) {
   while (runNext(g)); facts(g, 'later'); const p = g.past.at(-1)!;
@@ -20,7 +20,7 @@ for (let y = 0; y < Y; y++) {
   const pay = TEAMS.map(t => payroll(g, t.tid)), sal = live(g).filter(a => a.tid).map(a => a.c!.sal).sort((a, b) => b - a);
   console.log('  market', fa, 'top salaries', sal.slice(0, 4).map(pct).join(' '), 'median', pct(sal[120]), 'payroll', Math.min(...pay).toFixed(2), avg(pay).toFixed(2), Math.max(...pay).toFixed(2), 'over', TEAMS.filter(t => !capOk(g, t.tid)).length, 'trades', g.trades.filter(t => t.s === g.season).length, 'max paid', sal.filter(z => z >= 0.165).length, 'over10', sal.filter(z => z >= 0.1).length, 'left teams', live(g).filter(a => a.fa?.s === g.season + 1).length, 'elite left', live(g).filter(a => a.fa?.s === g.season + 1 && ovr(a) >= 88).length, 'most elite in a team', Math.max(...TEAMS.map(t => squad(g, t.tid).filter(a => ovr(a) >= 90).length)));
   if (y < 2) console.log(g.trades.slice(0, 5).map(t => '    ' + t.text).join('\n'));
-  nextSeason(g, leg); for (const t of TEAMS) for (const x of ['M', 'W'] as const) if (squad(g, t.tid, x).length !== 5) console.log('BAD SQUAD', t.tid, x, squad(g, t.tid, x).length);
+  nextSeason(g, leg); for (const t of TEAMS) for (const x of ['M', 'W'] as const) if (squad(g, t.tid, x).length !== 6) console.log('BAD SQUAD', t.tid, x, squad(g, t.tid, x).length);
 }
 console.log('ms/season', (Date.now() - t0) / Y, 'save MB', JSON.stringify(g).length / 1e6, 'athletes kept', Object.keys(g.athletes).length);
 for (const k of Object.keys(R).sort()) console.log(k.padEnd(18), avg(R[k]).toFixed(1));

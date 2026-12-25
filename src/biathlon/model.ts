@@ -14,7 +14,7 @@ export interface Athlete {
   leg?: number;           // row in data/legends.csv: a former champion come back as a junior
   ex?: boolean;           // has been on a team: a free agent, no longer in the draft
   drafted?: { s: number; pick: number; tid: string };
-  res?: boolean; down?: boolean;   // the team's reserve; sent to the IBU Cup
+  res?: boolean; down?: boolean;   // a reserve of the team; sent to the IBU Cup
   starts: number;         // races this season
   form?: number;          // today's shape from training (share of the course time, minus = faster)
   fit?: number; fat?: number;   // training state: fitness and fatigue (staff.ts)

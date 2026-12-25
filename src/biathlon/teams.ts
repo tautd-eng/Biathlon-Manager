@@ -9,5 +9,6 @@ export const TEAMS: TeamDef[] = ([
   ['ADI', 'Adidas', '#2b2f36'], ['CRA', 'Craft', '#b3541e'], ['ODL', 'Odlo', '#a02070'], ['LEK', 'Leki', '#c23b22'],
   ['BMW', 'BMW', '#2f6fb0'], ['HOR', 'Hörmann', '#17508a'], ['VOL', 'Volvo', '#44576d'], ['POL', 'Polar', '#7d1f2f'],
 ] as const).map(([tid, name, color]) => ({ tid, name, color, color2: SECOND[tid], ink: tid === 'FIS' || tid === 'MON' ? '#111' : '#fff' }));
-export const SQUAD = 5;    // men and women each: four race, one is the reserve
+export const SQUAD = 6;    // men and women each: four race, two are the reserves
+export const START = 4;
 export const ROUNDS = 3;   // of the draft, men and women in one pool

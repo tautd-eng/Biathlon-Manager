@@ -1,7 +1,7 @@
 // What surrounds the racing, as in the NBA game: awards, records, the Hall of Fame, the season preview, how content athletes are, the draft lottery.
 import { Athlete, G, Rng, ageOf, lost, ovr } from './model';
 import { DISC, pointsFor } from './race';
-import { SQUAD, TEAMS } from './teams';
+import { SQUAD, START, TEAMS } from './teams';
 import { Done, Game, cal, hash, ill, live, name, solosOf, squad, teamTable, tell, totals } from './game';
 import { Y, mkt, proj } from './econ';
 const GS: G[] = ['W', 'M'], ord = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
@@ -75,7 +75,7 @@ export function mood(g: Game, a: Athlete, q?: number): Mood {
   const r = q ?? powerList(g).findIndex(x => x[0] === a.tid) / (TEAMS.length - 1), raced = g.done.filter(z => z.def.lvl === 'WC').length > 6, tt = raced ? teamTable(g).findIndex(t => t.tid === a.tid) / (TEAMS.length - 1) : r, team = (r + tt) / 2;
   add(team < 0.35 ? 'The team is among the best' : team > 0.65 ? 'The team is near the bottom' : 'The team is in the middle', (0.5 - team) * 38 * w[0]);
   if (a.c && !a.c.rk) { const m = mkt(g, a.g, proj(g, a, 0, 'ask')), v = Math.max(-1, Math.min(0.8, Math.log((a.c.sal + 0.01) / (m + 0.01)))) * 26 * w[1]; add(v < -4 ? 'Paid less than he or she is worth'.replace('he or she', a.g === 'M' ? 'he' : 'she') : v > 4 ? 'Paid well' : 'Paid fairly', v); }
-  const mates = squad(g, a.tid, a.g), place = mates.indexOf(a); if (a.res) add(place < 4 ? 'Is good enough to start, but sits in reserve' : 'Reserve', (place < 4 ? -26 : age < 25 ? -4 : -11) * w[2]); else add(age < 25 ? 'Trusted with World Cup starts early' : 'World Cup starter', (age < 25 ? 9 : 5) * w[2]);
+  const mates = squad(g, a.tid, a.g), place = mates.indexOf(a); if (a.res) add(place < START ? 'Is good enough to start, but sits in reserve' : 'Reserve', (place < START ? -26 : age < 25 ? -3 : -9) * w[2]); else add(age < 25 ? 'Trusted with World Cup starts early' : 'World Cup starter', (age < 25 ? 9 : 5) * w[2]);
   const win = g.done.slice(-40).filter(z => z.def.lvl !== 'IBU' && !DISC[z.def.d].rel && z.rows.slice(0, 3).some(x => x.id === a.id)).length; if (win) add('On the podium lately', Math.min(14, win * 4));
   let yrs = 0; for (const c of [...a.car].reverse()) if (c.tid === a.tid) yrs++; else break; if (yrs) add(`${yrs} ${yrs === 1 ? 'season' : 'seasons'} with the team`, Math.min(14, 3.5 * yrs) * w[3]);
   if (g.req?.[a.id]) add('Has asked to be traded', -15);
