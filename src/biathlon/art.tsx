@@ -1,7 +1,8 @@
 // Pictures drawn in code: portraits, team emblems (original badges with initials, no real marks), flags, icons.
 import { memo } from 'react';
 import type { Athlete } from './model';
-import { TEAMS } from './teams';
+import { Crest } from './crests';
+import { type Brand, TEAMS } from './teams';
 const TD = Object.fromEntries(TEAMS.map(t => [t.tid, t]));
 const h01 = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
 const rgb = (x: string) => { const n = parseInt(x.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -47,18 +48,11 @@ export const Face = memo(function Face({ a, age, size = 32 }: { a: Athlete; age:
 
 const FONT = { fontFamily: "'Barlow Condensed','Arial Narrow',sans-serif", fontWeight: 700 } as const;
 /** Six badge shapes from the sport: target, summit, ski tracks, shield, bib, snow crystal. */
-export const Emblem = memo(function Emblem({ tid, size = 22 }: { tid: string; size?: number }) {
-  const t = TD[tid]; if (!t) return null; const i = TEAMS.indexOf(t), a = t.color, b = t.color2, ink = t.ink, d = shade(a, 0.6), m = t.name.split(' ').length > 1 ? t.name.split(' ').map(w => w[0]).join('') : t.name.slice(0, 2).toUpperCase();
-  const T = (y: number, s: number, f = ink, x = 50) => <text x={x} y={y} textAnchor="middle" fontSize={s} fill={f} {...FONT}>{m}</text>;
-  const shapes = [
-    <><circle cx="50" cy="50" r="47" fill={b} /><circle cx="50" cy="50" r="41" fill={a} /><circle cx="50" cy="50" r="31" fill="none" stroke={b} strokeWidth="3" />{[0, 90, 180, 270].map(r => <rect key={r} x="48" y="3" width="4" height="15" fill={a} transform={`rotate(${r} 50 50)`} />)}{T(65, 42)}</>,
-    <><path d="M50 3 L97 88 Q98 95 91 95 H9 Q2 95 3 88 Z" fill={a} stroke={b} strokeWidth="4" strokeLinejoin="round" /><path d="M50 7 L66 36 L58 32 L50 41 L42 32 L34 36 Z" fill={b} />{T(84, 40)}</>,
-    <><rect x="4" y="4" width="92" height="92" rx="22" fill={a} /><path d="M-4 84 L70 -4 H84 L10 100 Z M16 104 L104 8 V24 L34 104 Z" fill={b} opacity=".32" /><rect x="4" y="4" width="92" height="92" rx="22" fill="none" stroke={b} strokeWidth="4" />{T(67, 50)}</>,
-    <><path d="M50 3 L93 15 V48 C93 73 74 89 50 97 C26 89 7 73 7 48 V15 Z" fill={a} stroke={b} strokeWidth="4" /><path d="M9 34 H91 V22 L50 10 L9 22 Z" fill={d} /><path d="M9 34 H91" stroke={b} strokeWidth="3" />{T(76, 40)}</>,
-    <><path d="M20 6 H36 Q50 20 64 6 H80 L94 22 V94 H6 V22 Z" fill={a} stroke={b} strokeWidth="4" strokeLinejoin="round" /><rect x="8" y="78" width="84" height="8" fill={b} />{T(70, 44)}</>,
-    <><path d="M50 2 L92 26 V74 L50 98 L8 74 V26 Z" fill={a} stroke={b} strokeWidth="4" />{[0, 60, 120].map(r => <path key={r} d="M50 10 V90 M42 17 L50 25 L58 17 M42 83 L50 75 L58 83" stroke={b} strokeWidth="3" fill="none" opacity=".4" transform={`rotate(${r} 50 50)`} />)}<circle cx="50" cy="50" r="25" fill={d} />{T(63, 36, lum(d) > 0.6 ? '#111' : '#fff')}</>,
-  ];
-  return <svg className="emb" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">{shapes[(i * 5 + Math.floor(i / 6)) % 6]}</svg>;
+export const Emblem = memo(function Emblem({ tid, size = 22, look }: { tid?: string; size?: number; look?: Brand }) {
+  const t = look ?? TD[tid!]; if (!t) return null; const a = t.color, b = t.color2, la = lum(a), lb = lum(b), far = Math.abs(la - lb) > 0.24, m0 = far ? b : la > 0.55 ? '#1a2029' : '#ffffff', lm = lum(m0), m = lm > 0.86 ? shade(m0, 0.88) : m0;
+  // mark, its shadow side, highlights, and the dark lines
+  const ink = { m, s: lm < 0.2 ? mix(m0, '#ffffff', 0.28) : shade(m, 0.72), w: la > 0.8 ? mix(m, '#ffffff', 0.55) : '#ffffff', k: la > 0.55 ? '#1a2029' : shade(a, 0.38) };
+  return <Crest a={a} b={b} tone={shade(a, 0.5)} ink={ink} em={t.em} fr={t.fr ?? 0} size={size} />;
 });
 
 /** h / v = stripes, x = Nordic cross (field, border, cross), o = disc, + = centred cross */

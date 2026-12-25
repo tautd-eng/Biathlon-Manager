@@ -4,9 +4,9 @@ import { calendar } from './calendar';
 import { preview } from './league';
 import { Athlete, Focus, REAL, Rng, ageOf, widen } from './model';
 import { TK, traits } from './traits';
-import { cal, hash, live, tell, withRng } from './game';
+import { cal, hash, live, renamed, tell, withRng } from './game';
 import type { Game } from './game';
-import { SQUAD, TEAMS } from './teams';
+import { FORMER, SQUAD, TEAMS, former, wear } from './teams';
 import { setEco, sixth } from './econ';
 export type Role = 'ski' | 'shoot' | 'wax';
 export interface Coach { id: string; first: string; last: string; nat: string; g: 'M' | 'W'; role: Role; stars: number; born: number; tid: string | null; exp: number }
@@ -83,6 +83,8 @@ export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ??
 export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game, all: Athlete[] = []) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
+  if (g.nm !== 2) { g.nm = 2; const f = former(g.me); if (f && !g.own?.[g.me]) g.own = { ...g.own, [g.me]: f }; for (const t of TEAMS) if (t.tid !== g.me && FORMER[t.tid] !== t.name) renamed(g, FORMER[t.tid], t.name); }   // the big brands came; the manager's own team keeps its name
+  wear(g.own);
   if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap
   if (!g.wide) { g.wide = 1; for (const a of live(g)) { widen(a); widen(a.tal); } setEco(g); }
   if (!g.fast && all.length) { g.fast = 1; if (g.season === 2027 && ['season', 'recap', 'fantasy'].includes(g.phase)) { for (const a of all) { const z = g.athletes[a.id]; if (z && z.last === a.last) { for (const k of ['ski', 'range', 'prone', 'stand'] as const) z[k] = a[k]; z.tal = { ...a.tal }; } } setEco(g); } }   // speeds measured in World Cup starts, for games still in their first season

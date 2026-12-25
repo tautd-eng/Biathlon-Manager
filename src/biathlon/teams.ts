@@ -1,14 +1,28 @@
-// The 24 World Cup teams. Names and colours live only here, so they can be swapped in one place. No logos are used.
-export interface TeamDef { tid: string; name: string; color: string; color2: string; ink: string }
-const SECOND: Record<string, string> = {'RBL': '#f2b705', 'MON': '#15180f', 'SAL': '#ffffff', 'FIS': '#1a1a1a', 'ROS': '#1d2f6f', 'MAD': '#d8f3f0', 'ATO': '#f4d9d0', 'SWX': '#e63946', 'VIE': '#3a3f45', 'AUD': '#d7262b', 'GAR': '#0b1d2b', 'SUU': '#ff5a36', 'HEL': '#f3f3f3', 'MIL': '#f6eaff', 'LID': '#ffd500', 'HUS': '#ff9f1c', 'ADI': '#e9edf2', 'CRA': '#1f2a37', 'ODL': '#ffd1ea', 'LEK': '#2a2d34', 'BMW': '#e8eef5', 'HOR': '#ffcc00', 'VOL': '#c9d4df', 'POL': '#ffffff'};
-export const TEAMS: TeamDef[] = ([
-  ['RBL', 'Red Bull', '#1b2a6b'], ['MON', 'Monster Energy', '#5fae1f'], ['SAL', 'Salomon', '#c8102e'], ['FIS', 'Fischer', '#e0b400'],
-  ['ROS', 'Rossignol', '#d9552b'], ['MAD', 'Madshus', '#0f7d8c'], ['ATO', 'Atomic', '#a3182f'], ['SWX', 'Swix', '#2456a6'],
-  ['VIE', 'Viessmann', '#e8501e'], ['AUD', 'Audi', '#5b6470'], ['GAR', 'Garmin', '#1583c7'], ['SUU', 'Suunto', '#3b4a57'],
-  ['HEL', 'Helly Hansen', '#8f1d2c'], ['MIL', 'Milka', '#7a5bb0'], ['LID', 'Lidl', '#1c60ad'], ['HUS', 'Husqvarna', '#24407a'],
-  ['ADI', 'Adidas', '#2b2f36'], ['CRA', 'Craft', '#b3541e'], ['ODL', 'Odlo', '#a02070'], ['LEK', 'Leki', '#c23b22'],
-  ['BMW', 'BMW', '#2f6fb0'], ['HOR', 'Hörmann', '#17508a'], ['VOL', 'Volvo', '#44576d'], ['POL', 'Polar', '#7d1f2f'],
-] as const).map(([tid, name, color]) => ({ tid, name, color, color2: SECOND[tid], ink: tid === 'FIS' || tid === 'MON' ? '#111' : '#fff' }));
+// The 24 World Cup teams. Names and colours live only here, so they can be swapped in one place. No logos are used: every team has a crest drawn for this game.
+export interface Brand { name: string; ini: string; color: string; color2: string; em: number; cut: number; fr?: number }
+export interface TeamDef extends Brand { tid: string; ink: string }
+const LIST: [string, string, string, string, string, string][] = [   // id, name, name in older games, initials, main colour, second colour
+  ['RBL', 'Red Bull', 'Red Bull', 'RB', '#1b2a6b', '#f2b705'], ['MON', 'Monster Energy', 'Monster Energy', 'ME', '#5fae1f', '#15180f'], ['SAL', 'Coca-Cola', 'Salomon', 'CC', '#d3121f', '#ffffff'], ['FIS', 'DHL', 'Fischer', 'DH', '#f5c400', '#c4101f'],
+  ['ROS', 'Fanta', 'Rossignol', 'FA', '#ee7a10', '#1f3f9a'], ['MAD', 'Starbucks', 'Madshus', 'SB', '#0b6b45', '#f1ece0'], ['ATO', 'Ferrari', 'Atomic', 'FE', '#a80d1a', '#ffd21f'], ['SWX', 'Pepsi', 'Swix', 'PE', '#12499e', '#e6334a'],
+  ['VIE', 'Amazon', 'Viessmann', 'AM', '#263445', '#ff9a1f'], ['AUD', 'Audi', 'Audi', 'AU', '#5b6470', '#d7262b'], ['GAR', 'Google', 'Garmin', 'GO', '#eef1f5', '#3b78e7'], ['SUU', 'Mercedes', 'Suunto', 'MB', '#a9b3bb', '#0f9d92'],
+  ['HEL', 'Netflix', 'Helly Hansen', 'NF', '#1a1416', '#e0121c'], ['MIL', 'Milka', 'Milka', 'MI', '#7a5bb0', '#f6eaff'], ['LID', 'Lidl', 'Lidl', 'LI', '#1c60ad', '#ffd500'], ['HUS', 'Samsung', 'Husqvarna', 'SA', '#2b3f9e', '#cfdcff'],
+  ['ADI', 'Adidas', 'Adidas', 'AD', '#2b2f36', '#e9edf2'], ['CRA', 'Nike', 'Craft', 'NI', '#f4f3ef', '#ff5a13'], ['ODL', 'T-Mobile', 'Odlo', 'TM', '#d6156c', '#ffffff'], ['LEK', 'LEGO', 'Leki', 'LE', '#d8301f', '#ffd21c'],
+  ['BMW', 'BMW', 'BMW', 'BM', '#2f7fc4', '#e8eef5'], ['HOR', 'Spotify', 'Hörmann', 'SP', '#1aa851', '#101412'], ['VOL', 'Tesla', 'Volvo', 'TE', '#c9ced4', '#b3122a'], ['POL', 'GoPro', 'Polar', 'GP', '#1597c9', '#10151d'],
+];
+/** Which mark (crests.tsx) and which frame each team wears, in the order of the list. */
+const CREST: [number, number][] = [[0, 0], [1, 2], [2, 1], [3, 0], [4, 3], [5, 0], [6, 0], [7, 0], [8, 3], [9, 2], [10, 1], [11, 0], [12, 1], [13, 3], [14, 0], [15, 2], [16, 3], [17, 1], [18, 0], [19, 3], [20, 0], [21, 2], [22, 4], [23, 0]];
+const light = (x: string) => { const n = parseInt(x.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+/** Dark or white letters on this colour. */
+export const inkOn = (c: string) => (light(c) > 0.56 ? '#111111' : '#ffffff');
+const base = (i: number): TeamDef => { const [tid, name, , ini, color, color2] = LIST[i]; return { tid, name, ini, color, color2, em: CREST[i][0], fr: CREST[i][1], cut: (i * 3 + (i >> 2)) % 4, ink: inkOn(color) }; };
+export const TEAMS: TeamDef[] = LIST.map((_, i) => base(i));
+/** Names the teams had before the big brands came, by id. */
+export const FORMER: Record<string, string> = Object.fromEntries(LIST.map(l => [l[0], l[2]]));
+const FORMER_COL: Record<string, [string, string]> = { SAL: ['#c8102e', '#ffffff'], FIS: ['#e0b400', '#1a1a1a'], ROS: ['#d9552b', '#1d2f6f'], MAD: ['#0f7d8c', '#d8f3f0'], ATO: ['#a3182f', '#f4d9d0'], SWX: ['#2456a6', '#e63946'], VIE: ['#e8501e', '#3a3f45'], GAR: ['#1583c7', '#0b1d2b'], SUU: ['#3b4a57', '#ff5a36'], HEL: ['#8f1d2c', '#f3f3f3'], HUS: ['#24407a', '#ff9f1c'], CRA: ['#b3541e', '#1f2a37'], ODL: ['#a02070', '#ffd1ea'], LEK: ['#c23b22', '#2a2d34'], HOR: ['#17508a', '#ffcc00'], VOL: ['#44576d', '#c9d4df'], POL: ['#7d1f2f', '#ffffff'] };
+/** What a team looked like in an older game. */
+export const former = (tid: string): Brand | null => { const c = FORMER_COL[tid], t = base(LIST.findIndex(l => l[0] === tid)); return c ? { name: FORMER[tid], ini: FORMER[tid].split(' ').map(w => w[0]).join('').padEnd(2, FORMER[tid][1]).slice(0, 2).toUpperCase(), color: c[0], color2: c[1], em: t.em, fr: t.fr, cut: t.cut } : null; };
+/** The teams as this game knows them: the usual ones, and the ones somebody has made his own. Everything on the screen reads these objects. */
+export function wear(own?: Record<string, Brand>) { TEAMS.forEach((t, i) => { Object.assign(t, base(i), own?.[t.tid] ?? {}); t.ink = inkOn(t.color); }); }
 export const SQUAD = 6;    // men and women each: four race, two are the reserves
 export const START = 4;
 export const ROUNDS = 3;   // of the draft, men and women in one pool

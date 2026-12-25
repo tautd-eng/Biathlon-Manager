@@ -1,6 +1,7 @@
 // Saved games live in IndexedDB (a database of its own, apart from the other games on this address): one object per game and a list of them.
 import type { Game } from './game';
-export interface Slot { sid: string; tid: string; season: number; phase: string; at: number; place: string }
+import { type Brand, TEAMS } from './teams';
+export interface Slot { sid: string; tid: string; season: number; phase: string; at: number; place: string; look?: Brand }
 const open = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open('biathlon-manager-game', 1); r.onupgradeneeded = () => r.result.createObjectStore('g'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 async function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest): Promise<T> { const db = await open(); return new Promise((ok, no) => { const t = db.transaction('g', mode), r = f(t.objectStore('g')); t.oncomplete = () => { db.close(); ok(r.result as T); }; t.onerror = () => { db.close(); no(t.error); }; t.onabort = () => { db.close(); no(t.error); }; }); }
 let chain: Promise<unknown> = Promise.resolve();
@@ -9,7 +10,7 @@ export const slots = async (): Promise<Slot[]> => { try { return ((await run<Slo
 const setList = async (f: (xs: Slot[]) => Slot[]) => { const xs = f((await run<Slot[] | undefined>('readonly', s => s.get('list'))) ?? []); await run('readwrite', s => s.put(xs, 'list')); };
 const newId = () => Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
 /** false = this browser does not allow saving */
-export const saveGame = (g: Game, place = ''): Promise<boolean> => { g.sid ??= newId(); const copy = structuredClone(g), sid = g.sid; return queue(async () => { await run('readwrite', s => s.put(copy, 'g:' + sid)); await setList(xs => [{ sid, tid: copy.me, season: copy.season, phase: copy.phase, at: Date.now(), place }, ...xs.filter(x => x.sid !== sid)]); await run('readwrite', s => s.put(sid, 'last')); }); };
+export const saveGame = (g: Game, place = ''): Promise<boolean> => { g.sid ??= newId(); const copy = structuredClone(g), sid = g.sid, { name, ini, color, color2, em, fr, cut } = TEAMS.find(t => t.tid === g.me)!, look: Brand = { name, ini, color, color2, em, fr, cut }; return queue(async () => { await run('readwrite', s => s.put(copy, 'g:' + sid)); await setList(xs => [{ sid, tid: copy.me, season: copy.season, phase: copy.phase, at: Date.now(), place, look }, ...xs.filter(x => x.sid !== sid)]); await run('readwrite', s => s.put(sid, 'last')); }); };
 /** The game played last; without an id, or the one asked for. */
 export const loadGame = async (sid?: string): Promise<Game | null> => { try {
   const old = await run<Game | undefined>('readonly', s => s.get('current')); if (old?.v === 3 && !sid) { if (await saveGame(old)) await run('readwrite', s => s.delete('current')); return old; }   // the only game of older versions

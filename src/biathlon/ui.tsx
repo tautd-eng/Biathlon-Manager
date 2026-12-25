@@ -17,16 +17,16 @@ export type Open = (a: Athlete) => void;
 /** Opens a team's page or an athlete's card from anywhere. */
 export const Nav = createContext<{ team: (tid: string) => void; who: Open }>({ team: () => {}, who: () => {} });
 export function Team({ tid, short, size = 20 }: { tid: string | null; short?: boolean; size?: number }) { const nav = useContext(Nav); return tid && TD[tid] ? <button className="team-tag" onClick={e => { e.stopPropagation(); nav.team(tid); }} aria-label={TD[tid].name}><Emblem tid={tid} size={size} />{!short && <span className="tnm">{TD[tid].name}</span>}</button> : <span className="team-tag dim">{tid ?? 'IBU Cup'}</span>; }
-let names: { n: number; re: RegExp; m: Map<string, Athlete> } | null = null;
+let names: { n: string; re: RegExp; m: Map<string, Athlete> } | null = null;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A sentence in which every athlete and team opens. */
 export function Rich({ g, text }: { g: Game; text: string }) {
-  const nav = useContext(Nav), n = Object.keys(g.athletes).length + g.nid; if (!names || names.n !== n) { const m = new Map(Object.values(g.athletes).map(a => [`${a.first} ${a.last}`, a])); names = { n, m, re: new RegExp(`(${[...m.keys(), ...TEAMS.map(t => t.name)].sort((a, b) => b.length - a.length).map(esc).join('|')})`, 'g') }; }
-  return <>{text.split(names.re).map((x, i) => { if (i % 2 === 0) return x; const a = names!.m.get(x), t = TEAMS.find(z => z.name === x); return <button key={i} className="lnk in" onClick={() => (a ? nav.who(a) : t && nav.team(t.tid))}>{x}</button>; })}</>;
+  const nav = useContext(Nav), n = `${Object.keys(g.athletes).length + g.nid}${TEAMS.map(t => t.name).join()}`; if (!names || names.n !== n) { const m = new Map(Object.values(g.athletes).map(a => [`${a.first} ${a.last}`, a])); names = { n, m, re: new RegExp(`(${[...m.keys(), ...TEAMS.map(t => t.name)].sort((a, b) => b.length - a.length).map(esc).join('|')})`, 'g') }; }
+  return <>{text.split(names.re).map((x, i, all) => { if (i % 2 === 0 || /[\p{L}\p{N}]$/u.test(all[i - 1]) || /^[\p{L}\p{N}]/u.test(all[i + 1])) return x; const a = names!.m.get(x), t = TEAMS.find(z => z.name === x); return <button key={i} className="lnk in" onClick={() => (a ? nav.who(a) : t && nav.team(t.tid))}>{x}</button>; })}</>;
 }
 export const Pips = ({ m }: { m: number[] }) => <span className="pips" aria-label={`misses ${m.join('+')}`}>{m.map((v, i) => <i key={i}>{[0, 1, 2, 3, 4].map(k => <b key={k} className={k < 5 - v ? 'hit' : ''} />)}</i>)}<span className="pn">{m.map((v, i) => <em key={i} className={v ? 'ms' : ''}>{v}</em>)}</span></span>;
 export const Rt = ({ v }: { v: number }) => <span className={'rt ' + (v >= 90 ? 'a' : v >= 80 ? 'b' : v >= 70 ? 'c' : 'd')}>{v}</span>;
-export const Seg = ({ v, set, o }: { v: string; set: (x: any) => void; o: [string, string][] }) => <div className="seg" role="group">{o.map(([k, l]) => <button key={k} aria-pressed={v === k} onClick={() => set(k)}>{l}</button>)}</div>;
+export const Seg = ({ v, set, o }: { v: string; set: (x: any) => void; o: [string, string][] }) => <div className="seg" role="group">{o.map(([k, l]) => <button type="button" key={k} aria-pressed={v === k} onClick={() => set(k)}>{l}</button>)}</div>;
 export const Who = ({ a, g, open, size = 28 }: { a: Athlete; g: Game; open: Open; size?: number }) => <button className="who" onClick={() => open(a)}><Face a={a} age={ageOf(a, Y(g))} size={size} /><span><span className="fn">{a.first} </span><strong>{a.last}</strong></span><Flag nat={a.nat} />{ill(g, a) && a.tid && <span className="ill" title={`Out with ${g.hurt[a.id]}`}>✚ {g.out[a.id]}</span>}</button>;
 const COLS: Record<string, [string, (a: Athlete, g: Game) => number]> = {
   age: ['Age', (a, g) => ageOf(a, Y(g))], ovr: ['Overall', a => ovr(a)], pot: ['Potential', (a, g) => potential(a, Y(g))], ski: ['Ski', a => skiR(a)], prone: ['Prone', a => shotR(a.prone)], stand: ['Stand', a => shotR(a.stand)], range: ['Range', a => rangeR(a)], sal: ['Salary', a => a.c?.sal ?? 0], exp: ['Until', a => a.c?.exp ?? 0],

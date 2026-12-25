@@ -9,8 +9,8 @@ const TD = Object.fromEntries(TEAMS.map(t => [t.tid, t]));
 type Ctx = CanvasRenderingContext2D;
 const line = (c: Ctx, pts: number[], w: number, col: string) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.stroke(); };
 const SKIN = ['#f3d2b3', '#eec6a2', '#e3b48c'];
-export interface Look { c1: string; c2: string; skin: string; hair: string; hat: boolean; w: boolean; beard?: boolean }
-export const lookOf = (a: Athlete | undefined, tid: string | null): Look => { const t = tid ? TD[tid] : null, h = (k: string) => hash((a?.last ?? tid ?? '') + k); return { c1: t?.color ?? '#5d6b7a', c2: t?.color2 ?? '#cfd8e0', skin: SKIN[Math.floor(h('s') * 3)], hair: ['#d9b26a', '#9a6b3a', '#4a2f1d', '#2c1d14', '#a4512a'][Math.floor(h('h') * 5)], hat: h('hat') < 0.5, w: a?.g === 'W', beard: a?.g === 'M' && h('b') < 0.36 }; };
+export interface Look { c1: string; c2: string; skin: string; hair: string; hat: boolean; w: boolean; beard?: boolean; name?: string; cut?: number }
+export const lookOf = (a: Athlete | undefined, tid: string | null): Look => { const t = tid ? TD[tid] : null, h = (k: string) => hash((a?.last ?? tid ?? '') + k); return { c1: t?.color ?? '#5d6b7a', c2: t?.color2 ?? '#cfd8e0', skin: SKIN[Math.floor(h('s') * 3)], hair: ['#d9b26a', '#9a6b3a', '#4a2f1d', '#2c1d14', '#a4512a'][Math.floor(h('h') * 5)], hat: h('hat') < 0.5, w: a?.g === 'W', beard: a?.g === 'M' && h('b') < 0.36, name: t?.name, cut: t?.cut }; };
 
 /** A skier from the side, skating with poles; s = pixels a metre, ph = stride phase, tuck = downhill position. */
 export function skier(c: Ctx, x: number, y: number, s: number, ph: number, rot: number, L: Look, tuck: boolean, bib: string, far = false) {

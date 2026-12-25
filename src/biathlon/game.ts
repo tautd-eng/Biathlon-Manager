@@ -3,7 +3,7 @@ import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offOf, offPeak, ovr, r
 import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
 import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
-import { ROUNDS, SQUAD, START, TEAMS } from './teams';
+import { type Brand, ROUNDS, SQUAD, START, TEAMS, wear } from './teams';
 import { lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf } from './staff';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
@@ -16,6 +16,8 @@ export interface News { k: Kind; t: string; id?: string; tid?: string | null; bi
 export interface Past { s: number; teams: string[]; men: string[]; women: string[]; ibu: string[]; big: { name: string; gold: { race: string; who: string }[] }; draft?: Pick[]; awards?: Award[]; table?: { tid: string; pts: number; wins: number; pod: number }[]; pre?: string[] }
 export type Phase = 'fantasy' | 'season' | 'recap' | 'draft' | 'contracts' | 'market';
 export interface Game {
+  /** Teams with a name and colours of their own, by id. */
+  own?: Record<string, Brand>; nm?: 2;
   v: 3; season: number; phase: Phase; me: string; rng: [number, number, number, number]; athletes: Record<string, Athlete>;
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
@@ -47,9 +49,10 @@ export function fixReserves(g: Game, tid: string, x: G) { const q = squad(g, tid
 /** Without a name the two weakest are the reserves. A starter who is named changes places with the best healthy reserve, a reserve with the weakest starter. */
 export function setReserve(g: Game, tid: string, x: G, id?: string) { const q = squad(g, tid, x), r = q.find(a => a.id === id); if (!r) { q.forEach((a, i) => { a.res = a.down = i >= START; }); return; } fixReserves(g, tid, x);
   const to = !r.res, other = to ? q.find(a => a.res && !ill(g, a)) ?? q.find(a => a.res) : [...q].reverse().find(a => !a.res && ill(g, a)) ?? [...q].reverse().find(a => !a.res); if (other) { r.res = r.down = to; other.res = other.down = !to; } }
-export function newGame(all: Athlete[], me: string, seed: number, fantasy = false): Game {
+export function newGame(all: Athlete[], me: string, seed: number, fantasy = false, own?: Brand): Game {
+  wear(own && { [me]: own });
   const g: Game = { v: 3, season: 2027, phase: 'season', me, rng: new Rng(seed).s, athletes: {}, done: [], next: 0, out: {}, hurt: {}, past: [], used: {}, nid: 1, news: [], newsN: 0,
-    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 1, sq: SQUAD, wide: 1, fast: 1, tm: 2 };
+    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 1, sq: SQUAD, wide: 1, fast: 1, tm: 2, nm: 2, ...(own && { own: { [me]: own } }) };
   for (const s of [2027, 2028]) addPicks(g, s);
   for (const a of all) g.athletes[a.id] = structuredClone(a);
   setEco(g); withRng(g, rng => newStaff(g, rng)); startTraining(g);
@@ -270,3 +273,6 @@ export function nextSeason(g: Game, legends: Legend[]) {
   g.board = []; g.lott = undefined; g.star = g.season; preview(g);
 }
 export { sigm };
+/** A new name and new colours for a team; the texts written so far follow. */
+export function rebrand(g: Game, tid: string, b: Brand) { const was = TEAMS.find(t => t.tid === tid)!.name; g.own = { ...g.own, [tid]: b }; wear(g.own); renamed(g, was, b.name); }
+export function renamed(g: Game, was: string, now: string) { if (was === now) return; const re = new RegExp(`(^|[^\\p{L}\\p{N}])${was.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), f = (s: string) => s.replace(re, (_, x) => x + now); for (const n of g.news) for (const k of Object.keys(n) as (keyof typeof n)[]) if (typeof n[k] === 'string' && (n[k] as string).includes(was)) (n as any)[k] = f(n[k] as string); for (const t of g.trades) t.text = f(t.text); g.log = g.log.map(f); }
