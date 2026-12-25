@@ -26,8 +26,9 @@ export interface Athlete {
 }
 export interface Skill { ski: number; range: number; prone: number; stand: number }
 export interface Career { s: number; tid: string | null; rank: number; pts: number; ibu: number; wins: number; pod: number; medals: string[]; ovr: number }
-/** How far an athlete is from his peak at each age from 18 (ski share, accuracy in logits), from season-to-season changes of 1,291 careers. */
-const SKI_AGE = [37, 28, 20, 15, 12.5, 8, 5, 2.5, 1, 0, 0, 1.5, 3, 5.5, 8.5, 11, 14.5, 18, 23, 30, 39, 48, 57, 66], SHOT_AGE = [30, 24, 17, 11, 7, 4, 2];
+/** How far an athlete is from his peak at each age from 18 (ski share, accuracy in logits). From 26 on: season-to-season changes of 1,291 careers.
+ *  Before: steeper than those changes, which only know the young ones already good enough for the World Cup; set so that the first top 40, top 6 and podium come at the real age (test/youth.ts). */
+const SKI_AGE = [56, 47, 38, 30, 22.5, 15.5, 10, 5.5, 2, 0, 0, 1.5, 3, 5.5, 8.5, 11, 14.5, 18, 23, 30, 39, 48, 57, 66], SHOT_AGE = [44, 38, 31, 24, 17, 11, 6, 3];
 const at = (T: number[], age: number, end: number) => T[Math.max(0, Math.min(T.length - 1, age - 18))] ?? end;
 export const offPeak = (age: number): Skill => { const shot = age - 18 >= SHOT_AGE.length ? 0 : at(SHOT_AGE, age, 0) / 100; return { ski: at(SKI_AGE, age, 66) / 1000, range: age < 25 ? (25 - age) * 0.01 : 0, prone: -shot, stand: -shot }; };
 export const K4 = ['ski', 'range', 'prone', 'stand'] as const;
@@ -63,7 +64,7 @@ export function parseAthletes(csv: string, season = 2027): Athlete[] {
     const [last, first, nat, b, ski, rng, p, s, rb] = l.split(',');
     const yy = +b.slice(0, 2);
     const a = { id: `${g}${out.length}`, first, last, nat, g, born: (yy > 60 ? 1900 : 2000) + yy + (+b.slice(2) - 1) / 12, ski: WIDE.ski * +ski / 1000, range: +rng / 100, prone: WIDE.shot * +p / 100, stand: WIDE.shot * +s / 100, tid: null, redBull: rb === 'R', starts: 0, car: [] } as any as Athlete;
-    const o = offPeak(ageOf(a, season)); a.tal = Object.fromEntries(K4.map(k => [k, a[k] - o[k]])) as any;
+    const o = offPeak(ageOf(a, season)); a.tal = Object.fromEntries(K4.map(k => [k, a[k] - 0.62 * o[k]])) as any;   // who is good early is partly just early
     out.push(a);
   }
   return out;

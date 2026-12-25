@@ -51,6 +51,8 @@ def route(M,a,b,near):
 HD=dict(hoc=39.2,ant=38,ruh=28,osl=57,obe=53.2,lgb=46,ost=47,kon=37,ote=39,len=46,can=55,pok=38)
 # no chart for Nové Město: built from the organiser's 620-655 m and the described order of climbs
 NOV=[(0,620),(.04,620),(.1,634),(.16,628),(.2,640),(.25,636),(.3,624),(.36,640),(.42,655),(.5,644),(.58,628),(.64,621),(.7,634),(.74,640),(.8,628),(.86,622),(.9,622),(.945,638),(.97,627),(1,620)]
+# named places on the maps: point of the course, and the part of the lap to look in
+NAMES=dict(obe=[('Birxsteig',obe([(170,1085)])[0],0,.4),('Kulle',obe([(160,745)])[0],0,.6),('Große Sägespäne',obe([(722,865)])[0],0,1),('Henkel-Schleife',obe([(630,1110)])[0],0,1)],nov=[('Modřiňák',(905,223),0,1),('Omega',(460,340),0,1),('Crash Test Corner',(480,822),0,1),('Tunnel climb',(530,475),.5,1),('Plačkovec',(640,690),0,1),('Arena climb',(855,415),.8,1)],ant=[('Passler Schikane',(330,597),.6,1),('Huber Alm',(392,470),.85,1)])
 out={}
 for k,c in C.items():
     im=cv2.imread(f'{D}/{k}.jpg'); M=mask(im,c['mask']); near=cv2.distanceTransform(M.astype(np.uint8),cv2.DIST_L2,3); ys,xs=np.nonzero(near>=1.0)
@@ -83,6 +85,9 @@ for k,c in C.items():
         top=np.array(top); ok=~np.isnan(top); top=np.interp(np.arange(len(top)),np.nonzero(ok)[0],top[ok]); med=np.array([np.median(top[max(0,i-1):i+2]) for i in range(len(top))]); hh=np.interp(np.arange(K)/K*(len(med)-1),np.arange(len(med)),med)
         f=HD[k]/(hh.max()-hh.min()); hh=hh.min()+(hh-hh.min())*f if 1<f<1.6 else hh   # small charts lose the tips: back to the official height difference
         up=np.diff(np.append(hh,hh[0])); print(k,c['name'],'HD %.0f TC %.0f'%(hh.max()-hh.min(),up[up>0].sum()),'start/end %.0f %.0f'%(hh[0],hh[-1]),'max %.0f'%hh.max())
-    out[c['name']]=dict(len=c['len'],x=[round(v) for v in xy[:,0]],z=[round(v) for v in xy[:,1]],h=None if hh is None else [round(float(v),1) for v in hh])
+    sp=[]
+    for nm,p,a0,a1 in NAMES.get(k,[]):
+        j=[i for i in range(n) if a0<=i/n<=a1]; b=min(j,key=lambda i:np.hypot(Q[i][0]-p[0],Q[i][1]-p[1])); sp.append([nm,round(b/n,3)])
+    out[c['name']]=dict(spots=sp,len=c['len'],x=[round(v) for v in xy[:,0]],z=[round(v) for v in xy[:,1]],h=None if hh is None else [round(float(v),1) for v in hh])
 json.dump(out,open(sys.argv[2],'w'),ensure_ascii=False,separators=(',',':'))
 S=[cv2.resize(cv2.imread(f'{D}/_{k}.png'),(600,475)) for k in C]; S+=[S[0]*0]*(-len(S)%4); cv2.imwrite(f'{D}/sheet.jpg',np.vstack([np.hstack(S[i:i+4]) for i in range(0,len(S),4)]))

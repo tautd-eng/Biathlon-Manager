@@ -99,6 +99,18 @@ export function shoot(o: Pose, standing: boolean, ph: number, kick: number, calm
   }
   put(o, K.ul, 0, 1, 0); put(o, K.ur, 0, 1, 0); put(o, K.tl, 0.75, 0, standing ? -0.5 : -1.1); put(o, K.tr, -0.75, 0, standing ? -0.5 : -1.1); return o;
 }
+/** Down in the snow after a fall. */
+export function fallen(o: Pose, ph: number): Pose {
+  const w = Math.sin(ph * 2.2) * 0.03; put(o, K.P, 0.12, 0.17, -0.05); put(o, K.a1, 0.72, 0.16, 0.6); put(o, K.a2, 0.7, 0.32 + w, 0.6); put(o, K.F, -0.15, 0.55, 0.8); put(o, K.hf, 0.1, 0.1, 1); put(o, K.hu, 0.55, 0.8, 0.1);
+  put(o, K.fl, -0.5, 0.1, -0.42); put(o, K.fr, -0.62, 0.3 + w, 0.02); put(o, K.dl, 0.35, 0, 1); put(o, K.dr, -0.45, 0.12, 0.9); put(o, K.ul, 0.2, 1, 0); put(o, K.ur, -0.35, 0.9, 0); put(o, K.kl, -0.2, 0.7, 1); put(o, K.kr, 0, 1, 0.8);
+  put(o, K.hl, 0.72, 0.07, 0.62); put(o, K.hr, 0.38, 0.3 + w, 0.62); put(o, K.el, 0.8, 0.4, -0.4); put(o, K.er, -0.4, 0.6, -0.5); put(o, K.tl, 1.6, 0.03, 1.6); put(o, K.tr, -0.4, 0.05, 1.8); sling(o); return o;
+}
+/** Flat on the back behind the finish line, nothing left. */
+export function spent(o: Pose, ph: number): Pose {
+  const b = Math.sin(ph * 1.5) * 0.015; put(o, K.P, 0, 0.14, 0); put(o, K.a1, 0, 0.05, -1); put(o, K.a2, 0.03, 0.08 + b, -1); put(o, K.F, 0, 1, 0.08); put(o, K.hf, 0.25, 1, 0.1); put(o, K.hu, 0, 0.1, -1);
+  put(o, K.fl, 0.34, 0.1, 0.72); put(o, K.fr, -0.3, 0.1, 0.5); put(o, K.dl, 0.55, 0, 0.8); put(o, K.dr, -0.6, 0, 0.8); put(o, K.ul, 0, 1, 0); put(o, K.ur, 0, 1, 0); put(o, K.kl, 0.3, 1, 0); put(o, K.kr, -0.2, 1, 0);
+  put(o, K.hl, 0.66, 0.06, -0.5); put(o, K.hr, -0.7, 0.06, -0.35); put(o, K.el, 0.6, 0.3, 0.6); put(o, K.er, -0.6, 0.3, 0.6); put(o, K.tl, 1.7, 0.03, 0.4); put(o, K.tr, -1.8, 0.03, 0.3); sling(o); return o;
+}
 /** Arms up behind the finish line. */
 export function cheer(o: Pose, k: number, ph: number) { for (const s of [1, -1]) { const l = s > 0, h = l ? K.hl : K.hr, e = l ? K.el : K.er, t = l ? K.tl : K.tr, w = Math.sin(ph * 1.4 + s) * 0.05; [s * 0.42 + w, 1.93 + w, 0.1].forEach((v, i) => { o[h + i] = mix(o[h + i], v, k); }); [s, -0.2, -0.4].forEach((v, i) => { o[e + i] = mix(o[e + i], v, k); }); [s * 1.1, 2.9, 0.5].forEach((v, i) => { o[t + i] = mix(o[t + i], v, k); }); } }
 export function blend(o: Pose, a: Pose, b: Pose, t: number): Pose { for (let i = 0; i < SIZE; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; }

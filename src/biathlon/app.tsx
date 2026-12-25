@@ -8,6 +8,8 @@ import { ROUNDS, SQUAD, TEAMS } from './teams';
 import { Emblem, Face, Flag, Icon, Ridge, lum, mix } from './art';
 import { CapBar, Card, GS, LV, List, Nav, Open, Rich, Pips, Rt, Seg, TD, Team, Who, day, gName, nth, status, title, yr } from './ui';
 import { Tactics } from './tactics';
+import { CourseCard, Story } from './coursecard';
+import { traits } from './traits';
 import { Watch } from './watch';
 import { Training } from './training';
 import { DraftRoom, Picks } from './draftroom';
@@ -19,12 +21,18 @@ const ALL = parseAthletes(text('athletes')), LEGENDS = parseLegends(text('legend
 type Act = (f?: () => void) => void;
 const BIG = (l: Lvl) => l === 'WCH' || l === 'OG';
 
+/** Everything that is known about an athlete, on one scale. */
+function attrs(a: Athlete, g: Game): [string, [string, number][]][] {
+  const z = traits(a, Y(g)), s = (d: number) => skiR({ ...a, ski: a.ski - d }), m = (v: number) => Math.round(Math.max(38, Math.min(99, 73 + 10 * v)));
+  return [['', [['Overall', ovr(a)], ['Potential', potential(a, Y(g))]]], ['Skiing', [['Speed', skiR(a)], ['Flat', s(-0.0045 * (z.cl + z.dn))], ['Climbing', s(0.009 * z.cl)], ['Downhill and corners', s(0.009 * z.dn)], ['Endurance', s(0.009 * z.en)], ['Last lap', s(0.009 * z.fi)]]], ['Shooting', [['Prone', shotR(a.prone)], ['Standing', shotR(a.stand)], ['Range speed', rangeR(a)], ['Nerves', m(z.ne)], ['In the wind', m(z.wi)]]], ['Reliability', [['Consistency', m(z.co)], ['Health', m(z.bo)]]]];
+}
 function Result({ r, g, open }: { r: Done; g: Game; open: Open }) {
   const [at, setAt] = useState(-1), [all, setAll] = useState(false), [watch, setWatch] = useState(false), rel = !!DISC[r.def.d].rel, k = r.rows[0].split.length, i = at < 0 || at >= k ? k - 1 : at, me = g.me;
   const rows = [...r.rows].sort((a, b) => a.split[i] - b.split[i]), t0 = rows[0].split[i], shown = rows.filter((x, j) => all || j < 15 || x.tid === me), big = BIG(r.def.lvl);
   const wind = r.cond.wind > 0.2 ? 'windy range' : r.cond.wind < -0.2 ? 'calm range' : 'light wind', snow = r.cond.pace > 1.03 ? 'slow snow' : r.cond.pace < 0.97 ? 'fast snow' : 'normal snow';
   return <section><header className="rh"><div><h2>{title(r.def)}</h2><p>{LV[r.def.lvl]} · {r.def.place} <Flag nat={r.def.nat} /> · {day(r.def.date)} · {wind}, {snow}</p></div><button className="sm on" onClick={() => setWatch(true)}>▶ Watch the replay</button></header>
     {!rel && <div className="podium">{[1, 0, 2].map(j => { const x = r.rows[j], a = g.athletes[x.id]; return a && <div key={j} className={'p' + (j + 1)}><Card a={a} g={g} open={open} top={big ? ['Gold', 'Silver', 'Bronze'][j] : nth(j + 1)} main={j ? '+' + fmt(x.t - r.rows[0].t) : fmt(x.t)} sub={<Team tid={a.tid} />} foot={<Pips m={x.miss} />} /></div>; })}</div>}
+    <Story r={r} g={g} />
     <Seg v={String(i)} set={x => setAt(+x)} o={Array.from({ length: k }, (_, j) => [String(j), j === k - 1 ? 'Finish' : rel ? `Leg ${j + 1}` : `Shooting ${j + 1}`])} />
     <div className="scroll"><table><thead><tr><th className="n">#</th><th>{rel ? 'Team' : 'Athlete'}</th><th>{rel ? 'Line-up' : 'Team'}</th><th>{rel ? 'Loops' : 'Shooting'}</th><th className="n">{i === k - 1 ? 'Time' : 'Time so far'}</th><th className="n">{big ? '' : 'Points'}</th></tr></thead><tbody>
       {shown.map(x => { const p = rows.indexOf(x) + 1, a = g.athletes[x.id], legs = (x as any).legs as string[] | undefined, n = rel ? (i + 1) * 2 : i === k - 1 ? x.miss.length : i + 1;
@@ -37,7 +45,7 @@ function Person({ a, g, close, trade }: { a: Athlete; g: Game; close: () => void
   const rs = g.done.filter(r => !DISC[r.def.d].rel).map(r => [r, r.rows.find(x => x.id === a.id)] as const).filter(x => x[1]), L = a.leg != null ? LEGENDS[a.leg] : null, medals = a.car.flatMap(c => c.medals.map(m => `${m} ${c.s}`)), t = a.tid ? TD[a.tid] : null, sum = (f: (c: Athlete['car'][0]) => number) => a.car.reduce((s, c) => s + f(c), 0);
   return <div className="veil" onClick={close}><div className="sheet" role="dialog" aria-modal="true" aria-label={name(a)} onClick={e => e.stopPropagation()}><button className="x" autoFocus onClick={close} aria-label="Close">✕</button>
     <div className="ph" style={{ '--c': t?.color ?? '#43536a', '--c2': t?.color2 ?? '#9fb0c0', color: t?.ink ?? '#fff' } as any}><Face a={a} age={ageOf(a, Y(g))} size={112} /><div><h2>{name(a)}</h2><p><Flag nat={a.nat} /> {a.nat} · {a.gone ? `retired in ${a.gone}` : `${ageOf(a, Y(g))} years`}</p>{!a.gone && <p>{t ? <Team tid={a.tid} /> : 'IBU Cup, no team'}{t && g.phase === 'season' ? ` · ${status(g, a)}` : ''}</p>}<p>{a.c ? `${pct(a.c.sal)} of the cap until ${yr(a.c.exp)}` : ''}</p></div></div>
-    <dl className="rates">{([['Overall', ovr(a)], ['Potential', potential(a, Y(g))], ['Skiing', skiR(a)], ['Prone', shotR(a.prone)], ['Standing', shotR(a.stand)], ['Range speed', rangeR(a)]] as const).map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd><i className="mini"><b style={{ width: `${Math.max(3, (v - 40) / 0.59)}%` }} /></i></div>)}</dl>
+    {attrs(a, g).map(([h, xs]) => <div key={h} className="ag"><h3>{h}</h3><dl className="rates">{xs.map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd><i className="mini"><b style={{ width: `${Math.max(3, (v - 40) / 0.59)}%` }} /></i></div>)}</dl></div>)}
     {a.drafted && <p>Drafted in {a.drafted.s}, pick {a.drafted.pick}, by <Team tid={a.drafted.tid} /></p>}{L && <p>Junior version of {L.first} {L.last}, who peaked at {L.pk}.</p>}
     {a.tid && a.tid !== g.me && !document.querySelector('.live') && ['season', 'draft', 'contracts'].includes(g.phase) && <button className="sm on" onClick={() => trade(a)}>Ask about a trade</button>}
     {a.car.length > 0 && <><h3>Career: {sum(c => c.wins)} wins, {sum(c => c.pod)} podiums</h3><div className="scroll"><table><thead><tr><th>Season</th><th>Team</th><th className="n">Overall</th><th className="n">World Cup</th><th className="n">Points</th><th className="n">Wins</th><th className="n">Podiums</th><th className="n">IBU Cup</th></tr></thead><tbody>{[...a.car].reverse().map(c => <tr key={c.s}><td>{yr(c.s)}</td><td><Team tid={c.tid} /></td><td className="n">{c.ovr}</td><td className="n">{c.rank ? '#' + c.rank : '–'}</td><td className="n">{c.pts || '–'}</td><td className="n">{c.wins || '–'}</td><td className="n">{c.pod || '–'}</td><td className="n">{c.ibu ? '#' + c.ibu : '–'}</td></tr>)}</tbody></table></div></>}
@@ -168,7 +176,7 @@ function Play({ g, quit }: { g: Game; quit: () => void }) {
     <main>{bad && <p className="bad">This browser does not allow saving: the game is lost when you close the page.</p>}
       {(tab === 'home' || tab === 'race') && <div className="next" style={{ color: '#fff', background: `linear-gradient(120deg, ${mix(T.color, '#0a111b', 0.25)}, ${mix(T.color, '#0a111b', 0.6)})` }}><Ridge c1={T.color} c2={T.color2} /><div><p>{kick}</p><h1>{head}</h1><p>{sub}</p></div><div className="acts">{btns}</div></div>}
       {tab === 'home' && STAGES.some(z => z[0] === g.phase) && <Stages g={g} />}
-      {(tab === 'home' || tab === 'race') && season && <Tactics g={g} open={setWho} act={act} />}
+      {(tab === 'home' || tab === 'race') && season && <><CourseCard g={g} open={setWho} /><Tactics g={g} open={setWho} act={act} /></>}
       {tab === 'home' && season && <Overview g={g} open={setWho} go={go} />}{tab === 'home' && g.phase === 'recap' && <Recap g={g} open={setWho} />}{tab === 'home' && (g.phase === 'draft' || g.phase === 'fantasy') && <DraftRoom g={g} open={setWho} act={act} quick={f => { f(); bump(); }} />}{tab === 'home' && g.phase === 'contracts' && <Contracts g={g} open={setWho} act={act} />}{tab === 'home' && g.phase === 'market' && <Market g={g} open={setWho} act={act} />}
       {tab === 'race' && (cur ? <Result key={g.season + ':' + cur.def.n} r={cur} g={g} open={setWho} /> : <section><p className="hint">No race yet.</p></section>)}
       {tab === 'table' && <Standings g={g} open={setWho} />}{tab === 'teams' && <Teams g={g} open={setWho} act={act} tid={tid} setTid={setTid} />}{tab === 'train' && <Training g={g} act={act} />}{tab === 'trade' && <Trades key={deal?.id ?? 't'} g={g} open={setWho} act={act} start={deal} />}{tab === 'fa' && (g.phase === 'market' ? <Market g={g} open={setWho} act={act} /> : <FreeAgents g={g} open={setWho} act={act} />)}{tab === 'money' && <Money g={g} open={setWho} />}{tab === 'ibu' && <Prospects g={g} open={setWho} />}{tab === 'hist' && <History g={g} open={setWho} />}{tab === 'news' && <section><h2>News</h2><NewsList g={g} xs={g.news} open={setWho} /></section>}
