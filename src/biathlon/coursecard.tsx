@@ -1,6 +1,6 @@
 // The course of the next race: map, profile, what it asks for, and whom of my team it suits. And the story of a finished race.
 import { Athlete } from './model';
-import { DISC } from './race';
+import { DISC, fmt } from './race';
 import { demands, infoOf, realOf } from './courses';
 import { courseOf } from './timeline';
 import { traits } from './traits';
@@ -36,10 +36,11 @@ export function CourseCard({ g, open }: { g: Game; open: Open }) {
     {xs.length > 0 && <p className="fit">{xs.map(([a, s]) => <button key={a.id} className="lnk" onClick={() => open(a)}>{name(a)} <b className={s < -0.0008 ? 'up' : s > 0.0008 ? 'ill' : ''}>{s < 0 ? '−' : '+'}{Math.abs(s * km * (D.pos.length + 1) * (a.g === 'M' ? 135.5 : 154.8)).toFixed(1)} s</b></button>)}<span className="dim">What this course gives or takes compared with an average one.</span></p>}</div></div></section>;
 }
 /** Three or four sentences on how the race was decided. */
+const secs = (x: number) => (x < 60 ? `${x.toFixed(1)} s` : fmt(x));
 export function story(r: Done, g: Game): string[] {
   const D = DISC[r.def.d], rel = !!D.rel, nm = (x: Done['rows'][0]) => (rel ? TD[x.id].name : name(g.athletes[x.id])), out: string[] = [], w = r.rows[0], e = (x: Done['rows'][0]) => x.d?.e ?? [], miss = (x: Done['rows'][0]) => x.miss.reduce((a, b) => a + b, 0), n = w.split.length - 2;
   if (!w.d) return out; const lead = [...r.rows].sort((a, b) => a.split[n] - b.split[n])[0], after = rel ? 'after the third leg' : 'after the last shooting';
-  if (lead !== w) out.push(`${nm(lead)} led ${after} by ${(w.split[n] - lead.split[n]).toFixed(1)} s, but ${nm(w)} came past and won by ${(r.rows[1].t - w.t).toFixed(1)} s.`); else out.push(`${nm(w)} ${rel ? 'led into the last leg' : 'left the last shooting in front'} and won by ${(r.rows[1].t - w.t).toFixed(1)} s${miss(w) ? '' : rel ? ' without a penalty loop' : ' with every target down'}.`);
+  if (lead !== w) out.push(`${nm(lead)} led ${after} by ${secs(w.split[n] - lead.split[n])}, but ${nm(w)} came past and won by ${secs(r.rows[1].t - w.t)}.`); else out.push(`${nm(w)} ${rel ? 'led into the last leg' : 'left the last shooting in front'} and won by ${secs(r.rows[1].t - w.t)}${miss(w) ? '' : rel ? ' without a penalty loop' : ' with every target down'}.`);
   if (!rel) { const st = w.miss.length - 1, before = [...r.rows].sort((a, b) => (st ? a.split[st - 1] : a.start) + a.d!.l[st] - ((st ? b.split[st - 1] : b.start) + b.d!.l[st])), f = before[0]; if (f !== w && f !== lead && f.miss[st]) out.push(`${nm(f)} came to the last shooting first, missed ${f.miss[st]} and finished ${f.rank}${['th', 'st', 'nd', 'rd'][f.rank % 10 < 4 && Math.floor(f.rank / 10) !== 1 ? f.rank % 10 : 0]}.`); }
   for (const x of r.rows) for (const q of e(x)) { const big = x.rank <= 12 || x.tid === g.me || (!rel && g.athletes[x.id].ski < 0.002); if (!big || out.length > 5) continue; const s = nm(x);
     if (q.k === 'wall') out.push(`${s} hit the wall and lost ${Math.round(q.s)} s on a single lap.`); if (q.k === 'fall') out.push(`${s} fell and lost ${Math.round(q.s)} s.`); if (q.k === 'pole' && q.s > 8) out.push(`${s} broke a pole.`); if (q.k === 'gun') out.push(`${s} had trouble with the rifle, ${Math.round(q.s)} s gone.`); if (q.k === 'cross') out.push(`${s} shot at the wrong targets: five misses.`); if (q.k === 'nerve' && !out.some(t => t.startsWith(s))) out.push(`${s} was ${['', 'first', 'second', 'third'][q.u] ?? 'close behind'} at the last shooting and missed ${x.miss[q.i]}.`); }

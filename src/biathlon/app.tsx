@@ -10,6 +10,7 @@ import { Emblem, Face, Flag, Icon, Ridge, lum, mix } from './art';
 import { Band, Meter, Pl, CapBar, Card, GS, LV, List, Nav, Open, Rich, Pips, Rt, Seg, TD, Team, Who, day, gName, nth, status, title, yr } from './ui';
 import { Tactics } from './tactics';
 import { Lineup, chooses, formWord, willStart } from './lineup';
+import { HowWon } from './recap';
 import { CourseCard, CourseMap, Profile, Story } from './coursecard';
 import { TK, measured, traits } from './traits';
 import { FOCUS, focusOf } from './staff';
@@ -52,14 +53,14 @@ function SeasonLine({ xs, g }: { xs: (readonly [Done, Done['rows'][0] | undefine
     <path d={use.map((x, i) => `${i ? 'L' : 'M'}${X(i)} ${Y1(Math.min(100, x[1]!.rank))}`).join(' ')} stroke="var(--acc)" strokeOpacity=".55" strokeWidth="2" fill="none" strokeLinejoin="round" />{use.map((x, i) => <circle key={i} cx={X(i)} cy={Y1(Math.min(100, x[1]!.rank))} r={x[1]!.rank <= 3 ? 6 : 4} fill={x[1]!.rank === 1 ? '#f0b429' : x[1]!.rank === 2 ? '#cfd8e2' : x[1]!.rank === 3 ? '#cd8b52' : 'var(--acc)'}><title>{`${nth(x[1]!.rank)}, ${DISC[x[0].def.d].name}, ${x[0].def.place}`}</title></circle>)}</svg>{void g}</div>;
 }
 function Result({ r, g, open }: { r: Done; g: Game; open: Open }) {
-  const [at, setAt] = useState(-1), [all, setAll] = useState(false), [watch, setWatch] = useState(false), [st, setSt] = useState(false), rel = !!DISC[r.def.d].rel, k = r.rows[0].split.length, i = at < 0 || at >= k ? k - 1 : at, me = g.me;
+  const [at, setAt] = useState(-1), [all, setAll] = useState(false), [watch, setWatch] = useState(false), [st, setSt] = useState<'R' | 'H' | 'S'>('R'), rel = !!DISC[r.def.d].rel, k = r.rows[0].split.length, i = at < 0 || at >= k ? k - 1 : at, me = g.me;
   const rows = [...r.rows].sort((a, b) => a.split[i] - b.split[i]), t0 = rows[0].split[i], shown = rows.filter((x, j) => all || j < 15 || x.tid === me), big = BIG(r.def.lvl);
   const wind = r.cond.wind > 0.2 ? 'windy range' : r.cond.wind < -0.2 ? 'calm range' : 'light wind', snow = r.cond.pace > 1.03 ? 'slow snow' : r.cond.pace < 0.97 ? 'fast snow' : 'normal snow';
   return <section><header className="rh"><div><h2>{title(r.def)}</h2><p>{LV[r.def.lvl]} · {r.def.place} <Flag nat={r.def.nat} /> · {day(r.def.date)} · {wind}, {snow}</p></div><button className="sm on" onClick={() => setWatch(true)}>▶ Watch the replay</button></header>
     {!rel && <div className="podium">{[1, 0, 2].map(j => { const x = r.rows[j], a = g.athletes[x.id]; return a && <div key={j} className={'p' + (j + 1)}><Card a={a} g={g} open={open} top={big ? ['Gold', 'Silver', 'Bronze'][j] : nth(j + 1)} main={j ? '+' + fmt(x.t - r.rows[0].t) : fmt(x.t)} sub={<Team tid={a.tid} />} foot={<Pips m={x.miss} />} /></div>; })}</div>}
     <Story r={r} g={g} />
-    <Seg v={st ? 'S' : 'R'} set={v => setSt(v === 'S')} o={[['R', 'Result'], ['S', 'Statistics']]} />
-    {st ? <RaceStats r={r} g={g} open={open} /> : <><Seg v={String(i)} set={x => setAt(+x)} o={Array.from({ length: k }, (_, j) => [String(j), j === k - 1 ? 'Finish' : rel ? `Leg ${j + 1}` : `Shooting ${j + 1}`])} />
+    <Seg v={st} set={setSt} o={[['R', 'Result'], ['H', 'How it was won'], ['S', 'Statistics']]} />
+    {st === 'S' ? <RaceStats r={r} g={g} open={open} /> : st === 'H' ? <HowWon r={r} g={g} open={open} /> : <><Seg v={String(i)} set={x => setAt(+x)} o={Array.from({ length: k }, (_, j) => [String(j), j === k - 1 ? 'Finish' : rel ? `Leg ${j + 1}` : `Shooting ${j + 1}`])} />
     <div className="scroll"><table><thead><tr><th className="n">#</th><th>{rel ? 'Team' : 'Athlete'}</th><th className={rel ? 'wide-only' : ''}>{rel ? 'Line-up' : <span className="tnm">Team</span>}</th><th>{rel ? 'Loops' : 'Shooting'}</th><th className="n">{i === k - 1 ? 'Time' : 'Time so far'}</th><th className="n wide-only">{big ? '' : 'Points'}</th></tr></thead><tbody>
       {shown.map(x => { const p = rows.indexOf(x) + 1, a = g.athletes[x.id], legs = (x as any).legs as string[] | undefined, n = rel ? (i + 1) * 2 : i === k - 1 ? x.miss.length : i + 1;
         return <tr key={x.id} className={x.tid === me ? 'me' : ''}><td className="n">{p}</td><td className={a ? '' : 'keep'}>{a ? <Who a={a} g={g} open={open} /> : <><Team tid={x.id} />{legs && <span className="crew2">{legs.filter((l, z) => legs.indexOf(l) === z && g.athletes[l]).map(l => <button key={l} className="lnk" onClick={() => open(g.athletes[l])}>{g.athletes[l].last}</button>)}</span>}</>}</td><td className={legs ? 'wide-only' : ''}>{legs ? <span className="legs">{legs.map((l, z) => g.athletes[l] && <button key={z} className="lnk" onClick={() => open(g.athletes[l])}><Face a={g.athletes[l]} age={25} size={22} /> {g.athletes[l].last}</button>)}</span> : <Team tid={x.tid} />}</td><td>{rel ? x.miss.slice(0, n).reduce((q, v) => q + v, 0) : <Pips m={x.miss.slice(0, n)} />}</td>

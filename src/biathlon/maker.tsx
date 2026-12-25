@@ -26,7 +26,7 @@ function Fitting({ b }: { b: Brand }) {
     return () => { cancelAnimationFrame(raf); put.current = null; mirror(null); env.dispose(); sc.traverse(x => { const m = x as T.Mesh; if (m.isMesh && !(m as any).isSkinnedMesh) m.geometry?.dispose(); }); r.dispose(); r.forceContextLoss(); };
   }, []);
   useEffect(() => { const t = setTimeout(() => put.current?.(b), 60); return () => clearTimeout(t); }, [b]);
-  return no ? <div className="fit"><Emblem look={b} size={160} /></div> : <canvas ref={cv} className="fit" role="img" aria-label="Two athletes in the team suit" />;
+  return no ? <div className="mkfit"><Emblem look={b} size={160} /></div> : <canvas ref={cv} className="mkfit" role="img" aria-label="Two athletes in the team suit" />;
 }
 const Colour = ({ l, v, set }: { l: string; v: string; set: (c: string) => void }) => <fieldset className="col"><legend>{l}</legend><div className="sw">{SWATCH.map(c => <button key={c} type="button" style={{ background: c }} aria-label={c} aria-pressed={v.toLowerCase() === c} onClick={() => set(c)} />)}<label className="any" style={{ background: v }}><input type="color" value={v} onChange={e => set(e.target.value)} /><span style={{ color: inkOn(v) }}>Any</span></label></div></fieldset>;
 /** `seat`: which team it replaces, only asked before a game starts. */
