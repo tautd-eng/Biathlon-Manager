@@ -49,7 +49,7 @@ export const status = (g: Game, a: Athlete) => (ill(g, a) ? `Out: ${g.hurt[a.id]
 
 /** The top of a page: what it is, the figures that matter now, and its buttons, over a ridge in the team's colours. */
 export function Band({ g, k, h, sub, chips = [], children }: { g: Game; k: string; h: any; sub?: any; chips?: [any, any][]; children?: any }) {
-  const t = TD[g.me]; return <header className="band" style={{ '--c': t.color, '--c2': t.color2 } as any}><Ridge c1={t.color} c2={t.color2} /><span className="bi"><Icon k={k} s={150} /></span><div className="bt"><h1>{h}</h1>{sub && <p>{sub}</p>}</div>{chips.length > 0 && <dl>{chips.map(([l, v], i) => <div key={i}><dt>{l}</dt><dd>{v}</dd></div>)}</dl>}{children && <div className="bc">{children}</div>}</header>;
+  const t = TD[g.me]; return <header className="band" style={{ '--c': t.color, '--c2': t.color2 } as any}><Ridge c1={t.color} c2={t.color2} k={k} /><div className="bt"><h1>{h}</h1>{sub && <p>{sub}</p>}</div>{chips.length > 0 && <dl>{chips.map(([l, v], i) => <div key={i}><dt>{l}</dt><dd>{v}</dd></div>)}</dl>}{children && <div className="bc">{children}</div>}</header>;
 }
 const heat = (v: number) => (v >= 90 ? 'h4' : v >= 82 ? 'h3' : v >= 72 ? 'h2' : v >= 62 ? 'h1' : 'h0');
 /** Place: the first three stand out. */
