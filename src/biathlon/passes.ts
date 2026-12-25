@@ -1,6 +1,6 @@
 // Every time somebody overtakes on the course and is among the first ten afterwards. The race is known, so the director can be there in time.
 import { Course, Live, Racer, dist, metres, where } from './timeline';
-export interface Pass { t: number; a: Racer; b: Racer; pos: number; leg: number; /** seen as it happened, seen again later, or jumped over */ /** two at the line within a second */ fin?: boolean; /** single starts: the clock he came to */ arr?: number; how?: 'live' | 'replay' | 'skipped' }
+export interface Pass { t: number; a: Racer; b: Racer; pos: number; leg: number; /** seen as it happened, seen again later, or jumped over */ /** two at the line within a second */ fin?: boolean; /** both rivals were in the picture; shown once more because they were not */ kept?: boolean; twice?: boolean; /** single starts: the clock he came to */ arr?: number; how?: 'live' | 'replay' | 'skipped' }
 const RUNUP = 260;   // metres after a start together in which the rows only sort themselves out
 export function passesOf(L: Live, c: Course, top = 10): Pass[] {
   if (L.interval) return []; const out: Pass[] = [], massed = L.racers.every(q => q.start === L.racers[0].start), D = (q: Racer, t: number) => dist(q, t, c);
