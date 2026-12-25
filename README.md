@@ -1,7 +1,7 @@
 # Biathlon Manager
 
 A biathlon manager with NBA logic: 24 World Cup teams, and the IBU Cup as the place where the next athletes come from.
-Real athletes, starting with the 2026–27 season. World Championships (and later the Olympics) are extra competitions by nation.
+Real athletes, starting with the 2026–27 season. World Championships (and later the Olympics) are extra competitions between the same teams.
 
 - `src/biathlon/` – the game: `model.ts` athletes, ratings and age curves, `race.ts` race engine, `calendar.ts` real and planned IBU calendars, `game.ts` squads, seasons, development, juniors and the draft, `econ.ts` salary cap, contracts, summer market and trades, `art.tsx` faces, emblems, flags, `timeline.ts` + `scene.ts` + `watch.tsx` the live broadcast (clock and checkpoints, canvas picture, controls), `staff.ts` + `training.tsx` coaches and training plans, `teams.ts` team names, squad size and draft rounds, `save.ts` storage, `app.tsx` pages.
 - Rules: six women and six men per team, four of each race, two are reserves: they race the IBU Cup, the best is called up at once when a team-mate is ill or injured, and can be swapped between any two races. Relays are always between teams. A new game starts with ready squads or a fantasy draft. Draft: three rounds, women and men in one pool, last team first, IBU Cup athletes up to 23.
