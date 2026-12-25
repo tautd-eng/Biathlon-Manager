@@ -199,8 +199,10 @@ function juniors(g: Game, legends: Legend[], rng: Rng) {
   }
 }
 // ------------------------------------------------------------------ the draft: men and women in one pool
+/** Juniors race the IBU Cup first, like a year of college: nobody is drafted younger. */
+export const DRAFT_AGE = 20;
 /** IBU Cup athletes up to 23 (24 when the next season starts) who have never been on a team. In a fantasy draft: everybody. */
-export const eligible = (g: Game) => live(g).filter(a => !a.tid && (g.phase === 'fantasy' ? squad(g, onClock(g)?.tid ?? '', a.g).length < SQUAD : !a.ex && ageOf(a, Y(g)) <= 24));
+export const eligible = (g: Game) => live(g).filter(a => !a.tid && (g.phase === 'fantasy' ? squad(g, onClock(g)?.tid ?? '', a.g).length < SQUAD : !a.ex && ageOf(a, Y(g)) <= 24 && ageOf(a, Y(g)) >= DRAFT_AGE));
 export const onClock = (g: Game) => g.draft?.find(p => !p.id);
 /** What a pick improves: his value against the fifth athlete the team would otherwise keep. */
 function gain(g: Game, tid: string, a: Athlete) {
