@@ -18,7 +18,7 @@ export interface Athlete {
   starts: number;         // races this season
   wave?: number;  // good and bad weeks: comes and goes over a month or so
   form?: number;          // today's shape from training (share of the course time, minus = faster)
-  fit?: number; fat?: number;   // training state: fitness and fatigue (staff.ts)
+  fit?: number; fat?: number; worn?: number;   // training state: fitness and fatigue (staff.ts)
   car: Career[];
   c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
   /** seasons in which the fans voted him into the World Team Challenge */ stars?: number[];

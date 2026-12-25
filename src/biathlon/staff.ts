@@ -41,30 +41,31 @@ export function staffSummer(g: Game, rng: Rng) {
 export const staffReady = (g: Game, rng: Rng) => fillStaff(g, rng);
 
 // ------------------------------------------------------------------ training
-export type Load = 'L' | 'N' | 'H';
-export const LOAD: Record<Load, number> = { L: 0.5, N: 1, H: 1.5 }, LOADS: [Load, string][] = [['L', 'Light'], ['N', 'Normal'], ['H', 'Hard']];
-const FIT0 = 6, FAT0 = 1.6 / 0.65, BASE = FIT0 - FAT0;
+/** P: hard weeks and a light last one, so that the shape is there on race day; needs a break of at least two weeks. */
+export type Load = 'L' | 'N' | 'H' | 'P';
+const LOAD = { L: 0.5, N: 1, H: 1.5 }; export const LOADS: [Load, string][] = [['L', 'Light'], ['N', 'Normal'], ['H', 'Hard'], ['P', 'Peak']];
+const KEEP = 0.8, TIRE = 1.2, STAY = 0.2, FIT0 = 1 / (1 - KEEP), FAT0 = TIRE / (1 - STAY), BASE = FIT0 - FAT0;
 export interface Week { ev: string; place: string; nat: string; lvl: string; date: string; weeks: number }
 /** The events of the season; the plan has one training load for the weeks before each. */
 export function weeksOf(g: Game): Week[] {
   const out: Week[] = []; for (const d of cal(g)) if (d.lvl !== 'IBU' && d.lvl !== 'STAR' && out.at(-1)?.ev !== d.ev) out.push({ ev: d.ev, place: d.place, nat: d.nat, lvl: d.lvl, date: d.date, weeks: 0 });
   out.forEach((w, i) => { w.weeks = i ? Math.max(1, Math.round((+new Date(w.date) - +new Date(out[i - 1].date)) / 6048e5)) : 4; }); return out;
 }
-const step = (s: { fit: number; fat: number }, l: number, weeks: number) => { for (let i = 0; i < weeks; i++) { s.fit = s.fit * (1 - 1 / 6) + l; s.fat = s.fat * 0.35 + 1.6 * l * l; } };
-/** Share of the course time: hard weeks before a race cost up to about half a percent, a good peak gives as much back. */
-const effect = (s: { fit: number; fat: number }) => -(s.fit - s.fat - BASE) * 0.0033;
-export const PRESETS: [string, string][] = [['steady', 'Steady'], ['big', 'Peak for the championships'], ['end', 'Peak for the last weeks']];
+const step = (s: { fit: number; fat: number; worn?: number }, l: Load, weeks: number) => { s.worn = 0; for (let i = 0; i < weeks; i++) { const x = l !== 'P' ? LOAD[l] : i === weeks - 1 ? LOAD.L : LOAD.H; s.fit = s.fit * KEEP + x; s.fat = s.fat * STAY + TIRE * x * x; s.worn = Math.max(s.worn, s.fat); } };
+/** Share of the course time: a hard week before a race costs about half a percent, a peak gives as much. */
+const effect = (s: { fit: number; fat: number }) => -(s.fit - s.fat - BASE) * 0.0058;
+export const PRESETS: [string, string][] = [['steady', 'Steady'], ['breaks', 'Build in the breaks'], ['big', 'Peak for the championships'], ['end', 'Peak for the last weeks']];
 export function preset(g: Game, k: string): string {
-  const w = weeksOf(g), i = k === 'big' ? w.findIndex(x => x.lvl !== 'WC') : k === 'end' ? w.length - 1 : -1; if (i < 0) return 'N'.repeat(w.length);
-  return w.map((_, j) => (j === i ? 'L' : k === 'end' && j === i - 1 ? 'L' : j >= i - 3 && j < i ? 'H' : 'N')).join('');
+  const w = weeksOf(g), n = w.length, i = k === 'big' ? w.findIndex(x => x.lvl !== 'WC') : n - 2;
+  return w.map((x, j) => (k === 'steady' || i < 0 ? 'N' : k === 'breaks' ? (x.weeks > 2 ? 'P' : 'N') : j < i - 1 || j > i + (k === 'end' ? 1 : 0) ? 'N' : k === 'big' && j < i ? 'N' : j === i - 1 ? (x.weeks > 2 ? 'P' : 'H') : x.weeks > 1 ? 'P' : 'L')).join('');
 }
 export const planOf = (g: Game, tid: string) => { const n = weeksOf(g).length, p = g.plan[tid] ?? ''; return (p + 'N'.repeat(n)).slice(0, n); };
 /** Expected shape at every event if the plan is kept, as percent faster (+) or slower (−). */
-export function forecast(g: Game, plan: string) { const s = { fit: FIT0, fat: FAT0 }; return weeksOf(g).map((w, i) => { step(s, LOAD[plan[i] as Load], w.weeks); return -effect(s) * 100; }); }
+export function forecast(g: Game, plan: string) { const s = { fit: FIT0, fat: FAT0 }; return weeksOf(g).map((w, i) => { step(s, plan[i] as Load, w.weeks); return -effect(s) * 100; }); }
 /** Called when an event begins: the training of the weeks before it. */
 export function train(g: Game, ev: string, rng: Rng) {
   const w = weeksOf(g), i = w.findIndex(x => x.ev === ev); if (i < 0) return; const plans = new Map(TEAMS.map(t => [t.tid, planOf(g, t.tid)]));
-  for (const a of live(g)) { a.wave = i && a.wave != null ? REAL.waveKeep * a.wave + Math.sqrt(1 - REAL.waveKeep ** 2) * REAL.waveSd * rng.normal() : REAL.waveSd * rng.normal(); if (!a.tid) { a.form = a.wave; continue; } const s = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0 }; step(s, LOAD[plans.get(a.tid)![i] as Load], w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.form = effect(s) + a.wave; work(g, a, w[i].weeks); }
+  for (const a of live(g)) { a.wave = i && a.wave != null ? REAL.waveKeep * a.wave + Math.sqrt(1 - REAL.waveKeep ** 2) * REAL.waveSd * rng.normal() : REAL.waveSd * rng.normal(); if (!a.tid) { a.form = a.wave; continue; } const s = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0 }; step(s, plans.get(a.tid)![i] as Load, w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.worn = (s as { worn?: number }).worn; a.form = effect(s) + a.wave; work(g, a, w[i].weeks); }
 }
 /** Besides the plan of the team everybody works on one thing of his own. */
 export const FOCUS: [Focus, string][] = [['ski', 'Speed'], ['prone', 'Prone'], ['stand', 'Standing'], ['range', 'Range speed'], ['dn', 'Downhill and corners'], ['en', 'Endurance'], ['fi', 'Last lap'], ['ne', 'Nerves'], ['wi', 'Shooting in the wind'], ['co', 'Consistency']];
@@ -78,13 +79,14 @@ function work(g: Game, a: Athlete, weeks: number) {
   up[f] = Math.min(1.5, (up[f] ?? 0) + (s * weeks) / 20);
 }
 /** Tired athletes fall ill more often. */
-export const strain = (a: Athlete) => 1 + 0.35 * Math.max(0, (a.fat ?? FAT0) - FAT0);
-export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.45 ? 'steady' : h < 0.85 ? 'big' : 'end'); } }
+export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ?? FAT0) - FAT0);
+export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game, all: Athlete[] = []) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap
   if (!g.wide) { g.wide = 1; for (const a of live(g)) { widen(a); widen(a.tal); } setEco(g); }
   if (!g.fast && all.length) { g.fast = 1; if (g.season === 2027 && ['season', 'recap', 'fantasy'].includes(g.phase)) { for (const a of all) { const z = g.athletes[a.id]; if (z && z.last === a.last) { for (const k of ['ski', 'range', 'prone', 'stand'] as const) z[k] = a[k]; z.tal = { ...a.tal }; } } setEco(g); } }   // speeds measured in World Cup starts, for games still in their first season
+  if (g.tm !== 2) { g.tm = 2; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; } }   // the training model was made anew
   if (!g.sq) { g.sq = SQUAD; if (g.phase === 'season' || g.phase === 'recap') sixth(g); else if (g.phase === 'fantasy' && g.draft) { const N = TEAMS.length, first = g.draft.slice(0, N).map(p => p.tid); for (let i = g.draft.length; i < N * SQUAD * 2; i++) { const r = Math.floor(i / N), t = first[r % 2 ? N - 1 - (i % N) : i % N]; g.draft.push({ n: i + 1, round: r + 1, tid: t, orig: t }); } } }
   if (g.phase === 'season' && g.star !== g.season) { const k = calendar(g.season).findIndex(d => d.lvl === 'STAR'); if (g.next <= k) g.star = g.season; }
   if (g.phase === 'season' && !g.pre && !g.done.length) preview(g);

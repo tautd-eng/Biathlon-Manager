@@ -19,7 +19,7 @@ export function proj(g: Game, a: Athlete, i: number, eye: string) {
 }
 // ------------------------------------------------------------------ the market
 /** What an athlete of this level earns; convex, so one star costs more than two good ones. */
-export const worthOf = (g: Game, x: G, l: number) => MIN + g.eco.k * Math.max(0, g.eco.r[x] - l) ** 1.45;
+export const worthOf = (g: Game, x: G, l: number) => MIN + g.eco.k * Math.max(0, g.eco.r[x] - l) ** 1.9;
 /** Prices flatten out towards the highest salary, so the very best still cost more than the merely good. */
 export const mkt = (g: Game, x: G, l: number) => { const w = worthOf(g, x, l); return w / Math.sqrt(1 + (w / (MAX * 1.02)) ** 2); };
 /** Set every summer so that the best 240 athletes together would cost 84% of all the caps: room to build a team of stars, not for everybody to have one. */

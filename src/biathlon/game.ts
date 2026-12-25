@@ -20,7 +20,7 @@ export interface Game {
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
   bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; staff: Coach[]; plan: Record<string, string>;
-  /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; fast?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
+  /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; fast?: number; tm?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
 }
 const GS: G[] = ['M', 'W'];
 export const name = (a: Athlete) => `${a.first} ${a.last}`;
@@ -35,11 +35,11 @@ import { hash } from "./courses";
 export { hash };
 const hNorm = (s: string) => Math.sqrt(-2 * Math.log(hash(s) + 1e-9)) * Math.cos(2 * Math.PI * hash(s + '~'));
 /** Seconds lost at his peak as somebody guesses it: the younger the athlete, the wider the miss. */
-export const peakGuess = (a: Athlete, season: number, eye: string) => { const age = ageOf(a, season); return age >= 27 ? lost(a) : Math.min(lost(a), lost({ ...a.tal, g: a.g }) + Math.min(12, (27 - age) * 1.7) * hNorm(eye + a.id)); };
+export const peakGuess = (a: Athlete, season: number, eye: string) => { const age = ageOf(a, season); return age >= 27 ? lost(a) : Math.min(lost(a), lost({ ...a.tal, g: a.g }) + Math.min(26, (27 - age) * 3.6) * hNorm(eye + a.id)); };
 /** Potential on the 0–99 scale, as our own scouts see it. */
 export const potential = (a: Athlete, season: number) => { const x = peakGuess(a, season, 'me'); return Math.max(ovr(a), ovr({ g: a.g, ski: x / (a.g === 'M' ? 1355 : 1161), range: 0, prone: 0, stand: 0 })); };
 /** Value to a team (seconds, lower is better): mostly tomorrow for the young, today for the others. */
-export const value = (a: Athlete, season: number, eye: string) => { const age = ageOf(a, season), w = Math.max(0, Math.min(0.4, (27 - age) * 0.055)); return (1 - w) * lost(a) + w * peakGuess(a, season, eye) + Math.max(0, age - 31) * 3.3; };
+export const value = (a: Athlete, season: number, eye: string) => { const age = ageOf(a, season), w = Math.max(0, Math.min(0.55, (27 - age) * 0.08)); return (1 - w) * lost(a) + w * peakGuess(a, season, eye) + Math.max(0, age - 31) * 3.3; };
 
 export const tell = (g: Game, k: Kind, t: string, o: { id?: string; tid?: string | null; big?: boolean } = {}) => { g.news.unshift({ k, t, ...o, d: cal(g)[Math.min(g.next, cal(g).length - 1)].date, n: ++g.newsN }); g.news.length = Math.min(g.news.length, 120); };
 /** Two reserves of each gender race the IBU Cup. Too many or too few after a trade: the best comes up, the weakest goes down. */
@@ -49,7 +49,7 @@ export function setReserve(g: Game, tid: string, x: G, id?: string) { const q = 
   const to = !r.res, other = to ? q.find(a => a.res && !ill(g, a)) ?? q.find(a => a.res) : [...q].reverse().find(a => !a.res && ill(g, a)) ?? [...q].reverse().find(a => !a.res); if (other) { r.res = r.down = to; other.res = other.down = !to; } }
 export function newGame(all: Athlete[], me: string, seed: number, fantasy = false): Game {
   const g: Game = { v: 3, season: 2027, phase: 'season', me, rng: new Rng(seed).s, athletes: {}, done: [], next: 0, out: {}, hurt: {}, past: [], used: {}, nid: 1, news: [], newsN: 0,
-    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 1, sq: SQUAD, wide: 1, fast: 1 };
+    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 1, sq: SQUAD, wide: 1, fast: 1, tm: 2 };
   for (const s of [2027, 2028]) addPicks(g, s);
   for (const a of all) g.athletes[a.id] = structuredClone(a);
   setEco(g); withRng(g, rng => newStaff(g, rng)); startTraining(g);
@@ -197,14 +197,15 @@ export function toDraft(g: Game, legends: Legend[]) {
 const SWING = 0.0085;   // real change from one season to the next: ±1.2–1.6% for the young, noise of the measurement included
 function develop(g: Game, a: Athlete, rng: Rng) {
   const season = g.season, sk = starsOf(g, a.tid, 'ski') - 2.6, sh = starsOf(g, a.tid, 'shoot') - 2.6;
-  const age = ageOf(a, season), o = offOf(a, age), n = offOf(a, age + 1), raced = Math.min(1, a.starts / 12), young = age <= 25, fo = a.tid ? focusOf(g, a) : undefined, gain = age <= 22 ? 1.2 : age <= 26 ? 1 : age <= 30 ? 0.6 : 0.3;
+  const age = ageOf(a, season), o = offOf(a, age), n = offOf(a, age + 1), raced = Math.min(1, a.starts / 12), young = age <= 25, jump = young && rng.chance(0.035) ? -0.022 * Math.abs(rng.normal()) * (lost(a) > 0 ? 1 : 0.3) : young ? 0.0006 : 0,   // now and then somebody finds another gear
+    fo = a.tid ? focusOf(g, a) : undefined, gain = age <= 22 ? 1.2 : age <= 26 ? 1 : age <= 30 ? 0.6 : 0.3;
   for (const k of K4) {
     const dev = a[k] - a.tal[k] - o[k], sd = k === 'ski' ? (young ? SWING : 0.0065) : k === 'range' ? 0.02 : 0.1;
     // a young athlete who does not race keeps only part of the step, and part of it is lost for good
     const step = n[k] - o[k]; if (age <= 25) a.tal[k] -= (1 - raced) * 0.5 * step;
     if (k === 'ski' && age <= 25) a.tal[k] -= 0.0007 * sk; if ((k === 'prone' || k === 'stand') && age <= 30) a.tal[k] += 0.018 * sh;
     if (fo === k) a.tal[k] += gain * (k === 'ski' ? -0.0014 : k === 'range' ? -0.011 : 0.055);
-    if (young) a.tal[k] += rng.normal() * (k === 'ski' ? 0.003 : k === 'range' ? 0.008 : 0.04);   // some go further than anybody thought, some stop
+    if (young) a.tal[k] += (k === 'ski' ? jump : 0) + rng.normal() * (k === 'ski' ? 0.0045 : k === 'range' ? 0.01 : 0.06);   // some go further than anybody thought, some stop
     a[k] = a.tal[k] + n[k] + 0.65 * dev + sd * rng.normal();
   }
 }
