@@ -1,6 +1,8 @@
 // Pictures drawn in code: portraits, team emblems (original badges with initials, no real marks), flags, icons.
 import { memo } from 'react';
 import type { Athlete } from './model';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { Crest } from './crests';
 import { type Brand, TEAMS } from './teams';
 const TD = Object.fromEntries(TEAMS.map(t => [t.tid, t]));
@@ -52,8 +54,11 @@ export const Emblem = memo(function Emblem({ tid, size = 22, look }: { tid?: str
   const t = look ?? TD[tid!]; if (!t) return null; const a = t.color, b = t.color2, la = lum(a), lb = lum(b), far = Math.abs(la - lb) > 0.24, m0 = far ? b : la > 0.55 ? '#1a2029' : '#ffffff', lm = lum(m0), m = lm > 0.86 ? shade(m0, 0.88) : m0;
   // mark, its shadow side, highlights, and the dark lines
   const ink = { m, s: lm < 0.2 ? mix(m0, '#ffffff', 0.28) : shade(m, 0.72), w: la > 0.8 ? mix(m, '#ffffff', 0.55) : '#ffffff', k: la > 0.55 ? '#1a2029' : shade(a, 0.38) };
-  return <Crest a={a} b={b} tone={shade(a, 0.5)} ink={ink} em={t.em} fr={t.fr ?? 0} size={size} />;
+  return <Crest a={a} b={b} deep={shade(a, 0.42)} ink={ink} em={t.em} fr={t.fr ?? 0} size={size} />;
 });
+
+/** A crest as a picture, for suits and flags. */
+export function crestPicture(look: Brand, px: number): Promise<HTMLImageElement> { const d = document.createElement('div'), r = createRoot(d); flushSync(() => r.render(<Emblem look={look} size={px} />)); const t = d.innerHTML.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '); r.unmount(); return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(t); }); }
 
 /** h / v = stripes, x = Nordic cross (field, border, cross), o = disc, + = centred cross */
 const F: Record<string, [string, ...string[]]> = {

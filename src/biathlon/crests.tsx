@@ -1,5 +1,5 @@
 // Club crests: every team has a mark of its own, drawn for this game. None of them is, or stands for, the logo of a company.
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 interface Ink { m: string; s: string; w: string; k: string }
 type Draw = (c: Ink) => ReactNode;
 /** One half drawn, the other mirrored. */
@@ -38,6 +38,18 @@ export const FRAMES: [string, string, number, number][] = [   // name, outline, 
   ['Pennant', 'M8 5 H92 V70 L50 98 L8 70 Z', 0.62, 46],
   ['Diamond', 'M50 1 L99 50 L50 99 L1 50 Z', 0.52, 50],
 ];
-export function Crest({ a, b, ink, em, fr, size, tone }: { a: string; b: string; ink: Ink; em: number; fr: number; size: number; tone: string }) {
-  const f = FRAMES[fr % FRAMES.length], k = f[2]; return <svg className="emb" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"><path d={f[1]} fill={b} /><g transform="translate(50 50) scale(.9) translate(-50 -50)"><path d={f[1]} fill={tone} /></g><g transform="translate(50 50) scale(.84) translate(-50 -50)"><path d={f[1]} fill={a} /></g><g transform={`translate(50 ${f[3]}) scale(${k}) translate(-50 -50)`}>{SYMBOLS[em % SYMBOLS.length][1](ink)}</g></svg>;
+const tone = (x: string, f: number) => { const n = parseInt(x.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f)); return `rgb(${c.join()})`; };
+/** Small: flat and clear. Large: a club badge of enamel in a metal rim, the mark raised above it. */
+export function Crest({ a, b, ink, em, fr, size, deep }: { a: string; b: string; ink: Ink; em: number; fr: number; size: number; deep: string }) {
+  const id = useId().replace(/[^\w]/g, ''), f = FRAMES[fr % FRAMES.length], k = f[2], mark = SYMBOLS[em % SYMBOLS.length][1], at = (dx: number, dy: number) => `translate(${50 + dx} ${f[3] + dy}) scale(${k}) translate(-50 -50)`, ring = (z: number) => `translate(50 50) scale(${z}) translate(-50 -50)`;
+  if (size < 34) return <svg className="emb" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"><path d={f[1]} fill={b} /><path d={f[1]} fill={deep} transform={ring(0.9)} /><path d={f[1]} fill={a} transform={ring(0.84)} /><g transform={at(0, 0)}>{mark(ink)}</g></svg>;
+  const flat = { m: deep, s: deep, w: deep, k: deep };
+  return <svg className="emb" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"><defs>
+    <linearGradient id={id + 'r'} x1="0" y1="0" x2=".75" y2="1"><stop offset="0" stopColor={tone(b, 1.75)} /><stop offset=".28" stopColor={tone(b, 1.12)} /><stop offset=".5" stopColor={tone(b, 0.62)} /><stop offset=".68" stopColor={tone(b, 1.3)} /><stop offset="1" stopColor={tone(b, 0.5)} /></linearGradient>
+    <radialGradient id={id + 'f'} cx=".42" cy=".22" r=".95"><stop offset="0" stopColor={tone(a, 1.28)} /><stop offset=".45" stopColor={a} /><stop offset="1" stopColor={tone(a, 0.55)} /></radialGradient>
+    <linearGradient id={id + 'g'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".38" /><stop offset="1" stopColor="#fff" stopOpacity=".02" /></linearGradient>
+    <pattern id={id + 'p'} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.500" height="5" fill={deep} opacity=".16" /></pattern><clipPath id={id + 'c'}><path d={f[1]} transform={ring(0.83)} /></clipPath></defs>
+    <path d={f[1]} fill={`url(#${id}r)`} stroke={tone(b, 0.38)} strokeWidth="1.200" /><path d={f[1]} fill={tone(b, 0.45)} transform={ring(0.885)} /><path d={f[1]} fill={`url(#${id}r)`} transform={`${ring(0.87)} rotate(180 50 50)`} opacity={fr === 0 || fr === 3 ? 0 : 1} /><path d={f[1]} fill={deep} transform={ring(0.85)} /><path d={f[1]} fill={`url(#${id}f)`} transform={ring(0.83)} />
+    <g clipPath={`url(#${id}c)`}><rect width="100" height="100" fill={`url(#${id}p)`} /><g transform={at(1.4, 2.4)} opacity=".5">{mark(flat)}</g><g transform={at(-0.5, -0.7)} opacity=".55">{mark({ m: '#fff', s: '#fff', w: '#fff', k: '#fff' })}</g></g>
+    <g transform={at(0, 0)}>{mark(ink)}</g><path d="M0 0 H100 V34 C70 46 34 46 0 58 Z" fill={`url(#${id}g)`} clipPath={`url(#${id}c)`} /></svg>;
 }
