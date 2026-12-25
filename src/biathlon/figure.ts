@@ -28,7 +28,7 @@ function ball(c: V3, r: V3, w: W, m: Mat, from = 0, to = 1, n = 12, h = 8) {
 function box(c: V3, s: V3, w: W, m: Mat) { const f: [V3, V3, V3][] = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]]; for (const [n, u, v] of f) { const q = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => vert([0, 1, 2].map(i => c[i] + ((n[i] + a * u[i] + b * v[i]) * s[i]) / 2) as V3, w, m)); G.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } }
 /** Along z: skis, barrel. */
 function rod(pts: V3[], rx: number[], ry: number[], w: W, m: Mat, n = 8) { const at = pts.map((p, i) => Array.from({ length: n }, (_, k) => { const a = (k / n) * 6.28318; return vert([p[0] + Math.cos(a) * rx[i], p[1] + Math.sin(a) * ry[i], p[2]], w, m); })); for (let i = 0; i + 1 < pts.length; i++) for (let k = 0; k < n; k++) { const a = at[i][k], b = at[i][(k + 1) % n], c = at[i + 1][k], d = at[i + 1][(k + 1) % n]; G.idx.push(a, b, c, b, d, c); } }
-const base: ({ geo: BufferGeometry; mat: Mat[]; inv: Matrix4[] } | undefined)[] = [];
+const base: ({ geo: BufferGeometry; mat: Mat[]; zone: number[]; inv: Matrix4[] } | undefined)[] = [];
 /** From the common build to a man or a woman: shoulders, waist, hips, limbs, neck. */
 const line = (T: [number, number, number][], y: number, k: number) => { if (y <= T[0][0]) return T[0][k]; for (let i = 1; i < T.length; i++) if (y <= T[i][0]) return T[i - 1][k] + ((T[i][k] - T[i - 1][k]) * (y - T[i - 1][0])) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][k]; };
 const TORSO: [number, number, number][][] = [   // height, width, depth
@@ -36,7 +36,7 @@ const TORSO: [number, number, number][][] = [   // height, width, depth
   [[0.83, 1.04, 1.04], [0.88, 1.12, 1.08], [0.95, 1.09, 1.06], [1.03, 0.96, 0.95], [1.1, 0.83, 0.88], [1.2, 0.84, 0.9], [1.3, 0.87, 0.98], [1.4, 0.83, 0.88], [1.46, 0.8, 0.85], [1.56, 0.8, 0.82]]];
 function shape(w: number) {
   for (let i = 0; i < G.mat.length; i++) { const p = i * 3, b = G.bone[i], q = G.wt[i], has = (a: number, z: number) => b.some((v, k) => q[k] > 0 && v >= a && v < z), x = G.pos[p], y = G.pos[p + 1], z = G.pos[p + 2], s = Math.sign(x);
-    if (has(B.ri, 99) || (b[0] === B.N && q[0] === 1)) { if (b[0] === B.N && w) { G.pos[p] = x * 0.93; G.pos[p + 2] = z * 0.96; } continue; }
+    if (has(B.ri, 99) || (b[0] === B.N && q[0] === 1)) { if (b[0] === B.N) { const jaw = (G.mat[i] === 'skin' || G.mat[i] === 'beard') ? sm((1.63 - y) / 0.09) : 0; G.pos[p] = x * (w ? 0.93 : 1) * (1 - jaw * (w ? 0.2 : 0.1)); G.pos[p + 2] = z * (w ? 0.96 : 1) + (z > 0.02 ? jaw * 0.006 : 0); } continue; }
     if (has(B.ua, B.ri)) { const k = b[0] >= B.ha ? 1 : w ? 0.84 : 1.09; G.pos[p] = s * SHO[w] + (x - s * 0.19) * k; G.pos[p + 2] = z * k; continue; }
     if (has(B.th, B.ua)) { const leg = b[0] < B.ft, k = !leg ? 1 : w ? (y > 0.7 ? 1.03 : y > 0.4 ? 0.95 : 0.9) : y > 0.5 ? 1.03 : 1.08; G.pos[p] = s * HIP[w] + (x - s * 0.095) * k; G.pos[p + 2] = z * k; continue; }
     const bust = w && z > 0 ? 0.022 * Math.exp(-(((y - 1.31) / 0.055) ** 2)) * (z / 0.12) : 0; G.pos[p] = x * line(TORSO[w], y, 1); G.pos[p + 2] = z * line(TORSO[w], y, 2) + bust; }
@@ -54,7 +54,7 @@ function body(w: number) {
     tube([{ p: [x * 0.19, 0.91, 0], rx: 0.014, rz: 0.014, w: [[po, 1]] }, { p: [x * 0.19, 0.76, 0], rx: 0.012, rz: 0.012, w: [[po, 1]] }], 6, () => 'gun'); tube([{ p: [x * 0.19, 0.77, 0], rx: 0.0085, rz: 0.0085, w: [[po, 1]] }, { p: [x * 0.19, -0.58, 0], rx: 0.0055, rz: 0.0055, w: [[po, 1]] }], 6, () => 'pole'); tube([{ p: [x * 0.19, -0.5, 0.01], rx: 0.004, rz: 0.004, w: [[po, 1]] }, { p: [x * 0.19, -0.53, 0.014], rx: 0.03, rz: 0.042, w: [[po, 1]] }], 8, () => 'white');
   }
   for (const x of [-1, 1]) tube([{ p: [x * 0.1, 1.462, 0.02], rx: 0.013, rz: 0.05, w: [[C, 1]] }, { p: [x * 0.112, 1.43, 0.066], rx: 0.013, rz: 0.034, w: [[C, 1]] }, { p: [x * 0.122, 1.38, 0.082], rx: 0.013, rz: 0.018, w: [[C, 1]] }, { p: [x * 0.132, 1.31, 0.084], rx: 0.013, rz: 0.016, w: [[C, 1]] }, { p: [x * 0.15, 1.24, 0.05], rx: 0.013, rz: 0.03, w: [[C, 0.6], [T, 0.4]] }], 6, () => 'gun');
-  const n: W = [[N, 1]]; box([0, 1.588, 0.1015], [0.034, 0.006, 0.01], n, 'hair'); ball([0, 1.645, 0.018], [0.075, 0.108, 0.09], n, 'skin', 0, 1, 16, 12); ball([0, 1.628, 0.104], [0.012, 0.02, 0.016], n, 'skin', 0, 1, 8, 6);
+  const n: W = [[N, 1]]; ball([0, 1.645, 0.018], [0.075, 0.108, 0.09], n, 'skin', 0, 1, 16, 12); ball([0, 1.628, 0.104], [0.012, 0.02, 0.016], n, 'skin', 0, 1, 8, 6);
   ball([0, 1.655, 0.002], [0.086, 0.115, 0.1], n, 'hair', 0, 0.62, 16, 8); ball([0, 1.66, 0.003], [0.0895, 0.118, 0.104], n, 'hat', 0, 0.44, 18, 8); tube([{ p: [0, 1.655, 0.004], rx: 0.0905, rz: 0.1055, w: n }, { p: [0, 1.695, 0.004], rx: 0.089, rz: 0.1035, w: n }], 18, () => 'hat2', false);
   if (w) { const t: W = [[B.tail, 1]], ring = (y: number, z: number, r: number) => ({ p: [0, y, z] as V3, rx: r, rz: r * 0.85, w: t }); tube([ring(1.685, -0.085, 0.022), ring(1.67, -0.125, 0.034), ring(1.61, -0.145, 0.037), ring(1.52, -0.142, 0.033), ring(1.42, -0.132, 0.024), ring(1.34, -0.125, 0.008)], 9, i => (i === 0 ? 'hat2' : 'hair')); }
   else ball([0, 1.638, 0.016], [0.0785, 0.105, 0.0945], n, 'beard', 0.62, 1, 16, 6);
@@ -62,15 +62,44 @@ function body(w: number) {
   { const row: number[][] = [0, 1].map(k => Array.from({ length: 9 }, (_, i) => { const a = -1.05 + (i / 8) * 2.1; return vert([Math.sin(a) * 0.083, 1.632 + k * 0.034, 0.012 + Math.cos(a) * 0.1], n, 'lens'); })); for (let i = 0; i < 8; i++) G.idx.push(row[0][i], row[0][i + 1], row[1][i], row[0][i + 1], row[1][i + 1], row[1][i]); }
   // rifle, muzzle along +z, the origin at the grip
   const r: W = [[B.ri, 1]]; box([0, -0.035, -0.2], [0.032, 0.11, 0.2], r, 'wood'); box([0, 0, -0.03], [0.034, 0.06, 0.22], r, 'wood'); box([0, -0.005, 0.2], [0.04, 0.05, 0.3], r, 'wood'); box([0, -0.07, -0.07], [0.03, 0.1, 0.04], r, 'wood'); box([0, -0.06, 0.14], [0.026, 0.075, 0.05], r, 'gun'); box([0, 0.035, 0.05], [0.026, 0.03, 0.26], r, 'gun'); rod([[0, 0.035, 0.1], [0, 0.035, 0.78]], [0.01, 0.0085], [0.01, 0.0085], r, 'gun'); rod([[0, 0.07, -0.02], [0, 0.07, 0.07]], [0.014, 0.014], [0.014, 0.014], r, 'gun'); rod([[0, 0.055, 0.72], [0, 0.055, 0.77]], [0.013, 0.013], [0.013, 0.013], r, 'gun'); for (let i = 0; i < 3; i++) box([0.028, -0.01, 0.16 + i * 0.06], [0.016, 0.05, 0.045], r, 'white');
-  shape(w); const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(G.pos), 3)); g.setIndex(G.idx); g.computeVertexNormals(); g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(G.bone.flat()), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(G.wt.flat()), 4)); return (base[w] = { geo: g, mat: G.mat.slice(), inv: restOf(w).map(p => new Matrix4().makeTranslation(-p[0], -p[1], -p[2])) });
+  shape(w); const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(G.pos), 3)); g.setIndex(G.idx); g.computeVertexNormals(); g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(G.bone.flat()), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(G.wt.flat()), 4)); return (base[w] = { geo: g, mat: G.mat.slice(), zone: G.mat.map((m, i) => { const b = G.bone[i][0], q = G.bone[i]; return m === 'skin' ? 4 : m === 'hat' || m === 'hat2' ? 5 : m !== 'suit' && m !== 'suit2' && m !== 'dark' ? 0 : q.some(v => v >= B.ua && v < B.ri) ? 3 : q.some((v, k) => G.wt[i][k] > 0 && v >= B.th && v < B.ua) ? 2 : b >= B.ri ? 0 : 1; }), inv: restOf(w).map(p => new Matrix4().makeTranslation(-p[0], -p[1], -p[2])) });
 }
 const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02, side: DoubleSide });
 // clean edges between the colours of a suit: every face takes the colour of one corner
 mat.onBeforeCompile = s => {
-  s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', 'flat varying vec4 vColor;attribute vec2 aM;flat varying vec2 vM;varying vec3 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvM=aM;vR=position;');
-  s.fragmentShader = s.fragmentShader.replace('#include <color_pars_fragment>', `flat varying vec4 vColor;flat varying vec2 vM;varying vec3 vR;
+  s.vertexShader = s.vertexShader.replace('#include <color_pars_vertex>', 'flat varying vec4 vColor;attribute vec2 aM;flat varying vec2 vM;varying vec3 vR;attribute vec3 aC1;attribute vec3 aC2;attribute vec3 aR;flat varying vec3 vC1;flat varying vec3 vC2;flat varying vec3 vZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvM=aM;vR=position;vC1=aC1;vC2=aC2;vZ=aR;');
+  s.fragmentShader = s.fragmentShader.replace('#include <color_pars_fragment>', `flat varying vec4 vColor;flat varying vec2 vM;varying vec3 vR;flat varying vec3 vC1;flat varying vec3 vC2;flat varying vec3 vZ;
+float ed(float d){float w=fwidth(d)*.75+1e-5;return smoothstep(-w,w,d);}
+float bar(vec2 p,vec2 h){vec2 q=h-abs(p);return ed(min(q.x,q.y));}
+// a sponsor's patch: a field with a mark and a word, as much as television shows of it
+vec3 patchy(vec3 c,vec2 p,vec3 bg,vec3 ink){float on=bar(p,vec2(.036,.0135));vec3 k=bg;k=mix(k,ink,bar(p+vec2(.026,0.),vec2(.005,.0075)));float l=0.;for(int i=0;i<5;i++)l=max(l,bar(p-vec2(-.0125+float(i)*.0098,0.),vec2(.0031,.0065+.0015*mod(float(i),2.))));k=mix(k,ink,l);return mix(c,k,on);}
+vec3 suit(vec3 c){float y=vR.y,ax=abs(vR.x),s=sign(vR.x),pt=vZ.y,lt=dot(vC2,vec3(.3,.6,.1));vec3 dk=vC1*.05+vec3(.012,.014,.022),wh=vec3(.86);
+ if(vZ.x<1.5){float an=atan(vR.z,ax),fr=step(0.,vR.z);c=vC1;
+  if(pt<.5){c=mix(c,vC2,ed(y-1.37-.55*ax*ax*8.+.02*fr));c=mix(c,vC2,ed(.3-abs(an)+(y-1.15)*.35)*ed(1.4-y));c=mix(c,wh,ed(.004-abs(y-1.37-.55*ax*ax*8.+.02*fr)));}
+  else if(pt<1.5){float d=vR.x*.8+y;c=mix(c,vC2,ed(d-1.3));c=mix(c,mix(vC1,vC2,.5),ed(d-1.24)*ed(1.3-d));c=mix(c,wh,ed(.005-abs(d-1.3)));}
+  else if(pt<2.5){vec2 q=vec2(vR.x*1.2+vR.z*.6,y);float t=(q.y-1.02)/.42,f=floor((q.x+q.y*.6)*13.)+floor((q.x-q.y*.6)*13.)*1.7;c=mix(vC1,vC2,ed(t+(fract(sin(f*12.98)*43.7)-.5)*.5-.52));}
+  else{c=mix(c,vC2,ed(.032-abs(y-1.4+ax*.25)));c=mix(c,dk,ed(.007-abs(y-1.36+ax*.25)));c=mix(c,vC2,ed(.14-abs(an)));}
+  float hem=y-.985+ax*.22*(vR.z>0.?1.:-.6);c=mix(c,dk,ed(-hem));c=mix(c,mix(vC2,wh,.25),ed(.0035-abs(hem)));
+  c=mix(c,dk,ed(.0016-ax)*fr*step(1.0,y));                              // zip
+  c=mix(c,dk*2.,ed(y-1.505));
+  if(vR.z>0.)c=patchy(c,vec2(vR.x-.075,y-1.415),wh,vC1*.55);
+ }else if(vZ.x<2.5){vec2 q=vec2((ax-.095)*1.,vR.z);float an=atan(q.y,q.x),k=smoothstep(.1,.95,y);c=dk;
+  float w=pt<1.5?mix(.35,1.05,k)+.35*exp(-pow((y-.5)/.1,2.)):pt<2.5?.9*step(.56,y)+.75*step(y,.5)-abs(fract(y*5.)-.5)*.9:.62;
+  c=mix(c,vC1,ed(w-abs(an+.15)));c=mix(c,vC2,ed(.05-abs(abs(an+.15)-w)));
+  if(q.y>0.)c=patchy(c,vec2((vR.x-s*.098)*1.15*1.,(y-.735)),wh,vC1*.5);
+  c=mix(c,dk,ed(.15-y));
+ }else{float cx=vR.x-s*.19,an=atan(vR.z,cx*s);float t=(y-.9)/.55;c=vC1;
+  c=mix(c,vC2,ed(mix(.25,1.25,pt<1.5?t:1.-abs(t-.5)*1.6)-abs(an)));if(pt>.5&&pt<2.5)c=mix(c,dk,ed(1.04+.03*sin(an)-y));
+  c=mix(c,dk*2.,ed(.918-y));if(cx*s>0.)c=patchy(c,vec2(vR.z*1.15,(y-1.31)),lt>.45?vC1*.45:wh,lt>.45?wh:vC1*.45);}
+ return c;}
+vec3 face(vec3 c){vec3 p=vR;float f=smoothstep(.02,.07,p.z);c*=mix(.8,1.,smoothstep(1.535,1.6,p.y));
+ float cold=exp(-pow((abs(p.x)-.043)/.021,2.)-pow((p.y-1.607)/.02,2.))+.9*exp(-pow(p.x/.014,2.)-pow((p.y-1.62)/.016,2.));c=mix(c,c*vec3(1.05,.66,.6),cold*f*.6);
+ c*=1.-.4*exp(-pow(p.x/.012,2.)-pow((p.y-1.6065)/.004,2.))*f;                                       // under the nose
+ float l=1.-pow(p.x/.0235,2.);float up=ed(.0055*l-abs(p.y-1.5885))*f*step(0.,l);c=mix(c,c*vec3(.86,.46,.44),up*.8);c=mix(c,vec3(.13,.05,.045),ed(.0017*l-abs(p.y-1.5885))*f*step(0.,l));
+ c*=1.-.16*exp(-pow(p.x/.018,2.)-pow((p.y-1.574)/.005,2.))*f;return c;}
 float fh(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}float fn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fold(vec3 p){float j=exp(-pow((p.y-.49)/.09,2.))+exp(-pow((p.y-1.13)/.07,2.))*step(.15,abs(p.x))+exp(-pow((p.y-.9)/.07,2.))+.25;return fn(p*vec3(22.,64.,22.))*j+fn(p*vec3(60.,150.,60.))*.22;}`)
+    .replace('#include <color_fragment>', '#include <color_fragment>\nif(vZ.x>.5&&vZ.x<3.5)diffuseColor.rgb=suit(diffuseColor.rgb);else if(vZ.x>3.5&&vZ.x<4.5)diffuseColor.rgb=face(diffuseColor.rgb);else if(vZ.x>4.5){diffuseColor.rgb*=.86+.14*smoothstep(-.6,.6,sin(atan(vR.x,vR.z)*70.));if(vR.z>.05&&vR.y>1.66)diffuseColor.rgb=patchy(diffuseColor.rgb,vec2(vR.x,vR.y-1.676)*.95,vec3(.86),vC1*.5);}')
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=vM.x;')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if(vM.y>0.){float dc=length(vViewPosition),fa=smoothstep(34.,8.,dc)*vM.y;if(fa>0.){float h=fold(vR);vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);float hx=dFdx(h),hy=dFdy(h);vec3 r1=cross(py,normal),r2=cross(normal,px);float dt=dot(px,r1);normal=normalize(abs(dt)*normal-sign(dt)*(hx*r1+hy*r2)*.0075*fa);}}`); };
@@ -154,11 +183,12 @@ export class Figure {
     this.bones = REST.map(() => { const q = new Bone(); q.matrixAutoUpdate = false; return q; }); this.mesh = new SkinnedMesh(this.build(0), mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; for (const q of this.bones) this.mesh.add(q); this.mesh.bind(new Skeleton(this.bones, body(0).inv.map(m => m.clone())), new Matrix4());
     this.cv = document.createElement('canvas'); this.cv.width = 128; this.cv.height = 128; this.tex = new CanvasTexture(this.cv); this.tex.colorSpace = SRGBColorSpace; const p = new PlaneGeometry(0.25, 0.24, 6, 1), a = p.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i); a.setZ(i, 0.147 - x * x * 3.4); a.setY(i, a.getY(i) + 0.04); } p.computeVertexNormals(); this.bib = new Mesh(p, new MeshStandardMaterial({ map: this.tex, roughness: 0.8 })); this.bones[B.C].add(this.bib);
   }
-  private build(w: number) { if (this.geos[w]) return this.geos[w]!; const b = body(w), g = new BufferGeometry(); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, b.geo.getAttribute(k)); g.setIndex(b.geo.index); g.setAttribute('color', new BufferAttribute(new Float32Array(b.mat.length * 3), 3)); g.setAttribute('aM', new BufferAttribute(new Float32Array(b.mat.flatMap(m => FEEL[m])), 2)); return (this.geos[w] = g); }
+  private build(w: number) { if (this.geos[w]) return this.geos[w]!; const b = body(w), g = new BufferGeometry(); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, b.geo.getAttribute(k)); g.setIndex(b.geo.index); g.setAttribute('color', new BufferAttribute(new Float32Array(b.mat.length * 3), 3)); g.setAttribute('aM', new BufferAttribute(new Float32Array(b.mat.flatMap(m => FEEL[m])), 2)); for (const k of ['aC1', 'aC2', 'aR']) g.setAttribute(k, new BufferAttribute(new Float32Array(b.mat.length * 3), 3)); return (this.geos[w] = g); }
   /** Clothes: team colours, skin, hair, bib number. */
   dress(L: Look, no: string, key: string) {
     if (this.key === key) return; this.key = key; this.w = L.w ? 1 : 0; const B2 = body(this.w); this.mesh.geometry = this.build(this.w); this.mesh.skeleton.boneInverses.forEach((m, i) => m.copy(B2.inv[i])); this.bib.scale.set(L.w ? 0.84 : 1, L.w ? 0.94 : 1, L.w ? 1.06 : 1.05); const c = (s: string, k = 1) => { const q = new Color(s); return [q.r * k, q.g * k, q.b * k]; }, C: Record<Mat, number[]> = { suit: c(L.c1), suit2: c(L.c2), dark: c(L.c1, 0.05).map((v, i) => v + [0.012, 0.014, 0.022][i]), skin: c(L.skin), hat: L.hat ? c(L.c1) : c(L.hair), hat2: L.hat ? c(L.c2) : c(L.c1), hair: c(L.hair), lens: c('#ff7a2a', 0.8), boot: c('#1b1f26'), ski: c('#22262e'), skiB: c(L.c1), pole: c('#23282f'), wood: c('#7a4a24'), gun: c('#14171c'), glove: c('#15191f'), white: c('#f4f6f8'), beard: L.beard ? c(L.hair, 0.75) : c(L.skin) };
     const col = this.mesh.geometry.getAttribute('color') as BufferAttribute; for (let i = 0; i < B2.mat.length; i++) col.setXYZ(i, ...(C[B2.mat[i]] as V3)); col.needsUpdate = true;
+    const g = this.mesh.geometry, a1 = g.getAttribute('aC1') as BufferAttribute, a2 = g.getAttribute('aC2') as BufferAttribute, a3 = g.getAttribute('aR') as BufferAttribute, cut = [...(L.c1 + L.c2)].reduce((a, z) => (a * 31 + z.charCodeAt(0)) >>> 0, 7) % 4, u = C.suit, v = C.suit2; for (let i = 0; i < B2.mat.length; i++) { a1.setXYZ(i, u[0], u[1], u[2]); a2.setXYZ(i, v[0], v[1], v[2]); a3.setXYZ(i, B2.zone[i], cut, 0); } a1.needsUpdate = a2.needsUpdate = a3.needsUpdate = true;
     const x = this.cv.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128); x.fillStyle = L.c1; x.fillRect(0, 0, 128, 22); x.fillRect(0, 112, 128, 16); x.fillStyle = '#10141a'; x.font = "700 86px 'Barlow Condensed','Arial Narrow',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(no, 64, 70); this.tex.needsUpdate = true; this.mesh.scale.setScalar(L.w ? 0.925 : 1);
   }
   private sw = 0;
@@ -175,6 +205,9 @@ export class Figure {
       v(s ? K.tr : K.tl, t1); if (this.poles) this.set(B.po + s, end, dn.subVectors(t1, end), t2.set(0, 0, 1)); else { const g = new Vector3(x * 0.72, 0.02, P.y < 0.4 ? -0.9 : -0.55); this.set(B.po + s, g, dn.set(0.05 * x, 0, -1), t2.set(0, 1, 0)); } }
     v(K.rp, t1); v(K.ru, t2); this.set(B.ri, t1, dn.copy(t2).negate(), v(K.rf, new Vector3()));
   }
+  /** Where the breath leaves, and where the face looks – both in the space of the athlete. */
+  mouth(t: Vector3) { return t.set(0, 0.09, 0.12).applyMatrix4(this.bones[B.N].matrix).multiplyScalar(this.mesh.scale.x); }
+  gaze(t: Vector3) { return t.setFromMatrixColumn(this.bones[B.N].matrix, 2); }
   /** Poles in the hands, or lying beside the mat. */
   hold(on: boolean) { this.poles = on; }
 }
