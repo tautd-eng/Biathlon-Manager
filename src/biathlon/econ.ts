@@ -78,8 +78,12 @@ export function aiContracts(g: Game, tid: string) {
     if (s <= room(g, tid) && worthOf(g, a.g, proj(g, a, 0, tid)) > s * 0.8) put(g, a, tid, s, n);
   }
 }
+/** Who has to go when nobody is let go by hand: too many under contract, the least useful now and in two years. Never by today's form alone, or a fresh draft pick would be the first. */
+export function surplus(g: Game, tid: string): Athlete[] { const v = (a: Athlete) => proj(g, a, 0, tid) * 0.6 + proj(g, a, 2, tid) * 0.4; return GS.flatMap(x => signed(g, tid, x).sort((p, q) => v(p) - v(q)).slice(SQUAD)); }
+/** What an offer may cost when somebody has to make room for the new one: half of a released salary stays on the books. */
+export const roomWith = (g: Game, tid: string, up?: string) => { const c = up ? g.athletes[up]?.c : undefined; return room(g, tid) + (c ? c.sal * (c.sal > MIN ? 0.5 : 1) : 0); };
 /** Ended contracts leave, squads above six and six are cut, the market opens. */
-export function openMarket(g: Game) { for (const t of TEAMS) { if (t.tid === g.me) for (const x of GS) for (const a of signed(g, t.tid, x).sort((p, q) => lost(p) - lost(q)).slice(SQUAD)) release(g, a.id); for (const a of expiring(g, t.tid)) { a.fa = { s: Y(g), tid: t.tid }; a.tid = null; a.c = undefined; if (g.req) delete g.req[a.id]; a.res = a.down = false; } for (const a of squad(g, t.tid)) if (a.c) delete a.c.rk; } g.phase = 'market'; g.wave = 1; g.bids = []; g.offers = []; g.block = (g.block ?? []).filter(k => g.athletes[k]?.tid === g.me); }
+export function openMarket(g: Game) { for (const t of TEAMS) { if (t.tid === g.me) for (const a of surplus(g, t.tid)) release(g, a.id); for (const a of expiring(g, t.tid)) { a.fa = { s: Y(g), tid: t.tid }; a.tid = null; a.c = undefined; if (g.req) delete g.req[a.id]; a.res = a.down = false; } for (const a of squad(g, t.tid)) if (a.c) delete a.c.rk; } g.phase = 'market'; g.wave = 1; g.bids = []; g.offers = []; g.block = (g.block ?? []).filter(k => g.athletes[k]?.tid === g.me); }
 export const WAVES = 3;
 /** How far below his price an athlete goes as the summer passes. */
 export const softer = (w: number) => [1, 0.85, 0.7, 0.5][w - 1] ?? 0.5;
@@ -104,7 +108,7 @@ export function runWave(g: Game, auto = false) {
     for (const id of [...new Set(g.bids.map(b => b.id))].sort((p, q) => lost(g.athletes[p]) - lost(g.athletes[q]))) {
       const a = g.athletes[id]; if (a.tid) continue;
       const ok = g.bids.filter(b => b.id === id && b.sal >= floorAsk(g, a, b.n) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= room(g, b.tid) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.12 * ranks.indexOf(b.tid) / TEAMS.length + (a.fa?.s === Y(g) && a.fa.tid === b.tid ? 0.04 : 0) + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
-      if (!ok.length) { if (mine) g.log.push(`${name(a)} turned your offer down.`); continue; }
+      if (!ok.length) { if (mine) g.log.push(`${name(a)} turned your offer down.`); continue; } if (ok[0].b.tid === g.me && ok[0].b.up) g.log.push(`${name(g.athletes[ok[0].b.up])} makes room and leaves ${TEAMS.find(t => t.tid === g.me)!.name}.`);
       const { b } = ok[0]; if (b.up) release(g, b.up); put(g, a, b.tid, b.sal, b.n);
       if (mine || a.g && lost(a) < 32) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`);
     }
