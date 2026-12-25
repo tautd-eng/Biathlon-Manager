@@ -183,3 +183,4 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 
 @media(max-height:500px) and (orientation:landscape){.live{grid-template-rows:auto calc(100dvh - 46px) auto auto}.live header{padding:3px 12px!important;min-height:46px}.live header p{display:none}.live header h2{font-size:20px}.live header .x2{min-height:34px;padding:4px 14px}.live .stage{min-height:0}}
 .paused{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:74px;height:74px;border-radius:50%;background:#0a111bcc;color:#fff;display:grid;place-items:center;font-size:26px;letter-spacing:-6px;padding-right:6px;pointer-events:none}
+.tvb .lnk,.shoot .lnk,.clk strong,.shotv h4 strong{padding-right:4px}
