@@ -51,9 +51,10 @@ export function liveOf(r: Done, g: Game): Live {
     const lg = (x as any).legs as string[] | undefined, start = order ? order.get(x.id)! * 30 : x.start, segs: Seg[] = [], cp: number[] = [], at: number[] = [], ath = lg ? g.athletes[lg[0]] : g.athletes[x.id], det = dets.get(x)!;
     let t = start, plus = order ? -start : 0, li = 0, ri = 0;
     for (let q = 0; q < legs; q++) { const a = lg ? g.athletes[lg[q]] : ath, pen = penalty(d, a?.g ?? g0); for (let i = 0; i < per; i++) {
-      const mid = mids[li], T = det.l[li++]; const ev = x.d?.e?.find(z => z.i === li - 1 && ['fall', 'pole', 'wall'].includes(z.k)), sg: Seg = { k: 'ski', t0: t, t1: t + T, lap: i, leg: q, stage: -1, n: 0, mid, inc: ev && { ...ev, at: ev.k === 'fall' ? descent(course, ev.u) : ev.u } }; segs.push(sg); for (const p of POS) { const y = tAt(sg, p, course); cp.push(y + plus); at.push(y); } t += T;
+      const last = q === legs - 1 && i === per - 1, mid = mids[li]; let T = det.l[li++]; if (last && Math.abs(x.t - t - T - plus) < 1) T = x.t - t - plus;   // laps are kept to a tenth: the last one takes up the rounding, or a photo finish could turn round
+      const ev = x.d?.e?.find(z => z.i === li - 1 && ['fall', 'pole', 'wall'].includes(z.k)), sg: Seg = { k: 'ski', t0: t, t1: t + T, lap: i, leg: q, stage: -1, n: 0, mid, inc: ev && { ...ev, at: ev.k === 'fall' ? descent(course, ev.u) : ev.u } }; segs.push(sg); for (const p of POS) { const y = tAt(sg, p, course); cp.push(y + plus); at.push(y); } t += T;
       if (i < per - 1) { const R = det.r[ri], m = x.miss[ri], st = ri++, ev2 = x.d?.e?.find(z => z.i === st && ['gun', 'cross', 'nerve'].includes(z.k)); segs.push({ k: 'range', t0: t, t1: t + R, lap: i, leg: q, stage: st, n: m, mid: 0, inc: ev2 && { ...ev2, at: 0 } }); t += R; if (m && add) plus += m * pen; else if (m) { segs.push({ k: 'loop', t0: t, t1: t + m * pen, lap: i, leg: q, stage: st, n: m, mid: 0 }); t += m * pen; } }
-      cp.push(t + plus); at.push(t);
+      cp.push(last && Math.abs(x.t - t - plus) < 1e-6 ? x.t : t + plus); at.push(t);
     } }
     if (x.d) (x as any).shots = x.d.s; else (x as any).shots = det.s;
     return { x, bib: order ? order.get(x.id)! + 1 : d === 'PU' ? 0 : x.rank, start, end: t, segs, cp, at, who: lg ?? [x.id] } as Racer;
