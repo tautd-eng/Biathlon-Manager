@@ -90,7 +90,7 @@ let signs: HTMLCanvasElement | null = null;
 // and their crests, eight to a row
 const CREST: { value: Texture | null } = { value: null }; let crests: HTMLCanvasElement | null = null; const worn: string[] = [];
 function badgeOf(b: Brand, i: number) {
-  const key = [b.color, b.color2, b.em, b.fr].join(); if (worn[i] === key) return; worn[i] = key; if (!crests) { crests = document.createElement('canvas'); crests.width = 1024; crests.height = 512; CREST.value = new CanvasTexture(crests); CREST.value.colorSpace = SRGBColorSpace; CREST.value.anisotropy = 4; }
+  const key = [b.color, b.color2, b.em, b.fr, b.or].join(); if (worn[i] === key) return; worn[i] = key; if (!crests) { crests = document.createElement('canvas'); crests.width = 1024; crests.height = 512; CREST.value = new CanvasTexture(crests); CREST.value.colorSpace = SRGBColorSpace; CREST.value.anisotropy = 4; }
   crestPicture(b, 128).then(p => { if (worn[i] !== key) return; const c = crests!.getContext('2d')!, x = (i % 8) * 128, y = (i >> 3) * 128; c.clearRect(x, y, 128, 128); c.drawImage(p, x + 3, y + 3, 122, 122); CREST.value!.needsUpdate = true; }).catch(() => {});
 }
 function plate(name: string) {

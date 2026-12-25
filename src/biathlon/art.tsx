@@ -54,7 +54,7 @@ export const Emblem = memo(function Emblem({ tid, size = 22, look }: { tid?: str
   const t = look ?? TD[tid!]; if (!t) return null; const a = t.color, b = t.color2, la = lum(a), lb = lum(b), far = Math.abs(la - lb) > 0.24, m0 = far ? b : la > 0.55 ? '#1a2029' : '#ffffff', lm = lum(m0), m = lm > 0.86 ? shade(m0, 0.88) : m0;
   // mark, its shadow side, highlights, and the dark lines
   const ink = { m, s: lm < 0.2 ? mix(m0, '#ffffff', 0.28) : shade(m, 0.72), w: la > 0.8 ? mix(m, '#ffffff', 0.55) : '#ffffff', k: la > 0.55 ? '#1a2029' : shade(a, 0.38) };
-  return <Crest a={a} b={b} deep={shade(a, 0.42)} ink={ink} em={t.em} fr={t.fr ?? 0} size={size} />;
+  return <Crest a={a} b={b} deep={shade(a, 0.42)} ink={ink} em={t.em} fr={t.fr ?? 0} or={t.or} size={size} />;
 });
 
 /** A crest as a picture, for suits and flags. */
