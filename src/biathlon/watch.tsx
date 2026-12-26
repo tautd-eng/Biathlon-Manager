@@ -18,18 +18,18 @@ import { Emblem, Face, Flag } from './art';
 import { type Pass, arrivals, near, passesOf, photos, telling } from './passes';
 import { opens, Final, Groups, OPEN, Opening, PARTS, Strap, Swipe, air, gust } from './tv';
 import { BibMark, LV, Nav, Seg, TD, day, nth, title } from './ui';
-const SPEED = [1, 2, 4, 8, 15, 60], ZOOM: Record<number, number> = { 1: 92, 2: 86, 4: 78, 8: 68, 15: 56, 60: 38 };
+export const SPEED = [1, 2, 4, 8, 15, 60], ZOOM: Record<number, number> = { 1: 92, 2: 86, 4: 78, 8: 68, 15: 56, 60: 38 };
 /** How the viewer likes to watch: the speeds on the course and at the range, and the teams the director follows. Kept in this browser. */
-interface Taste { ski: number; shoot: number; eye: string[] }
-const taste = ((): Taste => { const d: Taste = { ski: 4, shoot: 2, eye: [] }; try { const v = JSON.parse(localStorage.getItem('biathlon-watch') ?? '{}'); return { ski: SPEED.includes(v.ski) ? v.ski : d.ski, shoot: SPEED.includes(v.shoot) ? v.shoot : d.shoot, eye: Array.isArray(v.eye) ? v.eye.filter((t: string) => TD[t]) : [] }; } catch { return d; } })();
-const keepTaste = (v: Partial<Taste>) => { Object.assign(taste, v); try { localStorage.setItem('biathlon-watch', JSON.stringify(taste)); } catch { /* only until the page is closed */ } };
+export interface Taste { ski: number; shoot: number; eye: string[] }
+export const taste = ((): Taste => { const d: Taste = { ski: 4, shoot: 2, eye: [] }; try { const v = JSON.parse(localStorage.getItem('biathlon-watch') ?? '{}'); return { ski: SPEED.includes(v.ski) ? v.ski : d.ski, shoot: SPEED.includes(v.shoot) ? v.shoot : d.shoot, eye: Array.isArray(v.eye) ? v.eye.filter((t: string) => TD[t]) : [] }; } catch { return d; } })();
+export const keepTaste = (v: Partial<Taste>) => { Object.assign(taste, v); try { localStorage.setItem('biathlon-watch', JSON.stringify(taste)); } catch { /* only until the page is closed */ } };
 const marks = new Map<string, number>();   // where a race was left, until the page is closed
 const sec = (x: number) => (x < 60 ? x.toFixed(1) : fmt(x));
 interface Ev { p?: Pass; t: number; q: Racer; text: string; k?: 'good' | 'pass'; bad?: boolean }
 /** live: the result is still secret; done() is called when the race is over (or its end is asked for). */
 export function Watch({ r, g, close, live, done }: { r: Done; g: Game; close: () => void; live?: boolean; done?: () => void }) {
   const nav = useContext(Nav), key = `${g.season}:${r.def.n}`, L = useMemo(() => liveOf(r, g), [r]), course = useMemo(() => courseOf(r.def.place, L.lapM), [L]), rel = L.legs > 1, by = useMemo(() => new Map(L.racers.map(q => [q.x.id, q])), [L]);
-  const t = useRef(live ? marks.get(key) ?? opens(L.legs > 1) : L.t0), [, tick] = useState(0), [speed, setSpeed0] = useState(taste.ski), [shoot, setShoot0] = useState(taste.shoot), [eye, setEye0] = useState(taste.eye), [pick, setPick] = useState(false), [on, setOn] = useState(true), [cam, setCam] = useState('auto'), box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), gl = useRef<HTMLCanvasElement>(null), stride = useRef(0), S = useRef({ speed, ski: speed, shoot, on, cam }); S.current = { speed: S.current.speed, ski: speed, shoot, on, cam };
+  const t = useRef(live ? marks.get(key) ?? opens(true) : L.t0), [, tick] = useState(0), [speed, setSpeed0] = useState(taste.ski), [shoot, setShoot0] = useState(taste.shoot), [eye, setEye0] = useState(taste.eye), [pick, setPick] = useState(false), [on, setOn] = useState(true), [cam, setCam] = useState('auto'), box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), gl = useRef<HTMLCanvasElement>(null), stride = useRef(0), S = useRef({ speed, ski: speed, shoot, on, cam }); S.current = { speed: S.current.speed, ski: speed, shoot, on, cam };
   // from ×15 on the range goes along, so that one tap is enough to run through a race; back at a slower speed it has its own again
   const setSpeed = (v: number) => { setSpeed0(v); const s = v >= 15 ? v : shoot >= 15 ? 2 : shoot; setShoot0(s); keepTaste(v >= 15 ? {} : { ski: v, shoot: s }); }, setShoot = (v: number) => { setShoot0(v); if (v < 15) keepTaste({ shoot: v }); }, setEye = (v: string[]) => { setEye0(v); keepTaste({ eye: v }); since.current = 0; };
   const eyes = useMemo(() => new Set(eye), [eye]), eyeR = useRef(eyes); eyeR.current = eyes; const eyeQ = (q: Racer) => eyeR.current.has(q.x.tid ?? q.x.id), E = () => eyeR.current.size > 0 && L.racers.some(eyeQ), own = (q: Racer) => (E() ? eyeQ(q) : q.x.tid === g.me);

@@ -7,13 +7,14 @@ import { type Brand, ROUNDS, SQUAD, START, TEAMS, wear } from './teams';
 import { callMe, moveUp, type Sheet, lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf, gainOf } from './staff';
 import { group } from './bibs';
+import { odds } from './odds';
 import { pack, season } from './figures';
 import { carry, settle, summer } from './progress';
 import { type Plan, styleOf, takeStock } from './office';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
 import { Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
 export type { Lvl, RaceDef };
-export interface Done { def: RaceDef; rows: Row[]; cond: Cond }
+export interface Done { def: RaceDef; rows: Row[]; cond: Cond; /** the order on the start list, where the rules set it */ grid?: string[]; /** the prediction before the race: the favourites and their chance to win (%) */ odds?: [string, number][] }
 export interface Pick { n: number; round: number; tid: string; orig: string; id?: string; /** his place on our scouts' board when he was taken */ v?: number }
 export type Kind = 'trade' | 'health' | 'win' | 'sign' | 'retire' | 'draft' | 'award';
 export interface News { k: Kind; t: string; id?: string; tid?: string | null; big?: boolean; d: string; n: number }
@@ -136,6 +137,17 @@ export function teamTable(g: Game, cup = '') {
     for (const x of r.rows) { const q = p[x.tid!]; if (!q) continue; n[x.tid!] = (n[x.tid!] ?? 0) + 1; if (n[x.tid!] <= 3) q.pts += rel ? relayPoints(x.rank) : pointsFor(x.rank); if (x.rank === 1) q.wins++; if (x.rank <= 3) q.pod++; } }
   return Object.values(p).sort((a, b) => b.pts - a.pts);
 }
+/** What one race brought: the points of the teams, and whose points they were. Only World Cup races bring any. */
+export function racePoints(r: Done): { tid: string; pts: number; by: { id: string; pts: number }[] }[] {
+  if (r.def.lvl !== 'WC') return []; const rel = !!DISC[r.def.d].rel, m = new Map<string, { tid: string; pts: number; by: { id: string; pts: number }[] }>();
+  for (const x of r.rows) { if (!x.tid) continue; const t = m.get(x.tid) ?? { tid: x.tid, pts: 0, by: [] }; m.set(x.tid, t); const p = rel ? relayPoints(x.rank) : pointsFor(x.rank); if (t.by.length < 3) { t.by.push({ id: x.id, pts: p }); t.pts += p; } }
+  return [...m.values()].sort((a, b) => b.pts - a.pts);
+}
+/** The standings right before and right after a race of this season: place and points. */
+export function around(g: Game, r: Done) {
+  const i = g.done.findIndex(z => z.def.n === r.def.n), was = { ...g, done: i < 0 ? g.done : g.done.slice(0, i) }, now = { ...g, done: [...was.done, r] }, T = (q: Game) => new Map(teamTable(q).map((t, k) => [t.tid, { at: k + 1, pts: t.pts }])), A = (q: Game) => new Map(r.def.g === 'X' ? [] : totals(q, 'WC', r.def.g as G).map((t, k) => [t.id, { at: k + 1, pts: t.pts }]));
+  return { first: !was.done.some(z => z.def.lvl === 'WC'), teams: [T(was), T(now)], people: [A(was), A(now)] };
+}
 const major = (def: RaceDef) => def.lvl === 'WCH' || def.lvl === 'OG';
 /** Who has already raced on the day of this race: nobody races twice on one day. The World Team Challenge is one event of two parts. */
 export function busy(g: Game, d: RaceDef): Set<string> { const s = new Set<string>(); if (d.lvl === 'STAR') return s; for (let i = g.done.length - 1; i >= 0 && g.done[i].def.date === d.date; i--) if (g.done[i].def.lvl !== 'STAR' && g.done[i].def.n !== d.n) for (const x of g.done[i].rows) for (const id of ((x as any).legs as string[] | undefined) ?? [x.id]) s.add(id); return s; }
@@ -151,6 +163,24 @@ export function arrive(g: Game): Athlete[] {
   const C = cal(g); while (g.phase === 'season' && C[g.next]?.lvl === 'IBU') runNext(g); const d = C[g.next]; if (!d || g.phase !== 'season' || begun(g, d)) return [];
   const had = GS.flatMap(x => starters(g, g.me, x)); withRng(g, rng => newEvent(g, d, rng)); g.at = atOf(g, d); return had.filter(a => ill(g, a) && a.tid === g.me && (d.g === 'X' || cal(g).some(z => z.ev === d.ev && (z.g === a.g || z.g === 'X'))));
 }
+/** One line of a start list: an athlete, or a team with its legs. gap: seconds behind the first starter. */
+export interface Entry { id: string; tid: string | null; gap: number; legs: Athlete[] }
+/** Who starts in a race, in the order of the start list: by bib with single starts, by the gaps in a pursuit, by the standings otherwise. */
+export function entries(g: Game, def: RaceDef): Entry[] {
+  if (DISC[def.d].rel) {
+    const no = busy(g, def), rank = new Map(teamTable(g).map((t, i) => [t.tid, i]));   // relays are always between the teams, at championships too
+    return TEAMS.map(({ tid }) => ({ id: tid, tid, gap: 0, legs: (tid === g.me ? mySide(g, def) : side(GS.flatMap(x => starters(g, tid, x)).filter(a => !no.has(a.id)), def.d, def.g) ?? side(GS.flatMap(x => squad(g, tid, x)).filter(a => !ill(g, a) && !no.has(a.id)), def.d, def.g))! })).filter(x => x.legs).sort((a, b) => (rank.get(a.tid) ?? 99) - (rank.get(b.tid) ?? 99));
+  }
+  let f = field(g, def), gaps: Record<string, number> = {};
+  if (def.d === 'PU') { const sp = [...g.done].reverse().find(r => r.def.ev === def.ev && r.def.g === def.g && r.def.d === 'SP')!; gaps = Object.fromEntries(sp.rows.slice(0, 60).map(x => [x.id, x.t - sp.rows[0].t])); f = f.filter(a => a.id in gaps).sort((a, b) => gaps[a.id] - gaps[b.id]); }
+  else if (def.d === 'MS') { const pos = new Map(totals(g, def.lvl === 'IBU' ? 'IBU' : 'WC', def.g as G).map((x, i) => [x.id, i])); f = [...f].sort((a, b) => (pos.get(a.id) ?? 999) - (pos.get(b.id) ?? 999) || lost(a) - lost(b)).slice(0, def.lvl === 'IBU' ? 60 : 30); }
+  else if (def.lvl !== 'IBU') f = [...f].sort((a, b) => drawn(g, def, a.id) - drawn(g, def, b.id));
+  return f.map(a => ({ id: a.id, tid: a.tid, gap: gaps[a.id] ?? 0, legs: [a] }));
+}
+/** The draw of the start numbers for single starts: the smaller, the earlier. */
+export const drawn = (g: Game, def: RaceDef, id: string) => hash(`${def.place}${def.n}${g.season}${id}`);
+/** Has the event of this race begun? Before it does, somebody may still fall ill. */
+export const settled = (g: Game, d: RaceDef) => begun(g, d);
 export function runNext(g: Game): Done | null {
   const C = cal(g), def = C[g.next]; if (!def || g.phase !== 'season') return null;
   const show = def.lvl === 'STAR'; if (def.d === 'TM') shootOut(g);
@@ -160,26 +190,22 @@ export function runNext(g: Game): Done | null {
     if (def.lvl !== 'IBU') for (const a of live(g)) if (a.tid !== g.me) { const h = hash(`${a.id}${g.season}${def.n}tempo`), t = h < 0.55 ? (['S', 'N', 'F'] as const).reduce((p, q) => (stageCost(a, def.d, q) < stageCost(a, def.d, p) ? q : p)) : 'N'; if (t === 'N') delete a.tac; else a.tac = t; }
     for (const a of squad(g, g.me)) { const t = g.tacs?.[def.d + a.id]; if (t) a.tac = t; else delete a.tac; }
     const cond = weather(rng); if (show) { cond.wind *= 0.12; cond.pace = 1; } const venue = { place: def.place, nat: def.nat, season: g.season, big: major(def) }; let rows: Row[];
+    const es = show ? [] : entries(g, def), top = show || def.lvl === 'IBU' ? undefined : odds(g, def, es).slice(0, 5).map(o => [o.id, Math.round(o.win * 100)] as [string, number]);
     // the wax cabins do not hit it equally well every day
     const wax = new Map(TEAMS.map(t => [t.tid, 0.0018 * rng.normal() - 0.0009 * (starsOf(g, t.tid, 'wax') - 2.6)])), base = new Map<Athlete, number>();
     if (def.lvl !== 'IBU' && !show) for (const a of live(g)) if (a.tid) { base.set(a, a.form ?? 0); a.form = (a.form ?? 0) + wax.get(a.tid)!; }
     if (show) { const first = def.d === 'TP' ? races(g)[0] : undefined, g0 = first && Object.fromEntries(first.rows.map(r => [r.id, Math.min(45, +(r.t - first.rows[0].t).toFixed(1))])); rows = relay(pairLegs(g), def.d, rng, cond, venue, g0); }   // whoever is further behind starts together after 45 seconds
     else if (DISC[def.d].rel) {
-      const by: Record<string, Athlete[]> = {}, no = busy(g, def);
-      for (const t of TEAMS)   // relays are always between the teams, at championships too
-        by[t.tid] = GS.flatMap(x => starters(g, t.tid, x)).filter(a => !no.has(a.id));
-      const sides = Object.entries(by).map(([tid, xs]) => ({ tid, legs: (tid === g.me ? mySide(g, def) : side(xs, def.d, def.g) ?? side(GS.flatMap(x => squad(g, tid, x)).filter(a => !ill(g, a) && !no.has(a.id)), def.d, def.g))! })).filter(x => x.legs);
+      const at = new Map(TEAMS.map((t, i) => [t.tid, i])), sides = es.map(e => ({ tid: e.id, legs: e.legs })).sort((x, y) => at.get(x.tid)! - at.get(y.tid)!);
       rows = relay(sides, def.d, rng, cond, venue); for (const s of sides) for (const a of new Set(s.legs)) a.starts++;
     } else {
-      let f = field(g, def), gaps: Record<string, number> | undefined;
-      if (def.d === 'PU') { const sp = [...g.done].reverse().find(r => r.def.ev === def.ev && r.def.g === def.g && r.def.d === 'SP')!; gaps = Object.fromEntries(sp.rows.slice(0, 60).map(x => [x.id, x.t - sp.rows[0].t])); f = f.filter(a => a.id in gaps!); }
-      if (def.d === 'MS') { const pos = new Map(totals(g, def.lvl === 'IBU' ? 'IBU' : 'WC', def.g as G).map((x, i) => [x.id, i])); f = [...f].sort((a, b) => (pos.get(a.id) ?? 999) - (pos.get(b.id) ?? 999) || lost(a) - lost(b)).slice(0, def.lvl === 'IBU' ? 60 : 30); }
+      const f = es.map(e => e.legs[0]), gaps = def.d === 'PU' ? Object.fromEntries(es.map(e => [e.id, e.gap])) : undefined;
       rows = solo(f, def.d, rng, cond, gaps, venue); for (const a of f) a.starts++;
     }
     if (def.lvl !== 'IBU' && !DISC[def.d].rel) { const w = g.athletes[rows[0].id], had = w.car.some(c => c.wins) || g.done.some(r => r.def.lvl === 'WC' && r.rows[0].id === w.id); if (major(def)) tell(g, 'win', `${name(w)} wins ${def.lvl === 'OG' ? 'Olympic' : 'World Championship'} gold in the ${DISC[def.d].name}.`, { id: w.id, tid: w.tid, big: w.tid === g.me }); else if (!had && g.past.length + (def.date > `${g.season}` ? 1 : 0) > 0 || w.tid === g.me) tell(g, 'win', `${name(w)} wins the ${DISC[def.d].name} in ${def.place}${!had && g.past.length ? ', a first World Cup win' : ''}.`, { id: w.id, tid: w.tid, big: w.tid === g.me }); }
     for (const [a, f] of base) a.form = f;
     if (def.lvl === 'IBU') for (const x of rows) delete x.d; else for (const r of g.done.slice(0, -24)) if (r.rows[0].d) for (const x of r.rows) delete x.d;   // details of the latest races only
-    const done = { def, rows, cond }; g.done.push(done); g.next++; if (def.d === 'TP') honour(g); if (g.next >= C.length) finish(g); return done;
+    const done: Done = { def, rows, cond, ...(top && { odds: top }), ...(def.lvl !== 'IBU' && (def.d === 'MS' || DISC[def.d].rel) && !show && { grid: es.map(e => e.id) }) }; g.done.push(done); g.next++; if (def.d === 'TP') honour(g); if (g.next >= C.length) finish(g); return done;
   });
 }
 // ------------------------------------------------------------------ the summer

@@ -3,7 +3,7 @@ import { Athlete, G, ageOf } from './model';
 import { DISC, pairs, Tempo, stageCost } from './race';
 import { Game, mySide, nextMain, squad, starters, totals, ill, name, qualified } from './game';
 import { invited } from './star';
-import { err } from './lineup';
+import { err } from './odds';
 import { Face } from './art';
 import { GS, Open, Nm } from './ui';
 type Act = (f?: () => void) => void;

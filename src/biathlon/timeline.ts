@@ -70,7 +70,8 @@ export function liveOf(r: Done, g: Game): Live {
     if (x.d) (x as any).shots = x.d.s; else (x as any).shots = det.s;
     return { x, bib: order ? order.get(x.id)! + 1 : chase(d) ? 0 : x.rank, start, end: t, segs, cp, at, who: lg ?? [x.id] } as Racer;
   });
-  if (!order) [...racers].sort((a, b) => a.start - b.start || hash(a.x.id) - hash(b.x.id)).forEach((q, i) => { q.bib = i + 1; });
+  const grid = r.grid && new Map(r.grid.map((id, i) => [id, i]));   // mass starts and relays: the numbers follow the standings
+  if (!order) [...racers].sort((a, b) => a.start - b.start || (grid?.get(a.x.id) ?? 0) - (grid?.get(b.x.id) ?? 0) || hash(a.x.id) - hash(b.x.id)).forEach((q, i) => { q.bib = i + 1; });
   // lanes as in the rules: by bib number at the first shooting of a mass start or relay, afterwards in the order of arrival; the first free one with single starts
   if (interval) { const free = Array(31).fill(-1e9); racers.flatMap(q => q.segs.filter(s => s.k === 'range')).sort((p, q) => p.t0 - q.t0).forEach(s => { let l = 1; while (l < 30 && free[l] > s.t0) l++; s.lane = l; free[l] = s.t1 + 4; }); }   // the first free one, they stand close together
   else for (let st = 0; st < (per - 1) * legs; st++) racers.map(q => [q, q.segs.find(s => s.k === 'range' && s.stage === st)!] as const).filter(z => z[1]).sort((a, b) => a[1].t0 - b[1].t0).forEach(([q, s], i) => { s.lane = st === 0 && !chase(d) ? ((q.bib - 1) % 30) + 1 : (i % 30) + 1; });

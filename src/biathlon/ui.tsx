@@ -1,5 +1,5 @@
 // Shared pieces of the interface.
-import { createContext, useContext, useState } from 'react';
+import { useEffect, createContext, useContext, useState } from 'react';
 import { BIB, type Bib, bibText } from './bibs';
 import { Athlete, G, ageOf, lost, ovr, rangeR, shotR, skiR } from './model';
 import { DISC } from './race';
@@ -37,9 +37,12 @@ const COLS: Record<string, [string, (a: Athlete, g: Game) => number]> = {
 /** The bib of a leader as a small mark. */
 export const BibMark = ({ k, big }: { k?: Bib; big?: boolean }) => (k ? <i className={'bibm' + (big ? ' big' : '')} role="img" title={bibText(k)} aria-label={bibText(k)} style={{ background: k.length > 1 ? `linear-gradient(90deg,${[...k].flatMap((z, i) => [`${BIB[z][0]} ${(i / k.length) * 100}%`, `${BIB[z][0]} ${((i + 1) / k.length) * 100}%`]).join(',')})` : BIB[k][0] }} /> : null);
 /** Like useState, but a page opened again stands where it was left. */
-const KEPT = new Map<string, unknown>();
-export function useKept<T>(key: string, init: T) { const [v, set] = useState<T>(() => (KEPT.has(key) ? (KEPT.get(key) as T) : init)); return [v, (x: any) => { KEPT.set(key, x); set(x); }] as [T, (x: any) => void]; }
-export const forget = () => KEPT.clear();
+const KEPT = new Map<string, unknown>(), KEEPERS = new Set<() => void>();
+/** The tabs inside a page: changing one is a step, and the back button takes it back. Filters and sorting are not. */
+const STEPS = ['sd.w', 'sd.d', 'te.w', 'ra.w', 'hi.w', 'hi.tb', 'hi.t', 'st.l', 'st.d', 'tr.pg', 'ib.w', 'ca.w', 're.st', 'su.of']; export const stepped = { f: () => {} };
+export const steps = () => STEPS.map(k => [k, KEPT.get(k)] as [string, unknown]).filter(x => x[1] !== undefined), stepBack = (xs: [string, unknown][]) => { for (const k of STEPS) KEPT.delete(k); for (const [k, v] of xs) KEPT.set(k, v); KEEPERS.forEach(f => f()); };
+export function useKept<T>(key: string, init: T) { const [v, set] = useState<T>(() => (KEPT.has(key) ? (KEPT.get(key) as T) : init)); useEffect(() => { const f = () => set(KEPT.has(key) ? (KEPT.get(key) as T) : init); KEEPERS.add(f); return () => { KEEPERS.delete(f); }; }, [key]); return [v, (x: any) => { if (Object.is(x, v)) return; KEPT.set(key, x); set(x); if (STEPS.includes(key)) stepped.f(); }] as [T, (x: any) => void]; }
+export const forget = () => KEPT.clear(), preset = (key: string, v: unknown) => { KEPT.set(key, v); };
 /** act: an extra column with buttons or a status */
 export function List({ xs, g, open, act, sex, money, team, limit = 40 }: { xs: Athlete[]; g: Game; open: Open; act?: (a: Athlete) => any; sex?: boolean; money?: boolean; team?: boolean; limit?: number }) {
   const [by, setBy] = useState('ovr'), [all, setAll] = useState(false), cols = ['age', 'ovr', 'pot', 'ski', 'prone', 'stand', 'range', ...(money ? ['sal', 'exp'] : [])], dir = by === 'age' ? 1 : -1;

@@ -1,8 +1,9 @@
 // Before a race: which four of the six start, and which two race the IBU Cup.
 import { useState } from 'react';
 import { Athlete, G, REAL, ageOf, ovr, shotR, skiR } from './model';
-import { DISC, expected, pairs } from './race';
+import { DISC, pairs } from './race';
 import { BIB } from './bibs';
+import { guess } from './odds';
 import { Face, Flag } from './art';
 import { Game, RaceDef, busy, cal, hash, ill, mySide, name, nextMain, side, qualified, squad, starters, swapPlaces } from './game';
 import { Card, GS, Open, gName, title } from './ui';
@@ -11,10 +12,6 @@ type Act = (f?: () => void) => void;
 export const chooses = (g: Game) => { const d = nextMain(g); return g.phase === 'season' && !!d && d.lvl !== 'STAR'; };
 export const willStart = (g: Game) => { const d = nextMain(g)!; if (DISC[d.d].rel) return [...new Set(mySide(g, d) ?? [])]; return sexes(g).flatMap(x => starters(g, g.me, x)).filter(a => !qualified(g, a, d)); };
 export const sexes = (g: Game): G[] => { const d = nextMain(g)!; return d.g === 'X' ? GS : [d.g as G]; };
-/** About normal, always the same for the same words. */
-export const err = (k: string) => (hash(k + 'a') + hash(k + 'b') + hash(k + 'c') - 1.5) * 2;
-/** What the coaches expect. They misjudge everybody a little all season, less once he has raced a lot, and nobody knows who has a good week. */
-export const guess = (g: Game, a: Athlete, d: RaceDef) => { const km = DISC[d.d].km[a.g] * REAL.perKm[a.g]; return expected(a, d.d, d.place, g.season, 'N') + km * (0.018 * (1.25 - 0.6 * Math.min(1, a.starts / 25)) * err(`eye${g.season}${a.id}`) + 0.02 * err(`week${g.season}${d.ev}${a.id}`)); };
 /** The six of this gender by the coaches' guess: seconds behind the one they rate quickest. */
 export function outlook(g: Game, x: G) {
   const d = nextMain(g)!, q = squad(g, g.me, x), t = q.map(a => guess(g, a, d)), lo = Math.min(...t);

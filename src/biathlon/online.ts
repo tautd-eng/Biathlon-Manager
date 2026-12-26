@@ -70,6 +70,8 @@ let wait: { g: Game; m: Slot } | null = null, timer: ReturnType<typeof setTimeou
 const flush = () => { clearTimeout(timer); timer = undefined; const w = wait; wait = null; if (!w || state.off) return; sent = Date.now(); busy = busy.then(() => send(w.g, w.m)); };
 onSave((g, m) => { if (!place() && !inClaude) return; if (state.newer?.sid === m.sid) return; wait = { g, m }; timer ??= setTimeout(flush, Math.max(1500, (inClaude ? 45000 : 25000) - (Date.now() - sent))); });
 if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => { if (document.hidden && wait) flush(); }); addEventListener('online', () => { if (wait) flush(); }); }
+/** Has this device its own steps that never went online? */
+export const ahead = (m: Slot) => m.at !== seen[m.sid];
 /** Now, not in half a minute. */
 export async function sendNow(g: Game) { await saveGame(g); await ready; flush(); await busy; }
 /** Brings an online game here and opens it. */
