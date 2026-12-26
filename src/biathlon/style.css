@@ -305,3 +305,5 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 .negs{display:grid;gap:10px}.neg1{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:12px 24px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--sunk)}.neg1 .who{text-align:left}.neg1 .who small{display:block;color:var(--mut);line-height:1.35;white-space:normal}.neg1 p{margin:0}
 @media(max-width:760px){.neg1{grid-template-columns:minmax(0,1fr)}.rlt .sm{padding:3px 8px}.rlt td .who>svg:last-child,.rlt td .who>.flag{display:none}}
 @media(max-width:760px){.rlt .who small.dim{display:block;font-size:12px}.rlt .who{gap:6px}.rlt td,.rlt th{padding-inline:3px!important}.rlt .who strong{display:block;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.oneday{border-left:3px solid var(--gold);padding:6px 12px;margin:10px 0;background:var(--sunk);border-radius:0 8px 8px 0}
+@media(max-width:760px){.rlt .rtd{display:block;white-space:normal;width:44px;margin-left:auto;font-size:12.5px;line-height:1.15}}

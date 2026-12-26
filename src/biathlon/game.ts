@@ -137,7 +137,10 @@ export function teamTable(g: Game, cup = '') {
   return Object.values(p).sort((a, b) => b.pts - a.pts);
 }
 const major = (def: RaceDef) => def.lvl === 'WCH' || def.lvl === 'OG';
-function field(g: Game, def: RaceDef): Athlete[] {
+/** Who has already raced on the day of this race: nobody races twice on one day. The World Team Challenge is one event of two parts. */
+export function busy(g: Game, d: RaceDef): Set<string> { const s = new Set<string>(); if (d.lvl === 'STAR') return s; for (let i = g.done.length - 1; i >= 0 && g.done[i].def.date === d.date; i--) if (g.done[i].def.lvl !== 'STAR' && g.done[i].def.n !== d.n) for (const x of g.done[i].rows) for (const id of ((x as any).legs as string[] | undefined) ?? [x.id]) s.add(id); return s; }
+function field(g: Game, def: RaceDef): Athlete[] { const no = busy(g, def); return field0(g, def).filter(a => !no.has(a.id)); }
+function field0(g: Game, def: RaceDef): Athlete[] {
   const x = def.g as G;
   if (def.lvl === 'IBU') return live(g).filter(a => a.g === x && (!a.tid || (a.res && !ill(g, a) && !covering(g, a))));
   return TEAMS.flatMap(t => starters(g, t.tid, x));   // World Championships and Olympic Games too: always the teams
@@ -162,10 +165,10 @@ export function runNext(g: Game): Done | null {
     if (def.lvl !== 'IBU' && !show) for (const a of live(g)) if (a.tid) { base.set(a, a.form ?? 0); a.form = (a.form ?? 0) + wax.get(a.tid)!; }
     if (show) { const first = def.d === 'TP' ? races(g)[0] : undefined, g0 = first && Object.fromEntries(first.rows.map(r => [r.id, Math.min(45, +(r.t - first.rows[0].t).toFixed(1))])); rows = relay(pairLegs(g), def.d, rng, cond, venue, g0); }   // whoever is further behind starts together after 45 seconds
     else if (DISC[def.d].rel) {
-      const by: Record<string, Athlete[]> = {};
+      const by: Record<string, Athlete[]> = {}, no = busy(g, def);
       for (const t of TEAMS)   // relays are always between the teams, at championships too
-        by[t.tid] = GS.flatMap(x => starters(g, t.tid, x));
-      const sides = Object.entries(by).map(([tid, xs]) => ({ tid, legs: (tid === g.me ? mySide(g, def) : side(xs, def.d, def.g))! })).filter(x => x.legs);
+        by[t.tid] = GS.flatMap(x => starters(g, t.tid, x)).filter(a => !no.has(a.id));
+      const sides = Object.entries(by).map(([tid, xs]) => ({ tid, legs: (tid === g.me ? mySide(g, def) : side(xs, def.d, def.g) ?? side(GS.flatMap(x => squad(g, tid, x)).filter(a => !ill(g, a) && !no.has(a.id)), def.d, def.g))! })).filter(x => x.legs);
       rows = relay(sides, def.d, rng, cond, venue); for (const s of sides) for (const a of new Set(s.legs)) a.starts++;
     } else {
       let f = field(g, def), gaps: Record<string, number> | undefined;
@@ -259,9 +262,9 @@ function juniors(g: Game, legends: Legend[], rng: Rng, size = CLASS, from = 18) 
 }
 /** The first class of a new game: some who have stopped are back from the first day, 19 to 21 years old, so that the first draft is worth it. They are not in a fantasy draft. */
 export function firstClass(g: Game, legends: Legend[]) { if (g.season !== 2027 || live(g).some(a => a.leg != null)) return; withRng(g, rng => juniors(g, legends, rng, 34, 19)); for (const a of live(g)) if (a.leg != null) { a.fit ??= 40; a.fat ??= 40; } }
-/** My team for a relay: whom I chose, in my order. All healthy athletes of the squad may race, the reserves as well; only a leg whose athlete is out gets somebody else. */
-export function mySide(g: Game, d: RaceDef): Athlete[] | null {
-  const ok = GS.flatMap(x => squad(g, g.me, x)).filter(a => !ill(g, a)), base = side(GS.flatMap(x => starters(g, g.me, x)), d.d, d.g) ?? side(ok, d.d, d.g), o = g.order?.[d.d + d.g]; if (!base || o?.length !== 4) return base;
+/** My team for a relay: whom I chose, in my order. All healthy athletes of the squad may race, the reserves as well; only a leg whose athlete is out, or has raced already that day, gets somebody else. also: who races earlier that day. */
+export function mySide(g: Game, d: RaceDef, also: string[] = []): Athlete[] | null {
+  const no = busy(g, d); for (const id of also) no.add(id); const ok = GS.flatMap(x => squad(g, g.me, x)).filter(a => !ill(g, a) && !no.has(a.id)), base = side(GS.flatMap(x => starters(g, g.me, x)).filter(a => !no.has(a.id)), d.d, d.g) ?? side(ok, d.d, d.g), o = g.order?.[d.d + d.g]; if (!base || o?.length !== 4) return base;
   const p = pairs(d.d), out: (Athlete | undefined)[] = o.map((id, i) => ok.find(a => a.id === id && a.g === base[i].g)); for (let i = 0; i < 4; i++) if (out[i] && out.some((a, j) => j < i && a === out[i] && !(p && j === i - 2))) out[i] = undefined;
   if (p) { if (!out[2] && out[0]) out[2] = out[0]; if (!out[3] && out[1]) out[3] = out[1]; }
   for (let i = 0; i < 4; i++) if (!out[i]) { if (p && i > 1) { out[i] = out[i - 2]; continue; } const free = best(ok.filter(a => a.g === base[i].g && !out.includes(a))); out[i] = !out.includes(base[i]) ? base[i] : free[0]; } return out.every(Boolean) ? (out as Athlete[]) : base;
