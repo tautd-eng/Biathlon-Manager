@@ -4,8 +4,8 @@ import type { Game } from './game';
 import { SQUAD, START, TEAMS } from './teams';
 import { Block, blockOf, mood, powerList } from './league';
 import { hash, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
-/** The best three of the world cost 22% of the cap: five stars fit when the other seven are on rookie contracts or next to the minimum. */
-export const MIN = 0.01, MAX = 0.22;
+/** The highest salary is 17% of the cap: five athletes on it leave 15% for the other seven, on rookie contracts or cheap ones. */
+export const MIN = 0.01, MAX = 0.17;
 /** Money is always shown as a share of the salary cap. */
 export const pct = (x: number) => `${+(x * 100).toFixed(1)}%`;
 const GS: G[] = ['M', 'W'];
@@ -22,8 +22,8 @@ export function proj(g: Game, a: Athlete, i: number, eye: string) {
 export const worthOf = (g: Game, x: G, l: number) => MIN + g.eco.k * Math.max(0, g.eco.r[x] - l) ** 1.9;
 /** The measure behind it: flattens out at 17%. */
 const flat = (g: Game, x: G, l: number) => { const w = worthOf(g, x, l); return w / Math.sqrt(1 + (w / 0.1734) ** 2); };
-/** What he is paid: 22% of the cap for the best three, 14% for the tenth, 6% for the fiftieth, next to nothing for those who only fill the field. */
-export const mkt = (g: Game, x: G, l: number) => Math.min(MAX, MIN + (MAX - MIN) * (Math.max(0, g.eco.r[x] - l) / Math.max(1, g.eco.r[x] - g.eco.t![x])) ** 2.6);
+/** What he is paid: the elite close to the highest salary, then a steep fall: about 13% with a rating of 90, 9% with 85, 5% with 80, 2% with 75. */
+export const mkt = (g: Game, x: G, l: number) => { const z = Math.min(1, Math.max(0, g.eco.r[x] - l) / Math.max(1, g.eco.r[x] - g.eco.t![x])), s = (z ** 6 / (z ** 6 + 0.128)) * 1.128; return MIN + (MAX - MIN) * Math.min(1, 0.92 * s + 0.08 * z); };
 /** Set every summer: the scale from the last athlete of a squad to the best three. */
 export function setEco(g: Game) {
   const top = Object.fromEntries(GS.map(x => [x, live(g).filter(a => a.g === x).map(lost).sort((p, q) => p - q).slice(0, SQUAD * TEAMS.length)])) as Record<G, number[]>, best = (x: G) => top[x].slice(0, 3).reduce((q, l) => q + l / 3, 0);
@@ -116,7 +116,7 @@ export function runWave(g: Game, auto = false) {
     const strength = new Map(TEAMS.map(t => [t.tid, squad(g, t.tid).slice(0, 5).reduce((s, a) => s + lost(a), 0)])), ranks = [...strength].sort((a, b) => a[1] - b[1]).map(x => x[0]);
     for (const id of [...new Set(g.bids.map(b => b.id))].sort((p, q) => lost(g.athletes[p]) - lost(g.athletes[q]))) {
       const a = g.athletes[id]; if (a.tid) continue;
-      const ok = g.bids.filter(b => b.id === id && b.sal >= floorAsk(g, a, b.n) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= room(g, b.tid) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.12 * ranks.indexOf(b.tid) / TEAMS.length + (a.fa?.s === Y(g) && a.fa.tid === b.tid ? 0.04 : 0) + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
+      const ok = g.bids.filter(b => b.id === id && b.sal >= floorAsk(g, a, b.n) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= room(g, b.tid) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.05 * ranks.indexOf(b.tid) / TEAMS.length + (a.fa?.s === Y(g) && a.fa.tid === b.tid ? 0.04 : 0) + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
       if (!ok.length) { if (mine) g.log.push(`${name(a)} turned your offer down.`); continue; } if (ok[0].b.tid === g.me && ok[0].b.up) g.log.push(`${name(g.athletes[ok[0].b.up])} makes room and leaves ${TEAMS.find(t => t.tid === g.me)!.name}.`);
       const { b } = ok[0]; if (b.up) release(g, b.up); put(g, a, b.tid, b.sal, b.n);
       if (mine || a.g && lost(a) < 32) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`);
