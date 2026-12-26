@@ -11,6 +11,7 @@ export interface Athlete {
   redBull?: boolean;
   /** what he reaches at his peak (27–28), in the same units; hidden, scouts only guess */
   tal: Skill;
+  tk?: string;            // the name his traits were drawn with, in games from before the suffixes went
   leg?: number;           // row in data/legends.csv: a former champion come back as a junior
   ex?: boolean;           // has been on a team: a free agent, no longer in the draft
   drafted?: { s: number; pick: number; tid: string };

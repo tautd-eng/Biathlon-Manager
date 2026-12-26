@@ -221,16 +221,16 @@ const CLASS = 48;   // new juniors of each gender every summer
 /** Former champions return as 18–20-year-old juniors. Nobody repeats the same career exactly: some fall short, some go further. */
 function juniors(g: Game, legends: Legend[], rng: Rng) {
   for (const x of GS) {
-    const idx = legends.map((_, i) => i).filter(i => legends[i].g === x && !live(g).some(a => a.leg === i));
+    const idx = legends.map((_, i) => i).filter(i => legends[i].g === x && !live(g).some(a => a.leg === i || (a.last === legends[i].last && a.first === legends[i].first)));
     for (let k = 0; k < CLASS && idx.length; k++) {
       const least = Math.min(...idx.map(i => g.used[i] ?? 0)), pool = idx.filter(i => (g.used[i] ?? 0) === least), i = rng.pick(pool), L = legends[i]; idx.splice(idx.indexOf(i), 1);
-      const nth = (g.used[i] = (g.used[i] ?? 0) + 1), age = 18 + rng.int(3), late = Math.max(-3, Math.min(3.5, 0.45 * (L.pk - 27) + 0.8 * rng.normal())), o = offPeak(age - late);
+      g.used[i] = (g.used[i] ?? 0) + 1; const age = 18 + rng.int(3), late = Math.max(-3, Math.min(3.5, 0.45 * (L.pk - 27) + 0.8 * rng.normal())), o = offPeak(age - late);
       const l = lost({ ...L, g: x }), h = l > 40 ? (40 + (l - 40) * 0.5) / l : 1;   // those far behind come back a little nearer, or the end of the field gets worse every year
       const plain = rng.chance(0.35) ? 0.02 * Math.abs(rng.normal()) : 0;   // a famous name is no promise: without these the field would be too deep
       const both = 0.38 * Math.max(-2, Math.min(2, ((x === 'M' ? -0.004 : -0.012) - L.ski * h) / 0.014));   // the talented are often good at both
       const tal: Skill = { ski: L.ski * h + 0.02 + 0.012 * rng.normal() + plain, range: L.range * h + 0.02 * rng.normal(), prone: L.prone * h - 0.05 + both + 0.2 * rng.normal(), stand: L.stand * h - 0.05 + both + 0.2 * rng.normal() };
       const id = `J${g.nid++}`;
-      g.athletes[id] = { id, first: L.first, last: `${L.last} ${nth === 1 ? 'Jr.' : ['III', 'IV', 'V', 'VI'][Math.min(3, nth - 2)]}`, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, late, starts: 0, car: [], tal,
+      g.athletes[id] = { id, first: L.first, last: L.last, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, late, starts: 0, car: [], tal,
         ski: tal.ski + o.ski + 0.005 * rng.normal(), range: tal.range + o.range, prone: tal.prone + o.prone + 0.08 * rng.normal(), stand: tal.stand + o.stand + 0.08 * rng.normal() };
     }
   }
