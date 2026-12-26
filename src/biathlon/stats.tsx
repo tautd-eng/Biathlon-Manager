@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Athlete, G, ageOf } from './model';
 import { DISC, fmt } from './race';
 import type { Done, Game } from './game';
-import { type Season, regulars, season } from './figures';
+import { type Season, regulars, season, unpack } from './figures';
 import { OLD, YOUNG } from './bibs';
 import { Live, liveOf } from './timeline';
 import { Emblem, Face, Flag } from './art';
@@ -59,4 +59,10 @@ export function Marks({ a, g }: { a: Athlete; g: Game }) {
   const xs = regulars(season(g, 'WC', a.g)), me = xs.find(s => s.a.id === a.id); if (!me || xs.length < 5) return null;
   const pl = (k: keyof Season, d: number) => 1 + xs.filter(s => ((s[k] as number) - (me[k] as number)) * d < -1e-9).length, M: [string, string, number][] = [['Ski', me.ski < 0.05 ? 'fastest' : `+${me.ski.toFixed(1)}%`, pl('ski', 1)], ['Prone', `${me.prone.toFixed(0)}%`, pl('prone', -1)], ['Standing', `${me.stand.toFixed(0)}%`, pl('stand', -1)], ['Shot time', `${me.time.toFixed(1)} s`, pl('time', 1)]];
   return <div className="ag"><h3>This season against the World Cup</h3><div className="marks">{M.map(([h, v, p]) => <div key={h}><span>{h}</span><strong>{v}</strong><small>{nth(p)} of {xs.length}</small></div>)}</div></div>;
+}
+/** The figures of a season that is over, as they were kept with the careers. */
+export function PastStats({ g, s, x, open }: { g: Game; s: number; x: G; open: Open }) {
+  const [by, setBy] = useKept<keyof Season>('ps.by', 'ski'), [all, setAll] = useState(false), T = new Map<string, string | null>(), xs = regulars(Object.values(g.athletes).flatMap(a => { const c = a.g === x ? a.car.find(z => z.s === s) : undefined; if (!c?.st) return []; T.set(a.id, c.tid); return [unpack(a, c.st)]; })), col = COL.find(c => c[0] === by)!, rows = [...xs].sort((p, q) => ((p[by] as number) - (q[by] as number)) * col[4] || p.ski - q.ski), CO = innerWidth < 900 ? [col, ...COL.filter(c => c !== col)] : COL;
+  if (!rows.length) return <p className="hint">The figures of this season were not kept.</p>;
+  return <><div className="scroll"><table><thead><tr><th className="n">#</th><th>Athlete</th><th className="wide-only">Team</th>{CO.map(([k, h, t]) => <th key={k} className="n" title={t} aria-sort={by === k ? 'descending' : undefined}><button className="hd" onClick={() => setBy(k)}>{h}{by === k ? ' ▾' : ''}</button></th>)}</tr></thead><tbody>{rows.map((z, i) => ({ z, i })).filter(({ z, i }) => all || i < 30 || T.get(z.a.id) === g.me).map(({ z, i }) => <tr key={z.a.id} className={T.get(z.a.id) === g.me ? 'me' : ''}><td className="n">{i + 1}</td><td><Who a={z.a} g={g} open={open} /></td><td className="wide-only"><Team tid={T.get(z.a.id) ?? null} short /></td>{CO.map(([k, , , f]) => <td key={k} className={'n' + (by === k ? ' by' : '')}>{f(z[k] as number)}</td>)}</tr>)}</tbody></table></div>{rows.length > 30 && <button className="quiet" onClick={() => setAll(!all)}>{all ? 'Show the first 30 and my team' : `Show all ${rows.length}`}</button>}</>;
 }

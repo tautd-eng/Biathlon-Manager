@@ -7,6 +7,7 @@ import { type Brand, ROUNDS, SQUAD, START, TEAMS, wear } from './teams';
 import { callMe, moveUp, type Sheet, lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf, gainOf } from './staff';
 import { group } from './bibs';
+import { pack, season } from './figures';
 import { carry, settle, summer } from './progress';
 import { type Plan, styleOf, takeStock } from './office';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
@@ -16,7 +17,7 @@ export interface Done { def: RaceDef; rows: Row[]; cond: Cond }
 export interface Pick { n: number; round: number; tid: string; orig: string; id?: string; /** his place on our scouts' board when he was taken */ v?: number }
 export type Kind = 'trade' | 'health' | 'win' | 'sign' | 'retire' | 'draft' | 'award';
 export interface News { k: Kind; t: string; id?: string; tid?: string | null; big?: boolean; d: string; n: number }
-export interface Past { s: number; teams: string[]; men: string[]; women: string[]; ibu: string[]; big: { name: string; gold: { race: string; who: string }[] }; draft?: Pick[]; awards?: Award[]; table?: { tid: string; pts: number; wins: number; pod: number }[]; /** team cups: women, men, relays, disciplines */ cups?: Record<string, string>; pre?: string[] }
+export interface Past { s: number; teams: string[]; men: string[]; women: string[]; ibu: string[]; big: { name: string; gold: { race: string; who: string }[] }; draft?: Pick[]; awards?: Award[]; table?: { tid: string; pts: number; wins: number; pod: number }[]; /** the best 30 of the IBU Cup; most of them leave the game later, so with their names */ ic?: Record<G, { id: string; n: string; nat: string; pts: number; wins: number; pod: number }[]>; /** team cups: women, men, relays, disciplines */ cups?: Record<string, string>; pre?: string[] }
 export type Phase = 'fantasy' | 'season' | 'recap' | 'draft' | 'contracts' | 'market';
 export interface Game {
   /** Teams with a name and colours of their own, by id. */
@@ -186,12 +187,20 @@ function finish(g: Game) {
   for (const r of bigR) for (const x of r.rows.slice(0, 3)) for (const id of new Set((x as any).legs as string[] ?? [x.id])) (medals[id] ??= []).push(`${['Gold', 'Silver', 'Bronze'][x.rank - 1]} · ${tag} ${DISC[r.def.d].name}`);
   const DS = ['SP', 'PU', 'IN', 'MS'], by = Object.fromEntries(GS.map(x => [x, Object.fromEntries(DS.map(d => [d, new Map(totals(g, 'WC', x, d).map(z => [z.id, z]))]))])), ti = new Map<string, string[]>(), won = (id: string | undefined, k: string) => { if (id) ti.set(id, [...(ti.get(id) ?? []), k]); };
   for (const x of GS) { won(T[x][0]?.id, 'ALL'); for (const d of DS) won([...by[x][d].values()].find(z => z.pts)?.id, d); won(group(g, x, 'u23').find(z => z.pts)?.id, 'U23'); won(group(g, x, 'o33').find(z => z.pts)?.id, 'O33'); }
+  const figs = new Map(GS.flatMap(x => season(g, 'WC', x).map(z => [z.a.id, pack(z)] as const)));
   const way = { M: course(g, 'M'), W: course(g, 'W') }, dr = Object.fromEntries(GS.map(x => [x, Object.fromEntries(DS.map(d => [d, new Map([...by[x][d].keys()].map((id, i) => [id, i + 1]))]))]));
   for (const a of live(g)) { const i = T[a.g].findIndex(x => x.id === a.id), t = T[a.g][i], j = I[a.g].findIndex(x => x.id === a.id);
-    a.car.push({ s: g.season, tid: a.tid, rank: i + 1, pts: t?.pts ?? 0, ibu: j + 1, wins: t?.wins ?? 0, pod: t?.pod ?? 0, medals: medals[a.id] ?? [], ...(t?.pts ? { ds: Object.fromEntries(DS.flatMap(d => { const z = by[a.g][d].get(a.id); return z ? [[d, [z.wins, z.pod, z.pts]]] : []; })), dr: Object.fromEntries(DS.flatMap(d => { const z = by[a.g][d].get(a.id); return z?.pts ? [[d, dr[a.g][d].get(a.id)!]] : []; })), avg: Math.round(way[a.g].avg(a.id) * 10) / 10, ...(way[a.g].led.get(a.id) ? { led: way[a.g].led.get(a.id) } : {}) } : {}), ...(ti.has(a.id) ? { ti: ti.get(a.id) } : {}), ovr: ovr(a), sk: [skiR(a), rangeR(a), shotR(a.prone), shotR(a.stand)] }); }
+    a.car.push({ s: g.season, tid: a.tid, rank: i + 1, pts: t?.pts ?? 0, ibu: j + 1, wins: t?.wins ?? 0, pod: t?.pod ?? 0, medals: medals[a.id] ?? [], ...(figs.has(a.id) ? { st: figs.get(a.id) } : {}), ...(t?.pts ? { ds: Object.fromEntries(DS.flatMap(d => { const z = by[a.g][d].get(a.id); return z ? [[d, [z.wins, z.pod, z.pts]]] : []; })), dr: Object.fromEntries(DS.flatMap(d => { const z = by[a.g][d].get(a.id); return z?.pts ? [[d, dr[a.g][d].get(a.id)!]] : []; })), avg: Math.round(way[a.g].avg(a.id) * 10) / 10, ...(way[a.g].led.get(a.id) ? { led: way[a.g].led.get(a.id) } : {}) } : {}), ...(ti.has(a.id) ? { ti: ti.get(a.id) } : {}), ovr: ovr(a), sk: [skiR(a), rangeR(a), shotR(a.prone), shotR(a.stand)] }); }
   const who = (r: Done) => (DISC[r.def.d].rel ? TEAMS.find(t => t.tid === r.rows[0].id)!.name : name(g.athletes[r.rows[0].id]));
-  g.past.push({ s: g.season, teams: tt.slice(0, 3).map(t => t.tid), cups: Object.fromEntries(CUPS.slice(1).map(([k]) => [k, teamTable(g, k)[0].tid])), men: T.M.slice(0, 3).map(x => x.id), women: T.W.slice(0, 3).map(x => x.id), ibu: [I.M[0].id, I.W[0].id], big: { name: `${tag} · ${bigR[0]?.def.place}`, gold: bigR.map(r => ({ race: RACE(r.def), who: who(r) })) } });
+  g.past.push({ s: g.season, teams: tt.slice(0, 3).map(t => t.tid), cups: Object.fromEntries(CUPS.slice(1).map(([k]) => [k, teamTable(g, k)[0].tid])), men: T.M.slice(0, 3).map(x => x.id), women: T.W.slice(0, 3).map(x => x.id), ibu: [I.M[0].id, I.W[0].id], ic: Object.fromEntries(GS.map(x => [x, I[x].slice(0, 30).map(z => ({ id: z.id, n: name(g.athletes[z.id]), nat: g.athletes[z.id].nat, pts: z.pts, wins: z.wins, pod: z.pod }))])) as Record<G, any>, big: { name: `${tag} · ${bigR[0]?.def.place}`, gold: bigR.map(r => ({ race: RACE(r.def), who: who(r) })) } });
   g.phase = 'recap'; seal(g);
+}
+/** A game whose last season ended before these tables were kept: as long as its races are still there, they are written down now. */
+export function backfill(g: Game) {
+  const p = g.past.at(-1); if (!p || p.s !== g.season || p.ic || !g.done.some(r => r.def.lvl === 'WC')) return;
+  p.ic = Object.fromEntries(GS.map(x => [x, totals(g, 'IBU', x).slice(0, 30).map(z => ({ id: z.id, n: name(g.athletes[z.id]), nat: g.athletes[z.id].nat, pts: z.pts, wins: z.wins, pod: z.pod }))])) as NonNullable<Past['ic']>;
+  for (const x of GS) { const way = course(g, x), c = (id: string) => g.athletes[id]?.car.find(z => z.s === g.season); for (const z of season(g, 'WC', x)) { const q = c(z.a.id); if (q) { q.st = pack(z); q.avg = Math.round(way.avg(z.a.id) * 10) / 10; const l = way.led.get(z.a.id); if (l) q.led = l; } }
+    for (const d of ['SP', 'PU', 'IN', 'MS']) totals(g, 'WC', x, d).forEach((z, i) => { const q = c(z.id); if (q && z.pts) { (q.ds ??= {})[d] = [z.wins, z.pod, z.pts]; (q.dr ??= {})[d] = i + 1; } }); }
 }
 const RETIRE = [0.02, 0.03, 0.05, 0.08, 0.12, 0.2, 0.3, 0.42, 0.55, 0.7, 0.85];   // from 29
 /** The chance that somebody with a team ends the career this summer. */
@@ -287,7 +296,7 @@ export function nextSeason(g: Game, legends: Legend[]) {
   lastCuts(g);
   g.phase = 'season'; delete g.sum; g.season++; withRng(g, rng => juniors(g, legends, rng));
   // only now: the pages of the past season still show them all summer; the winners of the IBU Cup stay in the history
-  const kept = new Set(g.past.flatMap(p => [...p.ibu, ...p.men, ...p.women])); for (const a of Object.values(g.athletes)) if (a.gone && !a.car.some(c => c.tid) && !kept.has(a.id)) delete g.athletes[a.id];
+  const kept = new Set(g.past.flatMap(p => [...p.ibu, ...p.men, ...p.women])); for (const a of Object.values(g.athletes)) if (a.gone && !a.car.some(c => c.tid || c.rank) && !kept.has(a.id)) delete g.athletes[a.id];
   for (const a of live(g)) a.starts = 0;
   withRng(g, rng => staffReady(g, rng)); startTraining(g);
   g.done = []; g.next = 0; g.out = {}; g.hurt = {}; g.draft = undefined; g.log = []; g.bids = []; g.offers = [];

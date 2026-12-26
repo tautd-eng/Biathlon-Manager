@@ -13,3 +13,7 @@ export function season(g: Game, lvl: 'WC' | 'IBU', x: G, d?: string): Season[] {
   return [...m].flatMap(([id, o]) => (g.athletes[id] ? [{ a: g.athletes[id], n: o.n, ski: (o.ski / o.n) * 100, rank: o.rank / o.n, best: o.best, hit: ((o.ph + o.sh) / (o.pn + o.sn)) * 100, prone: (o.ph / Math.max(1, o.pn)) * 100, stand: (o.sh / Math.max(1, o.sn)) * 100, time: o.t / Math.max(1, o.tn), clean: o.clean, last: 0 }] : []));
 }
 export const regulars = (xs: Season[]) => { const mx = Math.max(0, ...xs.map(s => s.n)); return xs.filter(s => s.n >= Math.max(1, mx * 0.5)); };
+/** The figures as they are kept with a career, and back. */
+const FIG = ['n', 'ski', 'rank', 'best', 'hit', 'prone', 'stand', 'time', 'clean'] as const;
+export const pack = (s: Season) => FIG.map(k => Math.round(s[k] * 100) / 100);
+export const unpack = (a: Athlete, v: number[]): Season => ({ a, last: 0, ...(Object.fromEntries(FIG.map((k, i) => [k, v[i]])) as Omit<Season, 'a' | 'last'>) });

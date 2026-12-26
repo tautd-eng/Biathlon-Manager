@@ -4,7 +4,7 @@ import { calendar } from './calendar';
 import { preview } from './league';
 import { Athlete, Focus, type Legend, REAL, Rng, ageOf, hitP, widen } from './model';
 import { TK, traits } from './traits';
-import { cal, firstClass, hash, live, renamed, tell, withRng } from './game';
+import { backfill, cal, firstClass, hash, live, renamed, tell, withRng } from './game';
 import type { Game } from './game';
 import { FORMER, SQUAD, TEAMS, former, wear } from './teams';
 import { morePay, newPay, setEco, sixth } from './econ';
@@ -107,6 +107,7 @@ export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { if (
   if (g.tm !== 2) { g.tm = 2; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; } }   // the training model was made anew
   if (!g.sq) { g.sq = SQUAD; if (g.phase === 'season' || g.phase === 'recap') sixth(g); else if (g.phase === 'fantasy' && g.draft) { const N = TEAMS.length, first = g.draft.slice(0, N).map(p => p.tid); for (let i = g.draft.length; i < N * SQUAD * 2; i++) { const r = Math.floor(i / N), t = first[r % 2 ? N - 1 - (i % N) : i % N]; g.draft.push({ n: i + 1, round: r + 1, tid: t, orig: t }); } } }
   if (g.phase === 'season' && g.star !== g.season) { const k = calendar(g.season).findIndex(d => d.lvl === 'STAR'); if (g.next <= k) g.star = g.season; }
+  backfill(g);
   for (const p of g.past) for (const a of p.awards ?? []) { if (a.k === 'small' && !a.d) a.d = ({ Sprint: 'SP', Pursuit: 'PU', Individual: 'IN', 'Mass start': 'MS' } as Record<string, string>)[a.l.split(' globe')[0]]; const c = a.id && g.athletes[a.id]?.car.find(z => z.s === p.s), t = a.k === 'globe' ? 'ALL' : a.k === 'small' ? a.d : ''; if (c && t && !c.ti?.includes(t)) c.ti = [...(c.ti ?? []), t]; }   // titles by discipline came later
   if (legends && g.phase === 'season' && g.season === 2027 && !live(g).some(a => a.leg != null)) { firstClass(g, legends); for (const a of live(g)) if (a.leg != null) { a.fit = FIT0; a.fat = FAT0; } }   // the first class came later
   if (g.phase === 'season' && !g.pre && !g.done.length) preview(g);
