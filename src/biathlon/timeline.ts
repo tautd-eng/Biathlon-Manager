@@ -5,13 +5,13 @@ import type { Done, Game } from './game';
 import { hash } from './game';
 import { trackOf } from './courses';
 export type SegK = 'ski' | 'range' | 'loop';
-export interface Seg { k: SegK; t0: number; t1: number; lap: number; leg: number; stage: number; n: number; /** what this lap takes the middle of the field */ mid: number; lane?: number; /** a fall, a broken pole, the wall, a jammed rifle: `at` = where on the lap, `s` = seconds lost */ inc?: Inc & { at: number } }
+export interface Seg { k: SegK; t0: number; t1: number; lap: number; leg: number; stage: number; n: number; /** what this lap takes the middle of the field */ mid: number; lane?: number; /** a fall, a broken pole, the wall, a jammed rifle: `at` = where on the lap, `s` = seconds lost */ inc?: Inc & { at: number }; /** the sprint: seconds he lies back when the finishing straight begins, all of them made up by the line */ kick?: number }
 export interface Racer { x: Row; bib: number; start: number; end: number; segs: Seg[]; /** elapsed time at every checkpoint, penalties included */ cp: number[]; /** clock when he passes it */ at: number[]; who: string[] }
 export interface Check { label: string; short: string; km: number; shoot?: number }
 export interface Live { r: Done; racers: Racer[]; checks: Check[]; lapM: number; laps: number; legs: number; interval: boolean; end: number; t0: number; g: G | 'X' }
 const POS = [0.34, 0.7];   // intermediate times on every lap
 // the course: climbs are slow, descents fast – the same profile every lap, different at every venue
-export interface Course { h: (u: number) => number; slope: (u: number) => number; u: (T: number, mid: number, f: number) => number; f: (T: number, mid: number, u: number) => number }
+export interface Course { /** metres */ len: number; h: (u: number) => number; slope: (u: number) => number; u: (T: number, mid: number, f: number) => number; f: (T: number, mid: number, u: number) => number }
 const kept = new Map<string, Course>();
 export function courseOf(place: string, lapM: number): Course { const k = place + Math.round(lapM); let c = kept.get(k); if (!c) kept.set(k, (c = makeCourse(place, lapM))); return c; }
 function makeCourse(place: string, lapM: number): Course {
@@ -25,11 +25,22 @@ function makeCourse(place: string, lapM: number): Course {
   const lim = (r: number) => Math.max(0.86, Math.min(1.4, r));
   const f = (T1: number, mid: number, u: number) => { const r = lim(T1 / mid), x = Math.max(0, Math.min(N - 1e-6, u * N)), i = Math.floor(x); return (g(i, r) + (g(i + 1, r) - g(i, r)) * (x - i)) / r; };
   const u = (T1: number, mid: number, t: number) => { const r = lim(T1 / mid), v = Math.max(0, Math.min(1, t)) * r; let a = 0, b = N; while (b - a > 1) { const m = (a + b) >> 1; if (g(m, r) <= v) a = m; else b = m; } return (a + (v - g(a, r)) / (g(b, r) - g(a, r))) / N; };
-  return { h, slope, u, f };
+  return { len: lapM, h, slope, u, f };
 }
 /** Position on the lap at a time and the time at a position, with a stop where he fell or changed a pole. */
-export const uAt = (s: Seg, t: number, c: Course) => { const T = s.t1 - s.t0, x = s.inc; if (!x || (x.k !== 'fall' && x.k !== 'pole')) return c.u(T, s.mid, Math.min(1, Math.max(0, (t - s.t0) / T))); const R = T - x.s, stop = R * c.f(R, s.mid, x.at), e = t - s.t0; return e <= stop ? c.u(R, s.mid, Math.max(0, e / R)) : e < stop + x.s ? x.at : c.u(R, s.mid, Math.min(1, (e - x.s) / R)); };
-const tAt = (s: Seg, u: number, c: Course) => { const T = s.t1 - s.t0, x = s.inc; if (!x || (x.k !== 'fall' && x.k !== 'pole')) return s.t0 + T * c.f(T, s.mid, u); const R = T - x.s; return s.t0 + R * c.f(R, s.mid, u) + (u > x.at ? x.s : 0); };
+const uAt0 = (s: Seg, t: number, c: Course) => { const T = s.t1 - s.t0, x = s.inc; if (!x || (x.k !== 'fall' && x.k !== 'pole')) return c.u(T, s.mid, Math.min(1, Math.max(0, (t - s.t0) / T))); const R = T - x.s, stop = R * c.f(R, s.mid, x.at), e = t - s.t0; return e <= stop ? c.u(R, s.mid, Math.max(0, e / R)) : e < stop + x.s ? x.at : c.u(R, s.mid, Math.min(1, (e - x.s) / R)); };
+const tAt0 = (s: Seg, u: number, c: Course) => { const T = s.t1 - s.t0, x = s.inc; if (!x || (x.k !== 'fall' && x.k !== 'pole')) return s.t0 + T * c.f(T, s.mid, u); const R = T - x.s; return s.t0 + R * c.f(R, s.mid, u) + (u > x.at ? x.s : 0); };
+/** Where the sprint takes place: he falls back a little from FROM metres before the line, and comes with everything he has on the last LINE metres. */
+const FROM = 720, LINE = 175, half = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); };
+const lag = (s: Seg, u: number, c: Course) => { const left = (1 - u) * c.len, room = Math.min(FROM, 0.28 * c.len); return s.kick! * (left > LINE ? half((room - left) / (room - LINE)) : Math.pow(left / LINE, 1.15)); };
+export const uAt = (s: Seg, t: number, c: Course) => { if (!s.kick) return uAt0(s, t, c); const e = uAt0(s, t, c); if ((1 - e) * c.len > FROM || e >= 1) return e; let a = Math.max(0, e - 40 / c.len), b = e; for (let i = 0; i < 22; i++) { const m = (a + b) / 2; if (tAt0(s, m, c) + lag(s, m, c) <= t) a = m; else b = m; } return (a + b) / 2; };
+const tAt = (s: Seg, u: number, c: Course) => tAt0(s, u, c) + (s.kick ? lag(s, u, c) : 0);
+/** Two who come home together: the one in front at the line has often been behind when the straight began. The times stay as they are. */
+function sprints(L: Live, c: Course) {
+  if (L.interval) return; const q = [...L.racers].sort((a, b) => a.end - b.end), u = 1 - LINE / c.len, home = (r: Racer) => r.segs.at(-1)!, ok = (r: Racer) => home(r).k === 'ski' && !home(r).inc;
+  for (let i = 0; i < q.length - 1; i++) { const a = q[i], b = q[i + 1], gap = b.end - a.end; if (gap > 1 || !ok(a) || !ok(b)) continue; const h = hash(a.x.id + b.x.id + L.r.def.n + L.r.def.place); if (h > 0.62 - 0.32 * gap) continue;
+    const back = 0.22 + 0.4 * ((h * 97) % 1) * (1 - 0.5 * gap), need = tAt(home(b), u, c) + back - tAt0(home(a), u, c); if (need <= 0.05 || need > 1.5) continue; home(a).kick = need; i++; }
+}
 /** Seconds since he stopped, while he is down or without a pole. */
 export const stopped = (s: Seg | undefined, t: number, c: Course) => { const x = s?.inc; if (!x || !s || s.k !== 'ski' || (x.k !== 'fall' && x.k !== 'pole')) return -1; const R = s.t1 - s.t0 - x.s, e = t - s.t0 - R * c.f(R, s.mid, x.at); return e >= 0 && e <= x.s ? e : -1; };
 /** Older races keep only their splits: laps and range times are worked out from them. */
@@ -63,7 +74,7 @@ export function liveOf(r: Done, g: Game): Live {
   // lanes as in the rules: by bib number at the first shooting of a mass start or relay, afterwards in the order of arrival; the first free one with single starts
   if (interval) { const free = Array(31).fill(-1e9); racers.flatMap(q => q.segs.filter(s => s.k === 'range')).sort((p, q) => p.t0 - q.t0).forEach(s => { let l = 1; while (l < 30 && free[l] > s.t0) l++; s.lane = l; free[l] = s.t1 + 4; }); }   // the first free one, they stand close together
   else for (let st = 0; st < (per - 1) * legs; st++) racers.map(q => [q, q.segs.find(s => s.k === 'range' && s.stage === st)!] as const).filter(z => z[1]).sort((a, b) => a[1].t0 - b[1].t0).forEach(([q, s], i) => { s.lane = st === 0 && !chase(d) ? ((q.bib - 1) % 30) + 1 : (i % 30) + 1; });
-  return { r, racers, checks, lapM: lapKm * 1000, laps: per, legs, interval, end: Math.max(...racers.map(q => q.end)), t0: -8, g: r.def.g };
+  const out: Live = { r, racers, checks, lapM: lapKm * 1000, laps: per, legs, interval, end: Math.max(...racers.map(q => q.end)), t0: -8, g: r.def.g }; sprints(out, course); return out;
 }
 export const shotsOf = (q: Racer, stage: number): string => ((q.x as any).shots as string[])[stage] ?? '11111';
 /** Shooting takes up the middle of the time at the range: ski in, settle, five shots, sling on, away. Spares take longer. */
