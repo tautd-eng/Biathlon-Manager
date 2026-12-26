@@ -16,7 +16,7 @@ export const DISC: Record<Disc, { name: string; km: { M: number; W: number }; po
 };
 export interface Cond { wind: number; pace: number }
 export const weather = (rng: Rng): Cond => ({ wind: REAL.windSd * rng.normal(), pace: 1 + REAL.paceSd * rng.normal() });
-export interface Row { id: string; tid: string | null; t: number; start: number; miss: number[]; ski: number; range: number; split: number[]; rank: number;
+export interface Row { id: string; tid: string | null; t: number; start: number; miss: number[]; ski: number; range: number; split: number[]; rank: number; /** relays: spare rounds used at every shooting */ sp?: number[];
   /** the race in detail, for the live view: seconds of every lap and every visit to the range, and every shot (1 hit, 0 miss; after the 5th the spares) */
   d?: { l: number[]; r: number[]; s: string[]; e?: Inc[] } }
 const SPARE = 8.5, FIXED = 60;   // seconds per spare round; per miss in the individual
@@ -86,7 +86,9 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
 const rankRows = <T extends { t: number; rank: number }>(rows: T[]) => { rows.sort((a, b) => a.t - b.t); rows.forEach((r, i) => { r.rank = i + 1; }); return rows; };
 const HOME: Venue = { place: '', nat: '', season: 2027 };
 const start = (id: string, tid: string | null, legs: Athlete[], t: number, rng: Rng, v: Venue): Run => { const day = new Map(legs.map(a => [a.id, REAL.daySd * (1 + 5 * Math.max(-0.02, Math.min(0.04, a.ski))) * Math.exp(-0.13 * traits(a, v.season).co) * rng.normal()])); return { id, tid, legs, start: t, t, ski: 0, range: 0, miss: [], split: [], d: { l: [], r: [], s: [] }, form: legs.map(a => day.get(a.id)!), wall: 99, tr: legs.map(a => traits(a, v.season)) }; };
-const rowOf = (x: Run): Row => ({ id: x.id, tid: x.tid, start: x.start, rank: 0, t: x.t, ski: x.ski, range: x.range, miss: x.miss, split: x.split, d: x.d });
+const rowOf = (x: Run): Row => ({ id: x.id, tid: x.tid, start: x.start, rank: 0, t: x.t, ski: x.ski, range: x.range, miss: x.miss, split: x.split, d: x.d, ...(x.legs.length > 1 && { sp: x.d.s.map(s => s.length - 5) }) });
+/** Loops and spare rounds of a relay team as on television, "1+5"; upto: only the first shootings. Old races know only the loops. */
+export const tally = (x: Row, upto = 99) => { const add = (v: number[]) => v.slice(0, upto).reduce((a, b) => a + b, 0), sp = x.sp ?? x.d?.s.map(s => Math.max(0, s.length - 5)); return `${add(x.miss)}${sp ? `+${add(sp)}` : ''}`; };
 /** gaps: seconds behind at the start of a pursuit */
 export function solo(field: Athlete[], d: Disc, rng: Rng, c: Cond, gaps?: Record<string, number>, v: Venue = HOME): Row[] { const runs = field.map(a => start(a.id, a.tid, [a], gaps?.[a.id] ?? 0, rng, v)); race(runs, d, c, rng, v); return rankRows(runs.map(rowOf)); }
 export function relay(teams: { tid: string; legs: Athlete[] }[], d: Disc, rng: Rng, c: Cond, v: Venue = HOME, gaps?: Record<string, number>): (Row & { legs: string[] })[] { const runs = teams.map(x => start(x.tid, x.tid, x.legs, gaps?.[x.tid] ?? 0, rng, v)); race(runs, d, c, rng, v); return rankRows(runs.map(x => ({ ...rowOf(x), legs: x.legs.map(a => a.id) }))); }
