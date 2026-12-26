@@ -222,7 +222,7 @@ export function tradeValue(g: Game, a: Athlete, tid: string, d = 0.85) {
 }
 const pickWorth = (slot: number) => 0.33 * Math.exp(-slot / 6.5) + 0.002;
 function pickValue(g: Game, p: PickAsset, d: number, c: Ctx) {
-  const now = g.phase === 'draft' && p.s === g.season ? g.draft?.find(z => z.round === p.round && z.orig === p.orig) : undefined; if (now) return pickWorth(now.n - 1) * d ** 0.5;   // the order is known: no guess any more
+  const now = g.phase === 'draft' && !g.sum && !g.lot && p.s === g.season ? g.draft?.find(z => z.round === p.round && z.orig === p.orig) : undefined; if (now) return pickWorth(now.n - 1) * d ** 0.5;   // the order is known: no guess any more
   const o = TEAMS.length - 1 - c.rank.get(p.orig)!, slot = (p.round - 1) * TEAMS.length + (p.s === g.season ? o : (o + TEAMS.length / 2) / 2);
   // measured: what the athletes taken there gave above their pay in three seasons, a season later at the earliest
   return pickWorth(slot) * d ** (Math.max(0, p.s - g.season) + 0.5);

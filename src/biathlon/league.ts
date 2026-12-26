@@ -117,9 +117,10 @@ export const ODDS = [15, 14, 13, 12, 11, 9.5, 8, 6.5, 5, 3.5, 2.5];
 export function lottery(g: Game, order: string[], rng: Rng) {
   const left = order.slice(0, ODDS.length), won: string[] = [];
   for (let k = 0; k < 4; k++) { const w = left.map(t => ODDS[order.indexOf(t)]), sum = w.reduce((s, v) => s + v, 0); let x = rng.next() * sum, i = 0; while (i < w.length - 1 && (x -= w[i]) > 0) i++; won.push(left.splice(i, 1)[0]); }
-  const res = [...won, ...left, ...order.slice(ODDS.length)]; g.lott = { s: g.season, was: order.slice(0, ODDS.length), now: res.slice(0, ODDS.length) }; const mine = res.indexOf(g.me), was = order.indexOf(g.me);
-  if (mine !== was && mine < ODDS.length) tell(g, 'draft', mine < was ? `Luck in the lottery: ${TEAMS.find(t => t.tid === g.me)!.name} move up from ${was + 1} to ${mine + 1}.` : `${TEAMS.find(t => t.tid === g.me)!.name} fall from ${was + 1} to ${mine + 1} in the lottery.`, { tid: g.me, big: true }); return res;
+  const res = [...won, ...left, ...order.slice(ODDS.length)]; g.lott = { s: g.season, was: order.slice(0, ODDS.length), now: res.slice(0, ODDS.length) }; return res;
 }
+/** Told only when the draw has been shown. */
+export function lotteryNews(g: Game) { const L = g.lott; if (!L || L.s !== g.season) return; const mine = L.now.indexOf(g.me), was = L.was.indexOf(g.me), n = TEAMS.find(t => t.tid === g.me)!.name; if (mine !== was && mine >= 0) tell(g, 'draft', mine < was ? `Luck in the lottery: ${n} move up from ${was + 1} to ${mine + 1}.` : `${n} fall from ${was + 1} to ${mine + 1} in the lottery.`, { tid: g.me, big: true }); }
 /** A pick against his place on our scouts’ board before the draft: taken later than that is a steal. */
 export const gradeOf = (p: { n: number; v?: number }) => { if (p.v == null) return ''; const d = (p.n - p.v) / Math.sqrt(p.n + 3); return d >= 1.5 ? 'A+' : d >= 0.5 ? 'A' : d >= -0.25 ? 'B+' : d >= -1.2 ? 'B' : d >= -2.8 ? 'C' : 'D'; };
 export { pointsFor, SQUAD, cal };

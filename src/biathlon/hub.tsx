@@ -1,5 +1,5 @@
 // The pages around the racing, as in the NBA game: rankings and preview, history with awards, records and the Hall of Fame, wishes and extensions, trade block, comparison, guide.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Athlete, G, ageOf, lost, ovr, rangeR, shotR, skiR } from './model';
 import { CUPS, Game, cal, live, name, potential, squad, teamTable, totals } from './game';
 import { YEARS, Y, assetName, deadline, doTrade, HARD, extAsk, extBlock, extend, isPick, nextPay, pct, pickKey, picksOf, shop } from './econ';
@@ -105,6 +105,16 @@ export function TradeBlock({ g, open, act, start }: { g: Game; open: Open; act: 
 export function Lottery({ g }: { g: Game }) {
   const L = g.lott; if (!L || g.phase === 'fantasy' || L.s !== g.season) return null; const sum = ODDS.reduce((s, v) => s + v, 0);
   return <section><h2>Lottery</h2><p className="hint">The eleven weakest teams drew for the first four picks. The team shown is the one whose place it was; traded picks go to their new owners.</p><div className="lott">{L.now.map((t, i) => { const w = L.was.indexOf(t); return <div key={t} className={(t === g.me ? 'me ' : '') + (i < 4 ? 'top' : '')}><b>{i + 1}</b><Emblem tid={t} size={34} /><Move d={w - i} /><small>{Math.round((ODDS[w] / sum) * 100)}% for the first</small></div>; })}</div></section>;
+}
+/** The draw, place by place from the last to the first; it runs by itself, waits, or goes one step at a time. */
+export function LotteryShow({ g, act, quick, hold }: { g: Game; act: Act; quick: (f: () => void) => void; hold: boolean }) {
+  const [run, setRun] = useState(false), L = g.lott!, N = ODDS.length, open = Math.min(N, (g.lot ?? 1) - 1), done = open >= N, sum = ODDS.reduce((s, v) => s + v, 0), next = () => { const last = (g.lot ?? 1) >= N; (last ? act : quick)(() => { g.lot = Math.min(N + 1, (g.lot ?? 1) + 1); }); };
+  useEffect(() => { if (!run || done || hold) return; const w = setTimeout(next, N - open <= 4 ? 2600 : 1300); return () => clearTimeout(w); }, [run, open, hold]);
+  const at = N - open, seen = new Set(L.now.slice(at)), owner = (t: string) => g.draft?.find(p => p.round === 1 && p.orig === t)?.tid ?? t;
+  return <section><div className="dctl">{done ? <strong>The order is set.</strong> : <><button className="go" onClick={() => setRun(!run)}>{run ? '❚❚ Pause' : open ? '▶ Go on' : '▶ Start the lottery'}</button><button onClick={() => { setRun(false); next(); }}>Open number {at}</button><button onClick={() => { setRun(false); act(() => { g.lot = N + 1; }); }}>Show all</button></>}</div>
+    <p className="hint">The eleven weakest teams draw for the first four picks; the weaker the season, the better the chance. The rest follow in the order of the table.</p>
+    <div className="lott show">{L.now.map((t, i) => { const w = L.was.indexOf(t), o = owner(t); return i >= at ? <div key={i} className={(t === g.me || o === g.me ? 'me ' : '') + (i < 4 ? 'top ' : '') + (i === at ? 'just' : '')}><b>{i + 1}</b><Emblem tid={t} size={44} /><Team tid={t} />{o !== t && <small>pick goes to {TD[o].name}</small>}<Move d={w - i} /></div> : <div key={i} className={'shut' + (i < 4 ? ' top' : '')}><b>{i + 1}</b><span className="qm" aria-label="not opened yet">?</span></div>; })}</div>
+    {!done && <><h3>Still in the draw</h3><div className="scroll"><table><tbody>{L.was.map((t, i) => (seen.has(t) ? null : <tr key={t} className={t === g.me ? 'me' : ''}><td className="n">{i + 1}</td><td><Team tid={t} />{owner(t) !== t && <small className="dim"> pick goes to {TD[owner(t)].name}</small>}</td><td className="n">{Math.round((ODDS[i] / sum) * 100)}% for the first pick</td></tr>))}</tbody></table></div></>}</section>;
 }
 export const Grade = ({ p }: { p: { n: number; v?: number } }) => { const s = gradeOf(p); return s ? <span className={'gr g' + s[0]} title={`Our scouts had him or her ${nth(p.v!)}`}>{s}</span> : null; };
 export const Star = ({ a, g, act }: { a: Athlete; g: Game; act: Act }) => { const on = g.board?.includes(a.id); return <button className={'star' + (on ? ' on' : '')} aria-pressed={!!on} aria-label={on ? 'Remove from my shortlist' : 'Add to my shortlist'} title={on ? 'Remove from my shortlist' : 'Add to my shortlist'} onClick={() => act(() => { g.board = on ? g.board!.filter(k => k !== a.id) : [...(g.board ?? []), a.id]; })}>{on ? '★' : '☆'}</button>; };

@@ -26,7 +26,7 @@ export interface Game {
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number>; t?: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
   bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; staff: Coach[]; plan: Record<string, string>;
-  /** the plans of the front offices */ fo?: Record<string, Plan>; /** offers of others to my restricted athletes */ sheets?: Sheet[]; /** the page with the changes of the summer has not been read yet */ sum?: boolean;
+  /** the plans of the front offices */ fo?: Record<string, Plan>; /** offers of others to my restricted athletes */ sheets?: Sheet[]; /** the page with the changes of the summer has not been read yet */ sum?: boolean; /** the lottery still has to be shown: one more than the places opened so far */ lot?: number; /** the draft is over, its result has not been read yet */ res?: boolean;
   /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; fast?: number; tm?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
 }
 const GS: G[] = ['M', 'W'];
@@ -231,7 +231,7 @@ export function toDraft(g: Game, legends: Legend[]) {
   g.draft = Array.from({ length: ROUNDS * order.length }, (_, i) => ({ n: i + 1, round: Math.floor(i / order.length) + 1, orig: order[i % order.length], tid: '' }));
   for (const p of g.draft) p.tid = g.picks.find(q => q.s === g.season && q.round === p.round && q.orig === p.orig)!.owner;
   g.offers = []; g.out = {}; g.hurt = {}; g.dead = g.dead.filter(d => d.s > g.season);
-  g.phase = 'draft'; g.sum = true; setEco(g); takeStock(g); g.big = eligible(g).sort((p, q) => value(p, Y(g), 'me') - value(q, Y(g), 'me')).slice(0, 110).map(a => a.id); if (onClock(g)?.tid === g.me) callMe(g);
+  g.phase = 'draft'; g.sum = true; g.lot = 1; delete g.res; setEco(g); takeStock(g); g.big = eligible(g).sort((p, q) => value(p, Y(g), 'me') - value(q, Y(g), 'me')).slice(0, 110).map(a => a.id); if (onClock(g)?.tid === g.me) callMe(g);
 }
 const CLASS = 42;   // new juniors of each gender every summer: enough for three rounds, every year alike
 /** Every summer a class of athletes whose careers are over returns as 18–20-year-old juniors; they race the IBU Cup and can be drafted from the age of 20. Nobody repeats the same career exactly: some fall short, some go further. */
@@ -282,7 +282,7 @@ export function pick(g: Game, id?: string) {
   if (a) { if (g.phase === 'draft') { const i = g.big?.indexOf(a.id) ?? -1; p.v = i < 0 ? 120 : i + 1; } p.id = a.id; a.tid = p.tid; a.ex = true; if (g.phase === 'draft') { a.drafted = { s: g.season, pick: p.n, tid: p.tid }; a.c = { sal: rookieSal(p.n), exp: Y(g) + ROOKIE_YEARS - 1, rk: true }; } } else p.id = '-';
   if (onClock(g)) { if (g.phase === 'draft' && onClock(g)!.tid === g.me) callMe(g); return; }
   if (g.phase === 'fantasy') return kickOff(g);
-  g.past.at(-1)!.draft = g.draft; g.picks = g.picks.filter(q => q.s > g.season); addPicks(g, g.season + 2); g.phase = 'contracts';
+  g.past.at(-1)!.draft = g.draft; g.picks = g.picks.filter(q => q.s > g.season); addPicks(g, g.season + 2); g.phase = 'contracts'; g.res = true;
   takeStock(g); withRng(g, rng => aiTrades(g, rng, undefined, 2600, 9)); for (const t of TEAMS) if (t.tid !== g.me) aiContracts(g, t.tid);
 }
 /** Computer picks up to the next turn of the player. */
@@ -294,7 +294,7 @@ export function nextSeason(g: Game, legends: Legend[]) {
   if (g.phase !== 'market' || !ready(g)) return;
   for (const t of TEAMS) fill(g, t.tid);
   lastCuts(g);
-  g.phase = 'season'; delete g.sum; g.season++; withRng(g, rng => juniors(g, legends, rng));
+  g.phase = 'season'; delete g.sum; delete g.lot; delete g.res; g.season++; withRng(g, rng => juniors(g, legends, rng));
   // only now: the pages of the past season still show them all summer; the winners of the IBU Cup stay in the history
   const kept = new Set(g.past.flatMap(p => [...p.ibu, ...p.men, ...p.women])); for (const a of Object.values(g.athletes)) if (a.gone && !a.car.some(c => c.tid || c.rank) && !kept.has(a.id)) delete g.athletes[a.id];
   for (const a of live(g)) a.starts = 0;
