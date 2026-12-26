@@ -1,0 +1,12 @@
+// bun test/classes.ts [seasons] – where the juniors come from, how old they are, and that everybody can be drafted as soon as he is old enough.
+import { readFileSync } from 'node:fs';
+import { DRAFT_AGE, draftOn, eligible, live, name, newGame, nextSeason, runNext, toDraft } from '../src/biathlon/game';
+import { ageOf, parseAthletes, parseLegends, returners } from '../src/biathlon/model';
+import { WAVES, Y, aiContracts, fill, openMarket, runWave } from '../src/biathlon/econ';
+const A = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LG = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), A), run = (seed: number, show: boolean) => { const g = newGame(A, 'RBL', seed), first = new Map<string, number>(), raced = new Map<string, number>(), out: string[] = [], age: number[] = [0, 0, 0]; let early = 0, unseen = 0, miss = 0, noRace = 0, late = 0, n = 0; const firstNames: string[] = [];
+  for (let s = 0; s < +(process.argv[2] ?? 12); s++) { while (runNext(g)); for (const r of g.done) if (r.def.lvl === 'IBU') for (const x of r.rows) raced.set(x.id, (raced.get(x.id) ?? 0) + 1);
+    toDraft(g, LG); const el = new Set(eligible(g).map(a => a.id)); for (const a of live(g)) { if (!a.id.startsWith('J')) continue; const y = ageOf(a, Y(g)); if (el.has(a.id)) { if (y < DRAFT_AGE) early++; if (!first.has(a.id)) { first.set(a.id, y); n++; if (y > DRAFT_AGE && s > (a as any).in + 0) late++; if (!raced.get(a.id)) noRace++; } } else if (!a.tid && !a.ex && y >= DRAFT_AGE && y <= 24) miss++; }
+    draftOn(g, true); aiContracts(g, g.me); openMarket(g); for (let i = 0; i < WAVES; i++) runWave(g, true); fill(g, g.me); const had = new Set(Object.keys(g.athletes)); nextSeason(g, LG);
+    const cls = Object.values(g.athletes).filter(a => !had.has(a.id)); for (const a of cls) { (a as any).in = s + 1; age[ageOf(a, g.season) - 18]++; } if (s === 2) firstNames.push(...cls.slice(0, 200).map(name)); const now = cls.filter(a => LG[a.leg!].now).length; out.push(`${g.season}: ${cls.length} new, ${cls.length - now} from history, ${now} who raced in 2026-27`); }
+  if (show) { console.log(out.join('\n')); console.log(`age when they come: 18 ${age[0]}, 19 ${age[1]}, 20 ${age[2]}`); console.log(`could be drafted ${n}: too young ${early}, old enough but missing ${miss}, without an IBU Cup race ${noRace}, a year later than possible ${late}`); void unseen; } return firstNames; };
+const a = run(5, true), b = run(6, false); console.log(`two games share ${a.filter(x => b.includes(x)).length} of ${a.length} names in the third class`);

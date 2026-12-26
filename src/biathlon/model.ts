@@ -13,6 +13,7 @@ export interface Athlete {
   tal: Skill;
   tk?: string;            // the name his traits were drawn with, in games from before the suffixes went
   leg?: number;           // row in data/legends.csv: a former champion come back as a junior
+  cls?: number;           // the season in which he came to the IBU Cup as a junior
   ex?: boolean;           // has been on a team: a free agent, no longer in the draft
   drafted?: { s: number; pick: number; tid: string };
   res?: boolean; down?: boolean;   // a reserve of the team; sent to the IBU Cup

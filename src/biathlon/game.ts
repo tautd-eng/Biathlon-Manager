@@ -220,24 +220,26 @@ function develop(g: Game, a: Athlete, rng: Rng) {
   }
 }
 const CLASS = 42;   // new juniors of each gender every summer: enough for three rounds, every year alike
-/** Former champions return as 18–20-year-old juniors. Nobody repeats the same career exactly: some fall short, some go further. */
+/** Every summer a class of athletes whose careers are over returns as 18–20-year-old juniors; they race the IBU Cup and can be drafted from the age of 20. Nobody repeats the same career exactly: some fall short, some go further. */
 function juniors(g: Game, legends: Legend[], rng: Rng) {
   for (const x of GS) {
     const here = new Set(live(g).filter(a => a.g === x).map(name)), left = new Map(Object.values(g.athletes).filter(a => a.gone).map(a => [name(a), a.gone!]));
-    // one from every level, those who have been back least often first: so no class is all stars and none is empty
-    const idx = legends.map((_, i) => i).filter(i => { const L = legends[i], n = `${L.first} ${L.last}`; return L.g === x && !here.has(n) && !(L.now && g.season < 2034) && !(left.has(n) && g.season - left.get(n)! < 5); }).sort((a, b) => lost({ ...legends[a], g: x }) - lost({ ...legends[b], g: x }));
+    // drawn by lot from everybody whose career is over, one from every level, so that no class is all stars and none is empty; whoever has been back before has a smaller chance
+    const idx = legends.map((_, i) => i).filter(i => { const L = legends[i], n = `${L.first} ${L.last}`; return L.g === x && !here.has(n) && !(L.now && !left.has(n) && g.season < 2033) && !(left.has(n) && g.season - left.get(n)! < 5); }).sort((a, b) => lost({ ...legends[a], g: x }) - lost({ ...legends[b], g: x }));
     for (let k = 0, N = Math.min(CLASS, idx.length); k < N; k++) {
-      const step = idx.slice(Math.floor((k * idx.length) / N), Math.floor(((k + 1) * idx.length) / N)), least = Math.min(...step.map(i => g.used[i] ?? 0)), i = rng.pick(step.filter(i => (g.used[i] ?? 0) === least)), L = legends[i];
+      const step = idx.slice(Math.floor((k * idx.length) / N), Math.floor(((k + 1) * idx.length) / N)), ws = step.map(i => 1 / (1 + (g.used[i] ?? 0))); let w = rng.next() * ws.reduce((p, v) => p + v, 0), at = 0; while (at < step.length - 1 && (w -= ws[at]) > 0) at++; const i = step[at], L = legends[i];
       g.used[i] = (g.used[i] ?? 0) + 1; const age = 18 + rng.int(3), late = Math.max(-3, Math.min(3.5, 0.45 * (L.pk - 27) + 0.8 * rng.normal())), o = offPeak(age - late);
       const l = lost({ ...L, g: x }), h = l > 40 ? (40 + (l - 40) * 0.5) / l : 1;   // those far behind come back a little nearer, or the end of the field gets worse every year
       const plain = rng.chance(0.35) ? 0.02 * Math.abs(rng.normal()) : 0;   // a famous name is no promise: without these the field would be too deep
       const both = 0.38 * Math.max(-2, Math.min(2, ((x === 'M' ? -0.004 : -0.012) - L.ski * h) / 0.014));   // the talented are often good at both
       const tal: Skill = { ski: L.ski * h + 0.02 + 0.012 * rng.normal() + plain, range: L.range * h + 0.02 * rng.normal(), prone: L.prone * h - 0.05 + both + 0.2 * rng.normal(), stand: L.stand * h - 0.05 + both + 0.2 * rng.normal() };
       const id = `J${g.nid++}`;
-      g.athletes[id] = { id, first: L.first, last: L.last, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, late, starts: 0, car: [], tal,
+      g.athletes[id] = { id, first: L.first, last: L.last, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, cls: g.season, late, starts: 0, car: [], tal,
         ski: tal.ski + o.ski + 0.005 * rng.normal(), range: tal.range + o.range, prone: tal.prone + o.prone + 0.08 * rng.normal(), stand: tal.stand + o.stand + 0.08 * rng.normal() };
     }
   }
+  const all = live(g).filter(a => a.cls === g.season), top = [...all].sort((a, b) => lost({ ...legends[a.leg!], g: a.g }) - lost({ ...legends[b.leg!], g: b.g })).slice(0, 3).map(name);
+  if (top.length === 3) tell(g, 'draft', `${all.length} new juniors join the IBU Cup, among them ${top[0]}, ${top[1]} and ${top[2]}. ${all.filter(a => ageOf(a, g.season + 1) >= DRAFT_AGE).length} of them are old enough for the next draft.`);
 }
 // ------------------------------------------------------------------ the draft: men and women in one pool
 /** Juniors race the IBU Cup first, like a year of college: nobody is drafted younger. */

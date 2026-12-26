@@ -256,3 +256,7 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 .capx .bar{position:relative}.capx .bar s{position:absolute;top:0;bottom:0;width:2px;background:#fff;opacity:.7;text-decoration:none}.bar.high i{background:var(--gold)}
 .planb{margin:10px 0;padding:10px 14px;border-left:3px solid var(--acc);background:#0003;border-radius:0 8px 8px 0}.planb p{margin:3px 0}.offer>div{flex:1;min-width:0}
 @media(max-width:620px){.offer{flex-wrap:wrap}.offer>div{flex:1 1 calc(100% - 80px)}}
+.shoot.one{width:390px}.shoot.one li{grid-template-columns:26px minmax(0,1fr) 58px auto 40px}.shoot .inn{text-align:right;font-size:.86em;font-weight:700;color:#ffe3a0}
+.shoot.one.tiny{width:300px}.shoot.one.tiny li{grid-template-columns:18px minmax(0,1fr) 46px auto 34px}.shoot.one.duo{width:590px}
+@media(max-width:900px){.shoot.one{width:300px}.shoot.one li{grid-template-columns:20px minmax(0,1fr) 48px auto 30px}.shoot.one.tiny{width:226px}.shoot.one.tiny li{grid-template-columns:14px minmax(0,1fr) 40px auto 24px}.shoot.one.duo{width:440px}}
+@media(max-width:620px){.shoot.one.duo{width:calc(100% - 16px)}}
