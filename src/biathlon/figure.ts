@@ -4,6 +4,7 @@ import { ExtrudeGeometry, Path, Shape } from 'three';
 import { crestPicture } from './art';
 import { BODY } from './bodies';
 import type { Brand } from './teams';
+import { LENSES, tint } from './kit';
 import type { Look } from './scene';
 import { cloth } from './scene';
 type V3 = [number, number, number];
@@ -83,7 +84,7 @@ function body(w: number): Built {
   const bw = 14, bh = 6, bp: number[] = [], bu: number[] = [], bi: number[] = []; const rr = Array.from({ length: bh + 1 }, (_, j) => Array.from({ length: bw + 1 }, (_, i) => { const y = 1.165 + (j / bh) * 0.225, lim = 1.12 - 0.42 * Math.pow(j / bh, 2); return reach(y, (i / bw * 2 - 1) * lim); })); for (let j = 0; j <= bh; j++) { const st = (1.12 - 0.42 * Math.pow(j / bh, 2)) * 2 / bw, src = rr[j].slice(); for (let i = 0; i <= bw; i++) for (let a = 0; a < i; a++) for (let b = i + 1; b <= bw; b++) { const A = (i - a) * st, Z = (b - i) * st; if (A + Z > 3) continue; const h = (src[a] * src[b] * Math.sin(A + Z)) / (src[a] * Math.sin(A) + src[b] * Math.sin(Z)); if (h > rr[j][i]) rr[j][i] = h; } } for (let q = 0; q < 2; q++) for (let j = 1; j < bh; j++) for (let i = 0; i <= bw; i++) rr[j][i] = (rr[j - 1][i] + rr[j][i] * 2 + rr[j + 1][i]) / 4;
   for (let j = 0; j <= bh; j++) for (let i = 0; i <= bw; i++) { const y = 1.165 + (j / bh) * 0.225, lim = 1.12 - 0.42 * Math.pow(j / bh, 2), a = (i / bw * 2 - 1) * lim, m = rr[j][i] + 0.0085, px = Math.sin(a) * m; bp.push(px, y - REST[C][1], Math.cos(a) * m); bu.push(0.5 + px / 0.3, j / bh); if (i && j) { const k = j * (bw + 1) + i; bi.push(k - bw - 2, k - bw - 1, k - 1, k - bw - 1, k, k - 1); } } const bib = new BufferGeometry(); bib.setAttribute('position', new BufferAttribute(new Float32Array(bp), 3)); bib.setAttribute('uv', new BufferAttribute(new Float32Array(bu), 2)); bib.setIndex(bi); bib.computeVertexNormals();
   const sf = new Float32Array(G.mat.length * 2); sf.set(soft);
-  return (base[w] = { geo: g, bib, index, soft: sf, mat: G.mat.slice(), zone: G.mat.map((m): number => (m === 'suit' ? 1 : m === 'skin' ? 4 : m === 'hat' ? 5 : m === 'eye' ? 6 : m === 'hair' ? 7 : m === 'glove' ? 8 : m === 'lens' ? 9 : m === 'wood' ? 10 : 0)), inv: restOf(w).map(p => new Matrix4().makeTranslation(-p[0], -p[1], -p[2])) });
+  return (base[w] = { geo: g, bib, index, soft: sf, mat: G.mat.slice(), zone: G.mat.map((m): number => (m === 'suit' ? 1 : m === 'skin' ? 4 : m === 'hat' ? 5 : m === 'eye' ? 6 : m === 'hair' ? 7 : m === 'glove' ? 8 : m === 'lens' ? 9 : m === 'wood' ? 10 : m === 'ski' || m === 'skiB' ? 11 : m === 'pole' ? 12 : m === 'boot' ? 13 : 0)), inv: restOf(w).map(p => new Matrix4().makeTranslation(-p[0], -p[1], -p[2])) });
 }
 // the names of the teams, one line each on a shared picture
 const SIGN: { value: Texture | null } = { value: null }, lines: string[] = [];
@@ -92,7 +93,7 @@ let signs: HTMLCanvasElement | null = null;
 const CREST: { value: Texture | null } = { value: null }; let crests: HTMLCanvasElement | null = null; const worn: string[] = [];
 function badgeOf(b: Brand, i: number) {
   const key = [b.color, b.color2, b.em, b.fr, b.or].join(); if (worn[i] === key) return; worn[i] = key; if (!crests) { crests = document.createElement('canvas'); crests.width = 1024; crests.height = 512; CREST.value = new CanvasTexture(crests); CREST.value.colorSpace = SRGBColorSpace; CREST.value.anisotropy = 4; }
-  crestPicture(b, 128).then(p => { if (worn[i] !== key) return; const c = crests!.getContext('2d')!, x = (i % 8) * 128, y = (i >> 3) * 128; c.clearRect(x, y, 128, 128); c.drawImage(p, x + 3, y + 3, 122, 122); CREST.value!.needsUpdate = true; }).catch(() => {});
+  crestPicture(b, 128).then(p => { if (worn[i] !== key) return; const c = crests!.getContext('2d')!, x = (i % 8) * 128, y = (i >> 3) * 128; c.clearRect(x, y, 128, 128); c.drawImage(p, x + 3, y + 3, 122, 122); CREST.value!.needsUpdate = true; }).catch(() => { if (worn[i] === key) worn[i] = ''; });
 }
 function plate(name: string) {
   let i = lines.indexOf(name); if (i >= 0) return i; i = lines.length < 32 ? lines.length : 31; lines[i] = name; if (!signs) { signs = document.createElement('canvas'); signs.width = 256; signs.height = 32 * 48; const c = signs.getContext('2d')!; c.fillStyle = '#000'; c.fillRect(0, 0, 256, signs.height); SIGN.value = new CanvasTexture(signs); SIGN.value.anisotropy = 4; }
@@ -118,6 +119,12 @@ vec3 suit(vec3 c){float y=vR.y,ax=abs(vR.x),s=sign(vR.x),pt=mod(vZ.y,16.),lt=dot
   if(pt<.5){c=mix(c,vC2,ed(y-1.37-.55*ax*ax*8.+.02*fr));c=mix(c,vC2,ed(.3-abs(an)+(y-1.15)*.35)*ed(1.4-y));c=mix(c,wh,ed(.004-abs(y-1.37-.55*ax*ax*8.+.02*fr)));}
   else if(pt<1.5){float d=vR.x*.8+y;c=mix(c,vC2,ed(d-1.3));c=mix(c,mix(vC1,vC2,.5),ed(d-1.24)*ed(1.3-d));c=mix(c,wh,ed(.005-abs(d-1.3)));}
   else if(pt<2.5){vec2 q=vec2(vR.x*1.2+vR.z*.6,y);float t=(q.y-1.02)/.42,f=floor((q.x+q.y*.6)*13.)+floor((q.x-q.y*.6)*13.)*1.7;c=mix(vC1,vC2,ed(t+(fract(sin(f*12.98)*43.7)-.5)*.5-.52));}
+  else if(pt>8.5){float f=smoothstep(.96,1.38,y);vec2 q=vec2(vR.x*.7+vR.z*.7,y)*46.;c=mix(vC1,vC2,ed(f*1.25-.12-length(fract(q)-.5)*1.1));}
+  else if(pt>7.5){float yo=fr>.5?1.09:1.27;vec2 q=vec2(an*4.6,(y-yo+.1)*21.);float dm=abs(fract(q.x)-.5)+abs(fract(q.y*.5)-.5);c=mix(c,vC2,ed(dm-.62)*ed(.075-abs(y-yo)));c=mix(c,vC2,ed(.17-dm)*ed(.075-abs(y-yo)));c=mix(c,vC2,ed(.006-abs(abs(y-yo)-.088)));c=mix(c,vC2,ed(.3-abs(fract(q.x*2.)-.5))*ed(.008-abs(abs(y-yo)-.104)));}
+  else if(pt>6.5){float zz=(abs(fract(y*4.6)-.5)-.25)*.3;c=mix(c,vC2,ed(.036-abs(vR.x-zz)));c=mix(c,wh,ed(.0035-abs(abs(vR.x-zz)-.041)));c=mix(c,vC2,ed(y-1.44));}
+  else if(pt>5.5){c=mix(c,vC2,ed(vR.x));c=mix(c,wh,ed(.0045-abs(vR.x)));}
+  else if(pt>4.5){float d=y-(fr>.5?1.0:1.2)-ax*.62*(fr>.5?1.:-1.);c=mix(c,vC2,ed(y-1.43));c=mix(c,vC2,ed(.034-abs(d-.03)));c=mix(c,vC2,ed(.016-abs(d-.105)));c=mix(c,wh,ed(.005-abs(d-.145)));}
+  else if(pt>3.5){c=mix(c,vC2,ed(.21-abs(fract(vR.x*15.+.5)-.5))*ed(1.43-y));c=mix(c,vC2,ed(y-1.445));}
   else{c=mix(c,vC2,ed(.032-abs(y-1.4+ax*.25)));c=mix(c,dk,ed(.007-abs(y-1.36+ax*.25)));c=mix(c,vC2,ed(.14-abs(an)));}
   float hem=y-.985+ax*.22*(vR.z>0.?1.:-.6);c=mix(c,dk,ed(-hem));c=mix(c,mix(vC2,wh,.25),ed(.0035-abs(hem)));
   c=mix(c,dk,ed(.0016-ax)*fr*step(1.0,y));                              // zip
@@ -133,7 +140,7 @@ vec3 suit(vec3 c){float y=vR.y,ax=abs(vR.x),s=sign(vR.x),pt=mod(vZ.y,16.),lt=dot
   c=mix(c,dk*2.,ed(.918-y));if(cx*s>0.)c=print(c,vec2(1.285-y,-s*vR.z),vec2(.105,.03),an*an<9.&&lt>.45?vC1*.4:wh);}
  return c;}
 vec3 suitSkin(vec3 c){return suit(c);}
-vec3 face(vec3 c){vec3 p=vR;float fl=mod(vZ.z,4.),hp=floor(vZ.z/4.),w=step(1.5,fl),beard=mod(fl,2.);vec3 hair=vec3(mod(hp,64.),mod(floor(hp/64.),64.),floor(hp/4096.))/63.;hair*=hair;vec3 E=w>.5?vec3(.0322,1.6316,.0816):vec3(.0303,1.639,.1022);float x=abs(p.x),fr=smoothstep(E.z-.05,E.z-.005,p.z);
+vec3 face(vec3 c){vec3 p=vR;float fl=mod(vZ.z,4.),hp=floor(vZ.z/4.),w=step(1.5,fl),beard=mod(fl,2.);vec3 hair=vec3(mod(hp,64.),mod(floor(hp/64.),64.),mod(floor(hp/4096.),64.))/63.;hair*=hair;vec3 E=w>.5?vec3(.0322,1.6316,.0816):vec3(.0303,1.639,.1022);float x=abs(p.x),fr=smoothstep(E.z-.05,E.z-.005,p.z);
  c*=vec3(.8,.72,.67)*(.93+.12*fn(p*260.));c*=mix(.62,1.,smoothstep(1.53,1.575,p.y+(p.z-.05)*.25));
  float cold=exp(-pow((x-.046)/.02,2.)-pow((p.y-(E.y-.034))/.019,2.))+1.1*exp(-pow(p.x/.013,2.)-pow((p.y-(E.y-.033))/.014,2.))+.5*exp(-pow((x-.075)/.012,2.)-pow((p.y-E.y+.005)/.03,2.));c=mix(c,c*vec3(1.04,.62,.56),clamp(cold,0.,1.)*.6);
  vec2 e=vec2(x-E.x,p.y-E.y);c*=1.-.3*exp(-dot(e/vec2(.022,.013),e/vec2(.022,.013)))*fr;float ln=length(e/vec2(.0168,.0088-.0012*step(0.,-e.y)));c=mix(c,c*.18,fr*smoothstep(.86,.98,ln)*smoothstep(1.22,1.04,ln)*(e.y>-.001?.95:.35));
@@ -142,15 +149,59 @@ vec3 face(vec3 c){vec3 p=vR;float fl=mod(vZ.z,4.),hp=floor(vZ.z/4.),w=step(1.5,f
  float jaw=smoothstep(E.y-.03,E.y-.064,p.y+.012*fn(p*150.)+.5*max(0.,.03-x)*step(1.6,p.y)-.5*max(0.,x-.04))*smoothstep(1.53,1.545,p.y);if(beard>.5)c=mix(c,hair*(.45+.5*fn(p*vec3(700.,240.,700.))),jaw*(1.-(1.-smoothstep(.8,1.12,lm)))*.82*smoothstep(-.02,.03,p.z));else if(w<.5)c=mix(c,c*vec3(.8,.82,.86),jaw*.55);
  // hair below the cap: temples and nape
  float ear=step(.0735,x)*smoothstep(-.03,-.015,p.z)*smoothstep(.045,.03,p.z);float hl=smoothstep(.0,-.004,p.z-(E.z-(w>.5?.066:.07))+.6*max(0.,E.y-.02-p.y))*smoothstep(1.553,1.565,p.y-.25*p.z);c=mix(c,hair*(.5+.7*fn(vec3(p.x*90.,p.y*60.,p.z*620.)))*.9,hl*(1.-ear));
+ // paint, tape and patches in the team colours
+ float fd=floor(vZ.z/1048576.);if(fd>.5&&p.z>.02){vec3 pc=vec3(floor(vM.x/65536.),mod(floor(vM.x/256.),256.),mod(vM.x,256.))/255.;pc*=pc;vec2 q=vec2(x-E.x-.012,p.y-E.y+.036);float ff=fr*smoothstep(.0,.004,E.y-.012-p.y+step(4.5,fd)*step(fd,5.5)*.1);
+  if(fd<1.5){float a=q.y-q.x*.22;c=mix(c,pc,ff*ed(.021-abs(q.x))*max(ed(.0032-abs(a-.005)),ed(.0032-abs(a+.0055)))*.94);}
+  else if(fd<2.5){float t=ed(.0085-abs(q.y-.003))*ed(.027-abs(q.x-.004));t=max(t,ed(.0062-abs(p.y-E.y+.02))*ed(.0165-x));c=mix(c,pc*(.9+.2*step(.5,fract((p.x+p.y)*420.))),ff*t*.97);}
+  else if(fd<3.5)c=mix(c,badge(c,vec2(p.x-sign(p.x)*(E.x+.013),q.y-.001),.0165),ff);
+  else if(fd<4.5)c=mix(c,vec3(.012),ff*ed(.0062-abs(q.y-.0125+q.x*.12))*ed(.019-abs(q.x+.004))*.95);
+  else if(fd<5.5)c=mix(c,pc,ed(p.x)*smoothstep(1.535,1.55,p.y)*.9*(.93+.12*fn(p*300.)));
+  else if(fd<6.5){float zz=(abs(fract(q.y*46.+.25)-.5)-.25)*.028;c=mix(c,pc,ff*ed(.0042*(1.+30.*q.y)-abs(q.x-zz-q.y*.35))*ed(.019-abs(q.y))*.95);}
+  else{float r=length(q),an=atan(q.y,q.x),k=abs(sin(an*3.));c=mix(c,vec3(1.),ff*max(ed(.0026-r*k*.9)*ed(.0155-r),ed(.0016-abs(r-.0088))*step(.72,1.-k))*.95);}}
  // the collar
  if(p.y<neckline(p))c=suitSkin(c);return c;}
+float sides(float n,vec2 p){return fract(sin(floor((p.x+p.y)*n)*12.98+floor((p.x-p.y)*n)*39.3)*43.7);}
+vec3 weave(vec2 p){vec2 q=floor(p*190.);return vec3(.018+.022*mod(q.x+q.y,2.));}
+// skis, poles, boots and the stock of the rifle: vC1 is the chosen colour, vC2 the other one
+vec3 gear(vec3 c){float d=mod(vZ.y,16.);vec3 k=vC1,a=vC2,ink=dot(k,vec3(.3,.6,.1))>.3?vec3(.015):vec3(.88);
+ if(vZ.x<10.5){vec2 p=vec2(vR.z,vR.y);float g=.8+.4*fn(vec3(vR.x*60.,vR.y*170.,vR.z*14.));bool say=true;vec2 w=vec2(vR.x>0.?.26-p.x:p.x-.26,p.y-.0);
+  if(d<.5)return c*g;if(d<1.5)return vec3(.62,.44,.25)*g;
+  if(d<2.5){float l=fract(p.y*46.+p.x*5.);return mix(vec3(.17,.075,.03),k,ed(.24-abs(l-.5)))*g;}
+  if(d<3.5){c=weave(p);c=mix(c,k,ed(.0045-abs(p.y-.004+p.x*.05)));ink=vec3(.7);}
+  else if(d<4.5){c=k;c=mix(c,a,ed(p.x*.9+p.y*1.6+.11)*ed(.0-p.x*.9-p.y*1.6-.045));}
+  else if(d<5.5){float n=fn(vec3(p*30.,vR.x*12.)),m=fn(vec3(p*24.+9.,1.));c=vec3(.8);c=mix(c,vec3(.42,.46,.5),ed(n-.56));c=mix(c,k*.7,ed(m-.63));say=false;}
+  else if(d<6.5){float f=sides(16.,p);c=f<.38?k:f<.7?a:k*.35;say=false;}
+  else{float f=p.x+.12+.07*fn(vec3(p.y*62.,p.x*9.,2.))+.035*sin(p.y*150.);c=mix(vec3(.95,.72,.08),vec3(.85,.16,.03),smoothstep(-.12,.02,f));c=mix(c,vec3(.015),ed(f-.05));ink=vec3(.8);}
+  if(say)c=print(c,w,vec2(.088,.0095),ink);return c;}
+ if(vZ.x<11.5){if(d<.5)return c;float z=vR.z,x=abs(vR.x)-.095;c=k;
+  if(d<1.5)c=mix(c,a,ed(abs(z-.1)-.86));
+  else if(d<2.5)c=mix(k,a,smoothstep(-.55,.75,z));
+  else if(d<3.5)c=mix(k,a,ed(.25-abs(fract(z*8.+x*20.)-.5)));
+  else if(d<4.5){c=mix(k,a,ed(abs(z-.12)-.56));c=mix(c,vec3(.86),ed(.008-abs(abs(z-.12)-.57)));}
+  else if(d<5.5)c=mix(k,a,step(.5,fract(.5*(floor(z*45.)+floor(x*90.))))*ed(abs(z-.12)-.3));
+  else if(d<6.5){float f=sides(11.,vec2(z,x*2.));c=f<.4?k:f<.72?a:k*.35;}
+  else c=mix(k,a,ed(.0075-abs(x-(abs(fract(z*4.5)-.5)-.25)*.05)));
+  if(d<5.){vec3 i=d>1.5&&d<2.5&&dot(mix(k,a,.75),vec3(.3,.6,.1))>.3?vec3(.015):d>1.5&&d<2.5?vec3(.88):ink;if(d>2.5&&d<3.5)c=mix(c,k,ed(.19-abs(z-.45)));c=print(c,vec2(z-.45,-x),vec2(.17,.0145),i);}
+  return vR.y<.009?vec3(.02):c;}
+ if(vZ.x<12.5){float y=vR.y,an=atan(vR.z,vR.x-sign(vR.x)*.18);if(d<.5){c=weave(vec2(y,an*.01));c=mix(c,k,ed(.03-abs(y-.62)));}
+  else if(d<1.5)c=mix(k,a,ed(y-.7));else if(d<2.5)c=mix(k,vec3(.88),ed(.25-abs(fract(y*5.+an/6.2832)-.5)));
+  else if(d<3.5)c=mix(vec3(.02),k,smoothstep(-.35,.6,y));else if(d<4.5)c=mix(a,k,ed(y-.12));
+  else{c=vec3(.03);c=mix(c,k,ed(.25-abs(fract(y*4.)-.5)));}return c;}
+ vec2 p=vec2(vR.z,vR.y);float lum=dot(k,vec3(.3,.6,.1));
+ if(d<.5){c=vec3(.014,.016,.022);c=mix(c,k,ed(.004-abs(p.y-.075+p.x*.12)));}
+ else if(d<1.5){c=vec3(.8);c=mix(c,k,ed(.007-abs(p.y-.07+p.x*.14)));c=mix(c,k,ed(p.y-.172));}
+ else if(d<2.5){c=k;c=mix(c,a,ed(.0045-abs(p.y-.072+p.x*.12)));}
+ else if(d<3.5){c=mix(k,vec3(.016,.018,.024),ed(p.x-.035+(p.y-.06)*.5));c=mix(c,vec3(.85),ed(.0025-abs(p.x-.035+(p.y-.06)*.5)));}
+ else if(d<4.5){c=vec3(.016,.018,.024);float s=p.y*1.5-p.x*.5;c=mix(c,k,ed(.27-abs(fract(s*38.)-.5))*ed(.09-abs(p.x-.02)));}
+ else{c=weave(p);c=mix(c,k,ed(p.y-.15));c=mix(c,k,ed(.0035-abs(p.y-.07+p.x*.12)));}
+ return p.y<.03?vec3(.75):c;}
 vec3 ball(vec3 c){vec3 E=vZ.z>1.5?vec3(.0322,1.6316,.0816):vec3(.0303,1.639,.1022);vec2 d=vec2(abs(vR.x)-E.x,vR.y-E.y-.0004);float r=length(d);c=vec3(.7,.68,.66)*(1.-.45*smoothstep(.0,.011,d.y));c=mix(c,mix(vC2,vC2*.25,smoothstep(.0045,.0063,r)),1.-smoothstep(.0058,.0066,r));c=mix(c,vec3(.01),1.-smoothstep(.0024,.003,r));c+=vec3(.7)*(1.-smoothstep(.0008,.0014,length(d-vec2(.0016,.0024))));return c;}
 vec3 cap(vec3 c){vec3 E=vZ.z>1.5?vec3(.0322,1.6316,.0816):vec3(.0303,1.639,.1022),d=vR-vec3(0.,E.y+.012,E.z-.092);float az=atan(d.x,d.z),el=atan(d.y,length(d.xz)),h=el-radians(-8.+25.*cos(az)),band=ed(.31-h);
- if(mod(vZ.y,16.)>9.){c=vC2*(.5+.75*fn(vec3(az*46.,h*3.,1.)));c=mix(c,vC1,band);}else{c=vC1;c=mix(c,vC2,ed(.05-abs(h-.4)));c=mix(c,vC2,ed(.02-abs(h-.52)));}
- c*=mod(vZ.y,16.)>9.&&band<.5?1.:.88+.12*smoothstep(-.7,.5,sin(az*64.));c*=.75+.25*smoothstep(.0,.05,h);if(d.z>0.)c=patchy(c,vec2(vR.x,(h-.16)*.1)*1.12,vec3(.86),vC1*.5);return c;}
+ if(mod(vZ.y,16.)>9.5){c=vC2*(.5+.75*fn(vec3(az*46.,h*3.,1.)));c=mix(c,vC1,band);}else{c=vC1;c=mix(c,vC2,ed(.05-abs(h-.4)));c=mix(c,vC2,ed(.02-abs(h-.52)));}
+ c*=mod(vZ.y,16.)>9.5&&band<.5?1.:.88+.12*smoothstep(-.7,.5,sin(az*64.));c*=.75+.25*smoothstep(.0,.05,h);if(d.z>0.)c=patchy(c,vec2(vR.x,(h-.16)*.1)*1.12,vec3(.86),vC1*.5);return c;}
 `)
-    .replace('#include <color_fragment>', '#include <color_fragment>\nif(vZ.x>.5&&vZ.x<1.5)diffuseColor.rgb=suit(diffuseColor.rgb);else if(vZ.x>3.5&&vZ.x<4.5)diffuseColor.rgb=face(diffuseColor.rgb);else if(vZ.x>4.5&&vZ.x<5.5)diffuseColor.rgb=cap(diffuseColor.rgb);else if(vZ.x>5.5&&vZ.x<6.5)diffuseColor.rgb=ball(diffuseColor.rgb);else if(vZ.x>6.5&&vZ.x<7.5)diffuseColor.rgb*=.55+.8*fn(vec3(vR.x*420.,vR.y*22.,vR.z*420.));else if(vZ.x>8.5&&vZ.x<9.5)diffuseColor.rgb*=mix(1.,.45,smoothstep(1.615,1.655,vR.y));else if(vZ.x>9.5)diffuseColor.rgb*=.8+.4*fn(vec3(vR.x*60.,vR.y*170.,vR.z*14.));')
-    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=vM.x;if(vZ.x>5.5&&vZ.x<6.5)roughnessFactor=.08;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\nif(vZ.x>.5&&vZ.x<1.5&&vR.y<.186)discard;if(vZ.x>.5&&vZ.x<1.5)diffuseColor.rgb=suit(diffuseColor.rgb);else if(vZ.x>3.5&&vZ.x<4.5)diffuseColor.rgb=face(diffuseColor.rgb);else if(vZ.x>4.5&&vZ.x<5.5)diffuseColor.rgb=cap(diffuseColor.rgb);else if(vZ.x>5.5&&vZ.x<6.5)diffuseColor.rgb=ball(diffuseColor.rgb);else if(vZ.x>6.5&&vZ.x<7.5)diffuseColor.rgb*=.55+.8*fn(vec3(vR.x*420.,vR.y*22.,vR.z*420.));else if(vZ.x>8.5&&vZ.x<9.5)diffuseColor.rgb*=mix(1.,.45,smoothstep(1.615,1.655,vR.y));else if(vZ.x>9.5)diffuseColor.rgb=gear(diffuseColor.rgb);')
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=vZ.x>3.5&&vZ.x<4.5?.55:vM.x;if(vZ.x>5.5&&vZ.x<6.5)roughnessFactor=.08;')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if(vM.y>0.){float dc=length(vViewPosition),fa=smoothstep(34.,8.,dc)*vM.y;if(fa>0.){float h=fold(vR);vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);float hx=dFdx(h),hy=dFdy(h);vec3 r1=cross(py,normal),r2=cross(normal,px);float dt=dot(px,r1);normal=normalize(abs(dt)*normal-sign(dt)*(hx*r1+hy*r2)*.0034*fa);}}`); };
 /** How a material shines, and whether it is cloth that creases. */
@@ -272,11 +323,11 @@ export class Figure {
   detail(near: boolean) { const g = this.build(this.w * 2 + (near ? 0 : 1)); if (this.mesh.geometry !== g) this.mesh.geometry = g; }
   /** Clothes: team colours, skin, hair, bib number. */
   dress(L: Look, no: string, key: string) {
-    if (this.key === key) return; this.key = key; this.w = L.w ? 1 : 0; const B2 = body(this.w); const hs = [...key].reduce((a, z) => (a * 33 + z.charCodeAt(0)) >>> 0, 5); this.mesh.geometry = this.build(this.w * 2); this.mesh.skeleton.boneInverses.forEach((m, i) => m.copy(B2.inv[i])); this.bib.geometry = B2.bib; const c = (s: string, k = 1) => { const q = new Color(s); return [q.r * k, q.g * k, q.b * k]; }, C: Record<Mat, number[]> = { suit: c(L.c1), suit2: c(L.c2), dark: c(L.c1, 0.05).map((v, i) => v + [0.012, 0.014, 0.022][i]), skin: c(L.skin), hat: L.hat ? c(L.c1) : c(L.hair), hat2: L.hat ? c(L.c2) : c(L.c1), hair: c(L.hair), lens: c(['#ff7a2a', '#d8452a', '#2f7fd0', '#30343c', '#c9a53a'][(hs >> 3) % 5], 0.8), eye: c('#ddd'), cuff: c(L.c1), collar: c(L.c1, 0.1).map((v, i) => v + [0.024, 0.028, 0.044][i]), boot: c('#171a20'), ski: c('#22262e'), skiB: c(L.c1), pole: c('#23282f'), wood: hs % 3 ? c('#7a4a24') : c(L.c1, 0.7), gun: c('#14171c'), glove: c('#15191f'), white: c('#f4f6f8'), beard: L.beard ? c(L.hair, 0.75) : c(L.skin) };
+    if (this.key === key) return; this.key = key; this.w = L.w ? 1 : 0; const B2 = body(this.w); const hs = [...key.split('|')[0]].reduce((a, z) => (a * 33 + z.charCodeAt(0)) >>> 0, 5); this.mesh.geometry = this.build(this.w * 2); this.mesh.skeleton.boneInverses.forEach((m, i) => m.copy(B2.inv[i])); this.bib.geometry = B2.bib; const kit = L.brand?.kit ?? {}, own2 = (t: string | undefined) => tint(L.brand ?? { color: L.c1, color2: L.c2 }, t), c = (s: string, k = 1) => { const q = new Color(s); return [q.r * k, q.g * k, q.b * k]; }, C: Record<Mat, number[]> = { suit: c(L.c1), suit2: c(L.c2), dark: c(L.c1, 0.05).map((v, i) => v + [0.012, 0.014, 0.022][i]), skin: c(L.skin), hat: L.hat ? c(L.c1) : c(L.hair), hat2: L.hat ? c(L.c2) : c(L.c1), hair: c(L.hair), lens: kit.l ? c(LENSES[kit.l][1], 0.8) : c(['#ff7a2a', '#d8452a', '#2f7fd0', '#30343c', '#c9a53a'][(hs >> 3) % 5], 0.8), eye: c('#ddd'), cuff: c(L.c1), collar: c(L.c1, 0.1).map((v, i) => v + [0.024, 0.028, 0.044][i]), boot: c('#171a20'), ski: c('#22262e'), skiB: c(own2(kit.s?.[1])), pole: c('#23282f'), wood: kit.r || hs % 3 ? c('#7a4a24') : c(L.c1, 0.7), gun: c('#14171c'), glove: kit.gl ? c(own2(kit.gl)) : c('#15191f'), white: c('#f4f6f8'), beard: L.beard ? c(L.hair, 0.75) : c(L.skin) };
     const col = this.mesh.geometry.getAttribute('color') as BufferAttribute; for (let i = 0; i < B2.mat.length; i++) col.setXYZ(i, ...(C[B2.mat[i]] as V3)); col.needsUpdate = true;
     // who leads wears the colour round the whole chest, so that it is seen from behind as well
     const vest = L.vest ? L.bib!.map(k => c(k)) : null, sx = B2.geo.getAttribute('skinIndex'), px = B2.geo.getAttribute('position');
-    const g = this.mesh.geometry, a1 = g.getAttribute('aC1') as BufferAttribute, a2 = g.getAttribute('aC2') as BufferAttribute, a3 = g.getAttribute('aR') as BufferAttribute, line = plate(L.name ?? ''), row = 16 * line, cut = L.cut ?? [...(L.c1 + L.c2)].reduce((a, z) => (a * 31 + z.charCodeAt(0)) >>> 0, 7) % 4, u = C.suit, v = C.suit2, hairs = 4 * C.hair.reduce((t, h, i) => t + Math.round(Math.sqrt(h) * 63) * 64 ** i, 0), rn = (k: number) => (((hs >>> 0) * (k * 2 + 1) * 2654435761) >>> 0) / 4294967296 * 2 - 1, own: [number, number, number, number] = [rn(1), rn(2), rn(3), rn(4)], a4 = g.getAttribute('aF') as BufferAttribute, iris = c(['#5b7f9c', '#4a6b52', '#5a3a22', '#6d8796'][(hs >> 5) % 4]); if (L.brand) badgeOf(L.brand, line); for (let i = 0; i < B2.mat.length; i++) { a1.setXYZ(i, u[0], u[1], u[2]); const z = B2.zone[i], q = z === 6 ? iris : z === 5 && !L.hat ? C.hair : v; a2.setXYZ(i, q[0], q[1], q[2]); a3.setXYZ(i, z, (z === 5 && !L.hat ? 10 : cut) + row, this.w * 2 + (L.beard ? 1 : 0) + (z === 4 ? hairs : 0)); a4.setXYZW(i, ...own); if (vest && z === 1 && (sx.getX(i) === B.C || sx.getX(i) === B.T)) { const h = vest[Math.min(vest.length - 1, Math.max(0, Math.floor((0.5 - px.getX(i) / 0.3) * vest.length)))]; a1.setXYZ(i, h[0], h[1], h[2]); a2.setXYZ(i, h[0], h[1], h[2]); } } void a1; a1.needsUpdate = a2.needsUpdate = a3.needsUpdate = a4.needsUpdate = true;
+    const g = this.mesh.geometry, a1 = g.getAttribute('aC1') as BufferAttribute, a2 = g.getAttribute('aC2') as BufferAttribute, a3 = g.getAttribute('aR') as BufferAttribute, line = plate(L.name ?? ''), row = 16 * line, cut = L.cut ?? [...(L.c1 + L.c2)].reduce((a, z) => (a * 31 + z.charCodeAt(0)) >>> 0, 7) % 4, u = C.suit, v = C.suit2, hairs = 4 * C.hair.reduce((t, h, i) => t + Math.round(Math.sqrt(h) * 63) * 64 ** i, 0), rn = (k: number) => (((hs >>> 0) * (k * 2 + 1) * 2654435761) >>> 0) / 4294967296 * 2 - 1, own: [number, number, number, number] = [rn(1), rn(2), rn(3), rn(4)], a4 = g.getAttribute('aF') as BufferAttribute, iris = c(['#5b7f9c', '#4a6b52', '#5a3a22', '#6d8796'][(hs >> 5) % 4]); if (L.brand) badgeOf(L.brand, line); const GEAR: Record<number, [number, number[], number[]]> = {}; for (const [z, k] of [[10, kit.r], [11, kit.s], [12, kit.p], [13, kit.b]] as const) { const t = own2(k?.[1]), same = t.toLowerCase() === L.c2.toLowerCase(); GEAR[z] = [k?.[0] ?? 0, c(t), same ? u : v]; } const paint = c(own2(kit.ft)).reduce((t, h) => t * 256 + Math.round(Math.sqrt(Math.min(1, h)) * 255), 0), am = g.getAttribute('aM') as BufferAttribute; for (let i = 0; i < B2.mat.length; i++) { a1.setXYZ(i, u[0], u[1], u[2]); const z = B2.zone[i], q = z === 6 ? iris : z === 5 && !L.hat ? C.hair : v; a2.setXYZ(i, q[0], q[1], q[2]); a3.setXYZ(i, z, (z === 5 && !L.hat ? 10 : cut) + row, this.w * 2 + (L.beard ? 1 : 0) + (z === 4 ? hairs : 0)); a4.setXYZW(i, ...own); if (z >= 10) { const [d, p, q2] = GEAR[z]; a1.setXYZ(i, p[0], p[1], p[2]); a2.setXYZ(i, q2[0], q2[1], q2[2]); a3.setXYZ(i, z, d + row, 0); } if (z === 4 && kit.f) a3.setZ(i, a3.getZ(i) + kit.f * 1048576); if (z === 4) am.setX(i, paint); if (vest && z === 1 && (sx.getX(i) === B.C || sx.getX(i) === B.T)) { const h = vest[Math.min(vest.length - 1, Math.max(0, Math.floor((0.5 - px.getX(i) / 0.3) * vest.length)))]; a1.setXYZ(i, h[0], h[1], h[2]); a2.setXYZ(i, h[0], h[1], h[2]); } } void a1; am.needsUpdate = a1.needsUpdate = a2.needsUpdate = a3.needsUpdate = a4.needsUpdate = true;
     const x = this.cv.getContext('2d')!; cloth(x, L.bib, 0, 0, 256, 192); const lead = L.bib?.length ?? 0, no1 = x.fillStyle, light = no1 === '#ffffff'; if (!lead) { x.fillStyle = '#fbfcfd'; x.fillRect(0, 0, 256, 192); } x.fillStyle = L.c1; x.fillRect(0, 0, 256, 34); x.fillRect(0, 172, 256, 20); x.fillStyle = L.c2; x.fillRect(0, 34, 256, 4); x.fillStyle = '#fff'; x.font = "700 24px 'Barlow Condensed','Arial Narrow',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((L.name ?? 'BIATHLON').toUpperCase(), 128, 19, 200); x.fillStyle = light ? '#ffffff' : '#10141a'; x.font = "700 128px 'Barlow Condensed','Arial Narrow',sans-serif"; if (lead > 1) { x.fillStyle = '#ffffff'; x.strokeStyle = '#10141a'; x.lineWidth = 12; x.lineJoin = 'round'; x.strokeText(no, 128, 112); } x.fillText(no, 128, 112); this.tex.needsUpdate = true; this.mesh.scale.setScalar((L.w ? 0.925 : 1) * (1 + 0.028 * rn(5)));
   }
   private sw = 0;
