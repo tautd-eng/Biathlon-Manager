@@ -9,8 +9,10 @@ const queue = (f: () => Promise<unknown>): Promise<boolean> => { const p = chain
 export const slots = async (): Promise<Slot[]> => { try { return ((await run<Slot[] | undefined>('readonly', s => s.get('list'))) ?? []).sort((a, b) => b.at - a.at); } catch { return []; } };
 const setList = async (f: (xs: Slot[]) => Slot[]) => { const xs = f((await run<Slot[] | undefined>('readonly', s => s.get('list'))) ?? []); await run('readwrite', s => s.put(xs, 'list')); };
 const newId = () => Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-/** false = this browser does not allow saving */
-export const saveGame = (g: Game, place = ''): Promise<boolean> => { g.sid ??= newId(); const copy = structuredClone(g), sid = g.sid, { name, ini, color, color2, em, fr, or, cut } = TEAMS.find(t => t.tid === g.me)!, look: Brand = { name, ini, color, color2, em, fr, or, cut }; return queue(async () => { await run('readwrite', s => s.put(copy, 'g:' + sid)); await setList(xs => [{ sid, tid: copy.me, season: copy.season, phase: copy.phase, at: Date.now(), place, look }, ...xs.filter(x => x.sid !== sid)]); await run('readwrite', s => s.put(sid, 'last')); }); };
+/** Called after every save, with the state that was saved and its line in the list. */
+const hooks: ((g: Game, m: Slot) => void)[] = []; export const onSave = (f: (g: Game, m: Slot) => void) => { hooks.push(f); };
+/** false = this browser does not allow saving; at: the time of a copy that came from elsewhere, which is not sent back */
+export const saveGame = (g: Game, place = '', at?: number): Promise<boolean> => { g.sid ??= newId(); const copy = structuredClone(g), sid = g.sid, { name, ini, color, color2, em, fr, or, cut } = TEAMS.find(t => t.tid === g.me)!, look: Brand = { name, ini, color, color2, em, fr, or, cut }; const m: Slot = { sid, tid: copy.me, season: copy.season, phase: copy.phase, at: at ?? Date.now(), place, look }; return queue(async () => { await run('readwrite', s => s.put(copy, 'g:' + sid)); await setList(xs => [m, ...xs.filter(x => x.sid !== sid)]); await run('readwrite', s => s.put(sid, 'last')); if (at == null) for (const f of hooks) f(copy, m); }); };
 /** The game played last; without an id, or the one asked for. */
 export const loadGame = async (sid?: string): Promise<Game | null> => { try {
   const old = await run<Game | undefined>('readonly', s => s.get('current')); if (old?.v === 3 && !sid) { if (await saveGame(old)) await run('readwrite', s => s.delete('current')); return old; }   // the only game of older versions
