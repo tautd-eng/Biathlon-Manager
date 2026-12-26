@@ -28,8 +28,7 @@ float mx0=${small ? '7.' : '13.'}*rect.w/px.y/900.;float mx=mx0,wmx=abs(k)*mx;fo
 #endif
 vec3 gl=vec3(0.);for(int i=0;i<4;i++){vec2 o=(vec2(i==1||i==3?1.:-1.,i>1?1.:-1.)*.5)*px*32.;gl+=textureLod(t,clamp(u+o,rect.xy+px*24.,rect.xy+rect.zw-px*24.),5.).rgb;}gl*=.25;col+=max(gl-mix(.95,.5,night),0.)*mix(.1,.3,night)+gl*.018;
 col*=ex;col=aces(col/.6);float l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,mix(1.06,1.1,night));col=mix(col,col*col*(3.-2.*col),.16);col=pow(col,vec3(.97,.985,1.));
-vec2 e=v-.5;col*=1.-dot(e,e)*.26;col+=(ign(gl_FragCoord.xy*1.7+seed*11.3)-.5)*.012*(1.-l*.6);
-gl_FragColor=sRGBTransferOETF(vec4(max(col,0.),1.));}` });
+vec2 e=v-.5;col*=1.-dot(e,e)*.26;gl_FragColor=sRGBTransferOETF(vec4(max(col,0.),1.));gl_FragColor.rgb+=(ign(gl_FragCoord.xy*1.7+seed*11.3)-.5)*.011;}` });
     this.q = new T.Mesh(new T.PlaneGeometry(2, 2), this.m); this.q.frustumCulled = false; this.s.add(this.q);
   }
   /** For slower machines: the colours and the clean edges stay, the blur and the contact shadows go. */
