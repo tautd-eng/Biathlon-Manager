@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Component, Fragment, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Athlete, G, ageOf, lost, ovr, parseAthletes, parseLegends, rangeR, shotR, skiR } from './model';
 import { DISC, fmt, pointsFor, relayPoints } from './race';
@@ -281,15 +281,24 @@ function Slots({ now, pick, onLoad }: { now?: Game; pick: (g: Game) => void; onL
   const file = async (s: Slot) => { const g = now?.sid === s.sid ? now : await loadGame(s.sid); if (!g) return; const filename = `biathlon-${TD[s.tid].name.replace(/\W+/g, '-')}-${s.season}.json`, data = JSON.stringify(g), own = (window as any).claude?.use ? await Promise.race([DOWN, new Promise(r => setTimeout(() => r(null), 4000))]) as any : undefined;
     if (own !== undefined) { if (!own) return setMsg('Files cannot be saved in this view.'); try { await own.save({ filename, data }); } catch (e: any) { if (e?.code !== 'declined') setMsg('The file could not be saved here.'); } return; }
     const u = URL.createObjectURL(new Blob([data], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
-  return <div className="slots2">{xs?.map(s => <div key={s.sid} className={s.sid === now?.sid ? 'slot2 now' : 'slot2'}><Emblem look={s.look ?? former(s.tid) ?? TD[s.tid]} size={40} /><div><strong>{(s.look ?? former(s.tid) ?? TD[s.tid]).name}</strong><small>{yr(s.season)}, {PH[s.phase] ?? s.phase} · played {new Date(s.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></div>{sure === s.sid ? <><button className="danger" onClick={() => dropGame(s.sid).then(() => { setSure(''); read(); })}>Delete for good</button><button onClick={() => setSure('')}>Keep</button></> : <>{s.sid === now?.sid ? <span className="dim">Open now</span> : <button className="go" onClick={() => loadGame(s.sid).then(g => (g ? pick(upgrade(g, ALL)) : setMsg('This game could not be opened.')))}>Continue</button>}<button onClick={() => file(s)}>Save to a file</button>{s.sid !== now?.sid && <button onClick={() => setSure(s.sid)}>Delete</button>}</>}</div>)}
-    <label className="filein">Open a game from a file<input type="file" accept=".json,application/json" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const g = parseGame(await f.text()); if (g) pick(upgrade(g, ALL)); else setMsg('This file is not a saved Biathlon Manager game.'); }} /></label>{msg && <p className="bad" role="alert">{msg}</p>}</div>;
+  return <div className="slots2">{xs?.map(s => <div key={s.sid} className={s.sid === now?.sid ? 'slot2 now' : 'slot2'}><Emblem look={s.look ?? former(s.tid) ?? TD[s.tid]} size={40} /><div><strong>{(s.look ?? former(s.tid) ?? TD[s.tid]).name}</strong><small>{yr(s.season)}, {PH[s.phase] ?? s.phase} · played {new Date(s.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></div>{sure === s.sid ? <><button className="danger" onClick={() => dropGame(s.sid).then(() => { setSure(''); read(); })}>Delete for good</button><button onClick={() => setSure('')}>Keep</button></> : <>{s.sid === now?.sid ? <span className="dim">Open now</span> : <button className="go" onClick={() => loadGame(s.sid).then(q => { const g = sound(q); if (g) pick(g); else setMsg('This game could not be opened.'); })}>Continue</button>}<button onClick={() => file(s)}>Save to a file</button>{s.sid !== now?.sid && <button onClick={() => setSure(s.sid)}>Delete</button>}</>}</div>)}
+    <label className="filein">Open a game from a file<input type="file" accept=".json,application/json" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const g = sound(parseGame(await f.text())); if (g) pick(g); else setMsg('This file is not a saved Biathlon Manager game.'); }} /></label>{msg && <p className="bad" role="alert">{msg}</p>}</div>;
 }
 function Games({ g, close, pick, fresh }: { g: Game; close: () => void; pick: (g: Game) => void; fresh: () => void }) {
+  useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && close(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   return <div className="veil" onClick={close}><div className="sheet ask" role="dialog" aria-modal="true" aria-label="Games" onClick={e => e.stopPropagation()}><button className="x" onClick={close} aria-label="Close">✕</button><h2>Games</h2><p className="hint">Every game saves itself after each step in this browser.</p><Slots now={g} pick={pick} /><div className="acts"><button autoFocus onClick={close}>Keep playing</button><button className="go" onClick={fresh}>New game</button></div></div></div>;
+}
+/** Brings a saved game up to date; null when it is damaged. */
+function sound(g: Game | null): Game | null { if (!g) return null; try { const u = upgrade(g, ALL); teamTable(u); return TEAMS.every(t => squad(u, t.tid).length) ? u : null; } catch { return null; } }
+/** When a page breaks, the game goes on: back to the overview, or to the other games. */
+class Net extends Component<{ g: Game; quit: () => void; children: ReactNode }, { bad: string }> {
+  state = { bad: '' };
+  static getDerivedStateFromError(e: unknown) { return { bad: String((e as Error)?.message ?? e) }; }
+  render() { return !this.state.bad ? this.props.children : <main className="broke"><h1>This page broke</h1><p>Your game is saved. Go back to the overview; if it happens again, open another game or save this one to a file.</p><div className="acts"><button className="go" onClick={() => this.setState({ bad: '' })}>Back to the overview</button><button onClick={this.props.quit}>All games</button></div><p className="dim">{this.state.bad.slice(0, 160)}</p></main>; }
 }
 function App({ first }: { first: Game | null }) {
   const [g, setG] = useState(first), [n, setN] = useState(0), set = (v: Game) => { saveGame(v); setN(n + 1); setG(v); scrollTo(0, 0); };
-  return g ? <Play key={n} g={g} swap={set} quit={() => { closeGame(); setG(null); scrollTo(0, 0); }} /> : <Start go={set} />;
+  const quit = () => { closeGame(); setG(null); scrollTo(0, 0); }; return g ? <Net key={n} g={g} quit={quit}><Play g={g} swap={set} quit={quit} /></Net> : <Start go={set} />;
 }
 theme(null);
-loadGame().then(g => g && upgrade(g, ALL)).then(g => createRoot(document.getElementById('app')!).render(<App first={g} />));
+loadGame().then(sound).then(g => createRoot(document.getElementById('app')!).render(<App first={g} />));

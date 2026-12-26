@@ -252,7 +252,7 @@ export function pick(g: Game, id?: string) {
   if (onClock(g)) return;
   if (g.phase === 'fantasy') return kickOff(g);
   g.past.at(-1)!.draft = g.draft; g.picks = g.picks.filter(q => q.s > g.season); addPicks(g, g.season + 2); g.phase = 'contracts';
-  withRng(g, rng => aiTrades(g, rng, undefined, 1200, 9)); for (const t of TEAMS) if (t.tid !== g.me) aiContracts(g, t.tid);
+  withRng(g, rng => aiTrades(g, rng, undefined, 2600, 9)); for (const t of TEAMS) if (t.tid !== g.me) aiContracts(g, t.tid);
 }
 /** Computer picks up to the next turn of the player. */
 export function draftOn(g: Game, all = false) { while (onClock(g) && (all || onClock(g)!.tid !== g.me)) pick(g); }
