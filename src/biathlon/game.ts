@@ -20,7 +20,7 @@ export interface Game {
   own?: Record<string, Brand>; nm?: 2;
   v: 3; season: number; phase: Phase; me: string; rng: [number, number, number, number]; athletes: Record<string, Athlete>;
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
-  eco: { k: number; r: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
+  eco: { k: number; r: Record<G, number>; t?: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
   bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; staff: Coach[]; plan: Record<string, string>;
   /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; fast?: number; tm?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
 }
@@ -52,7 +52,7 @@ export function setReserve(g: Game, tid: string, x: G, id?: string) { const q = 
 export function newGame(all: Athlete[], me: string, seed: number, fantasy = false, own?: Brand): Game {
   wear(own && { [me]: own });
   const g: Game = { v: 3, season: 2027, phase: 'season', me, rng: new Rng(seed).s, athletes: {}, done: [], next: 0, out: {}, hurt: {}, past: [], used: {}, nid: 1, news: [], newsN: 0,
-    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 1, sq: SQUAD, wide: 1, fast: 1, tm: 2, nm: 2, ...(own && { own: { [me]: own } }) };
+    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 2, sq: SQUAD, wide: 1, fast: 1, tm: 2, nm: 2, ...(own && { own: { [me]: own } }) };
   for (const s of [2027, 2028]) addPicks(g, s);
   for (const a of all) g.athletes[a.id] = structuredClone(a);
   setEco(g); withRng(g, rng => newStaff(g, rng)); startTraining(g);

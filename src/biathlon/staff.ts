@@ -7,7 +7,7 @@ import { TK, traits } from './traits';
 import { cal, hash, live, renamed, tell, withRng } from './game';
 import type { Game } from './game';
 import { FORMER, SQUAD, TEAMS, former, wear } from './teams';
-import { setEco, sixth } from './econ';
+import { newPay, setEco, sixth } from './econ';
 export type Role = 'ski' | 'shoot' | 'wax';
 export interface Coach { id: string; first: string; last: string; nat: string; g: 'M' | 'W'; role: Role; stars: number; born: number; tid: string | null; exp: number }
 export const ROLES: [Role, string, string][] = [['ski', 'Ski coach', 'Athletes up to 25 gain more speed over the summer.'], ['shoot', 'Shooting coach', 'Athletes up to 30 gain more accuracy over the summer.'], ['wax', 'Head of wax', 'Better skis on race day for the whole team.']];
@@ -103,6 +103,7 @@ export function upgrade(g: Game, all: Athlete[] = []) { if (!g.staff) withRng(g,
   if (!g.capV) { g.capV = 1; for (const a of live(g)) if (a.c) a.c.sal = Math.max(0.01, Math.min(0.17, Math.round(a.c.sal * 0.6 * 200) / 200)); for (const d of g.dead) d.sal *= 0.6; g.bids = []; setEco(g); }   // salaries became shares of a roomier cap
   if (!g.wide) { g.wide = 1; for (const a of live(g)) { widen(a); widen(a.tal); } setEco(g); }
   if (!g.fast && all.length) { g.fast = 1; if (g.season === 2027 && ['season', 'recap', 'fantasy'].includes(g.phase)) { for (const a of all) { const z = g.athletes[a.id]; if (z && z.last === a.last) { for (const k of ['ski', 'range', 'prone', 'stand'] as const) z[k] = a[k]; z.tal = { ...a.tal }; } } setEco(g); } }   // speeds measured in World Cup starts, for games still in their first season
+  if (g.capV !== 2) { newPay(g); g.capV = 2; }   // the elite is paid far better than the middle of the field
   if (g.tm !== 2) { g.tm = 2; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; } }   // the training model was made anew
   if (!g.sq) { g.sq = SQUAD; if (g.phase === 'season' || g.phase === 'recap') sixth(g); else if (g.phase === 'fantasy' && g.draft) { const N = TEAMS.length, first = g.draft.slice(0, N).map(p => p.tid); for (let i = g.draft.length; i < N * SQUAD * 2; i++) { const r = Math.floor(i / N), t = first[r % 2 ? N - 1 - (i % N) : i % N]; g.draft.push({ n: i + 1, round: r + 1, tid: t, orig: t }); } } }
   if (g.phase === 'season' && g.star !== g.season) { const k = calendar(g.season).findIndex(d => d.lvl === 'STAR'); if (g.next <= k) g.star = g.season; }
