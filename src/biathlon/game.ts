@@ -4,8 +4,9 @@ import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weat
 import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { type Brand, ROUNDS, SQUAD, START, TEAMS, wear } from './teams';
-import { lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
+import { type Sheet, lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf, gainOf } from './staff';
+import { type Plan, takeStock } from './office';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
 import { Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
 export type { Lvl, RaceDef };
@@ -22,6 +23,7 @@ export interface Game {
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number>; t?: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
   bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; staff: Coach[]; plan: Record<string, string>;
+  /** the plans of the front offices */ fo?: Record<string, Plan>; /** offers of others to my restricted athletes */ sheets?: Sheet[];
   /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; fast?: number; tm?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
 }
 const GS: G[] = ['M', 'W'];
@@ -96,7 +98,7 @@ function newEvent(g: Game, def: RaceDef, rng: Rng) {
   for (const [a, what, n] of fell) { const mates = fell.filter(z => z[0].tid === a.tid && z[0].g === a.g && !z[0].res).map(z => z[0]), sub = a.res ? undefined : starters(g, a.tid!, a.g).filter(z => z.res).slice(-mates.length)[mates.indexOf(a)];
     if (a.tid === g.me || lost(a) < 0) tell(g, 'health', `${name(a)} is out with ${what} (${n === 1 ? 'this event' : n + ' events'})${a.tid === g.me && sub ? `; ${name(sub)} comes up from the IBU Cup` : ''}.`, { id: a.id, tid: a.tid, big: a.tid === g.me });
   }
-  requests(g, rng, def); aiTrades(g, rng, def); aiSign(g, rng);
+  requests(g, rng, def); takeStock(g); aiTrades(g, rng, def); aiSign(g, rng);
   for (const t of TEAMS) if (t.tid !== g.me) for (const x of GS) setReserve(g, t.tid, x);
 }
 const best = (xs: Athlete[]) => [...xs].sort((a, b) => lost(a) - lost(b));
@@ -200,7 +202,7 @@ export function toDraft(g: Game, legends: Legend[]) {
   g.draft = Array.from({ length: ROUNDS * order.length }, (_, i) => ({ n: i + 1, round: Math.floor(i / order.length) + 1, orig: order[i % order.length], tid: '' }));
   for (const p of g.draft) p.tid = g.picks.find(q => q.s === g.season && q.round === p.round && q.orig === p.orig)!.owner;
   g.offers = []; g.out = {}; g.hurt = {}; g.dead = g.dead.filter(d => d.s > g.season);
-  g.phase = 'draft'; setEco(g); g.big = eligible(g).sort((p, q) => value(p, Y(g), 'me') - value(q, Y(g), 'me')).slice(0, 110).map(a => a.id);
+  g.phase = 'draft'; setEco(g); takeStock(g); g.big = eligible(g).sort((p, q) => value(p, Y(g), 'me') - value(q, Y(g), 'me')).slice(0, 110).map(a => a.id);
 }
 const SWING = 0.0085;   // real change from one season to the next: ±1.2–1.6% for the young, noise of the measurement included
 function develop(g: Game, a: Athlete, rng: Rng) {
@@ -252,7 +254,7 @@ export function pick(g: Game, id?: string) {
   if (onClock(g)) return;
   if (g.phase === 'fantasy') return kickOff(g);
   g.past.at(-1)!.draft = g.draft; g.picks = g.picks.filter(q => q.s > g.season); addPicks(g, g.season + 2); g.phase = 'contracts';
-  withRng(g, rng => aiTrades(g, rng, undefined, 2600, 9)); for (const t of TEAMS) if (t.tid !== g.me) aiContracts(g, t.tid);
+  takeStock(g); withRng(g, rng => aiTrades(g, rng, undefined, 2600, 9)); for (const t of TEAMS) if (t.tid !== g.me) aiContracts(g, t.tid);
 }
 /** Computer picks up to the next turn of the player. */
 export function draftOn(g: Game, all = false) { while (onClock(g) && (all || onClock(g)!.tid !== g.me)) pick(g); }
@@ -270,7 +272,7 @@ export function nextSeason(g: Game, legends: Legend[]) {
   withRng(g, rng => staffReady(g, rng)); startTraining(g);
   g.done = []; g.next = 0; g.out = {}; g.hurt = {}; g.draft = undefined; g.log = []; g.bids = []; g.offers = [];
   for (const t of TEAMS) for (const x of GS) setReserve(g, t.tid, x);
-  g.board = []; g.lott = undefined; g.star = g.season; preview(g);
+  g.board = []; g.lott = undefined; g.star = g.season; g.sheets = []; preview(g); takeStock(g);
 }
 export { sigm };
 /** A new name and new colours for a team; the texts written so far follow. */

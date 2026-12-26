@@ -25,7 +25,9 @@ export interface Athlete {
   /** seasons in which the fans voted him into the World Team Challenge */ stars?: number[];
   c2?: { sal: number; exp: number };   // extension signed during the season, starts with the next one
   tac?: 'S' | 'F';   // shoots safely or fast (otherwise normally)
-  fa?: { s: number; tid: string };   // the summer he left this team without a new deal
+  fa?: { s: number; tid: string; r?: boolean };   // the summer he left this team without a new deal; r: the team may match any offer
+  lk?: string;            // a computer team cannot trade him before this day
+  aq?: { s: number; from: string };   // traded for in this season, and from whom
   foc?: Focus;            // what he works on besides the team's plan
   up?: Partial<Record<string, number>>;   // finer traits gained by it, in standard deviations
   late?: number;          // years he ripens later (+) or earlier (−) than usual

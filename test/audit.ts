@@ -13,7 +13,7 @@ function rules(g: Game, at: string) {
   const y = Y(g), seen = new Set<string>();
   for (const t of TEAMS) { const q = squad(g, t.tid); for (const a of q) { if (seen.has(a.id)) no('two teams', a.id); seen.add(a.id); if (!a.c && g.phase === 'season') no('no contract', at + name(a)); if (a.c && (a.c.sal < MIN - 1e-9 || a.c.sal > 0.201)) no('salary out of bounds', `${name(a)} ${a.c.sal}`); if (ageOf(a, g.season) < 17 || ageOf(a, g.season) > 46) no('age', `${name(a)} ${ageOf(a, g.season)}`); }
     if (g.phase === 'season') for (const x of ['M', 'W'] as const) { const n = squad(g, t.tid, x); if (n.length !== 6) no('squad size', `${at} ${t.name} ${x} ${n.length}`); if (n.filter(a => a.res).length !== 2) no('reserves', `${at} ${t.name} ${x} ${n.filter(a => a.res).length}`); const s = starters(g, t.tid, x); if (s.length !== 4 || new Set(s).size !== 4) no('starters', `${at} ${t.name} ${x} ${s.length}`); }
-    if (g.phase === 'season' && payroll(g, t.tid) > 1.315) no('over the cap', `${at} ${t.name} ${payroll(g, t.tid).toFixed(3)}`); }
+    if (g.phase === 'season' && payroll(g, t.tid) > 1.565) no('over the cap', `${at} ${t.name} ${payroll(g, t.tid).toFixed(3)}`); }
   const key = new Set<string>(); for (const p of g.picks) { const k = `${p.s}|${p.round}|${p.orig}`; if (key.has(k)) no('pick twice', k); key.add(k); if (!TEAMS.some(t => t.tid === p.owner)) no('pick without owner', k); }
   void y;
 }

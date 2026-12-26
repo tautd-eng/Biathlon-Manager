@@ -4,6 +4,7 @@ import { DISC, pointsFor } from './race';
 import { SQUAD, START, TEAMS } from './teams';
 import { Done, Game, cal, hash, ill, live, name, solosOf, squad, teamTable, tell, totals } from './game';
 import { Y, mkt, proj } from './econ';
+import { guard, planOf } from './office';
 const GS: G[] = ['W', 'M'], ord = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 const BIG = (r: Done) => r.def.lvl === 'WCH' || r.def.lvl === 'OG';
 export interface Award { k: string; l: string; id?: string; tid?: string; v: string }
@@ -93,9 +94,9 @@ export function requests(g: Game, rng: Rng, next?: { date: string }) {
 export interface Block { a: Athlete; why: string }
 /** Whom a computer team would rather part with, and why. */
 export function blockOf(g: Game, tid: string, rank = powerList(g).findIndex(x => x[0] === tid)): Block[] {
-  const out: Block[] = [], weak = rank >= 15;
+  const out: Block[] = [], P = planOf(g, tid), weak = P ? P.way === 'tank' || P.way === 'rising' : rank >= 15, shed = P?.way === 'capclear';
   for (const a of squad(g, tid)) { const age = ageOf(a, Y(g)), m = mkt(g, a.g, proj(g, a, 0, tid)), left = (a.c?.exp ?? 0) - Y(g);
-    const why = g.req?.[a.id] ? 'Has asked to leave' : weak && age >= 29 && ovr(a) >= 80 ? 'Veteran on a rebuilding team' : a.c && a.c.sal > 0.045 && a.c.sal > m * 1.35 ? 'Paid more than he or she brings'.replace('he or she', a.g === 'M' ? 'he' : 'she') : weak && left <= 0 && !a.c2 && ovr(a) >= 78 ? 'Contract ends this season' : ''; if (why) out.push({ a, why }); }
+    const why = g.req?.[a.id] ? 'Has asked to leave' : guard(g, tid, a.id) ? '' : shed && (a.c?.sal ?? 0) > 0.05 ? 'They need to shed salaries' : weak && age >= 29 && ovr(a) >= 80 ? P?.way === 'tank' ? 'They start again and sell their veterans' : 'Veteran on a rebuilding team' : a.c && a.c.sal > 0.045 && a.c.sal > m * 1.35 ? 'Paid more than he or she brings'.replace('he or she', a.g === 'M' ? 'he' : 'she') : weak && left <= 0 && !a.c2 && ovr(a) >= 78 ? 'Contract ends this season' : ''; if (why) out.push({ a, why }); }
   return out.sort((p, q) => +(q.why[0] === 'H') - +(p.why[0] === 'H') || ovr(q.a) - ovr(p.a)).slice(0, 3);
 }
 
