@@ -349,3 +349,4 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 .ptf,.ptp{display:none}
 .rpts{margin-top:22px}.rpts h3{margin:0}.pmv{font-style:normal;font-size:12px;margin-left:3px}.rpb{position:relative;min-width:86px}.rpb i{position:absolute;right:0;top:5px;bottom:5px;border-radius:4px;background:color-mix(in srgb,var(--gold) 32%,transparent)}.rpb b{position:relative;padding-right:6px}.rpw span{display:inline-block;margin-right:12px;white-space:nowrap;color:var(--mut)}.rpw .lnk{color:var(--ink)}
 @media(max-width:900px){.rpts td,.rpts th{padding-inline:5px}.rpw{display:none}.ptf{display:flex;flex-wrap:wrap;gap:0 10px;font-size:13px;color:var(--mut)}.ptp{display:block;color:var(--mut)}.ptp b{color:var(--ink)}.rpb{min-width:54px}}
+.resu+.next{margin-top:16px}
