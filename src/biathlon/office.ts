@@ -15,12 +15,12 @@ export const WAYS: Record<Way, [string, string]> = {
   capclear: ['Clearing salaries', 'Too close to the hard cap: they look to shed contracts.'] };
 /** How much tomorrow counts, what a salary hurts, how far they go over the cap for others and for their own, how much they look at the next years when they sign somebody. */
 export const STYLE: Record<Way, { wait: number; money: number; fa: number; own: number; core: number; next: number }> = {
-  allin: { wait: 0.68, money: 0.42, fa: 1.1, own: 1.15, core: 1.35, next: 0.05 },
-  push: { wait: 0.76, money: 0.45, fa: 1.02, own: 1.05, core: 1.2, next: 0.15 },
-  retool: { wait: 0.82, money: 0.45, fa: 1, own: 1, core: 1.15, next: 0.3 },
-  rising: { wait: 0.92, money: 0.45, fa: 0.9, own: 1, core: 1.15, next: 0.6 },
-  tank: { wait: 0.96, money: 0.5, fa: 0.8, own: 0.85, core: 1.05, next: 0.75 },
-  capclear: { wait: 0.8, money: 0.7, fa: 0.9, own: 1, core: 1.2, next: 0.3 } };
+  allin: { wait: 0.68, money: 0.336, fa: 1.1, own: 1.15, core: 1.35, next: 0.05 },
+  push: { wait: 0.76, money: 0.360, fa: 1.02, own: 1.05, core: 1.2, next: 0.15 },
+  retool: { wait: 0.82, money: 0.360, fa: 1, own: 1, core: 1.15, next: 0.3 },
+  rising: { wait: 0.92, money: 0.360, fa: 0.9, own: 1, core: 1.15, next: 0.6 },
+  tank: { wait: 0.96, money: 0.400, fa: 0.8, own: 0.85, core: 1.05, next: 0.75 },
+  capclear: { wait: 0.8, money: 0.560, fa: 0.9, own: 1, core: 1.2, next: 0.3 } };
 /** Its best athletes who will stay good, and the young who could become that. */
 function people(g: Game, tid: string) {
   const y = Y(g), q = squad(g, tid).sort((a, b) => ovr(b) - ovr(a)), out = (a: Athlete) => !!g.req?.[a.id];

@@ -5,8 +5,8 @@ import { SQUAD, START, TEAMS } from './teams';
 import { Block, blockOf, mood, powerList } from './league';
 import { STYLE, WAYS, guard, locked, planOf, restricted, stepien, styleOf } from './office';
 import { hash, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
-/** The highest salary is 20% of the cap: five athletes on it and seven on rookie contracts or cheap ones stay within the 110% for free agents. */
-export const MIN = 0.01, MAX = 0.2;
+/** The highest salary is a quarter of the cap: five athletes on it leave 25% below the hard cap for the other seven. */
+export const MIN = 0.01, MAX = 0.25;
 /** As in the NBA game: free agents of other teams can be signed up to 110% of the cap. Above it, up to the hard cap, only own athletes can be kept, trades made and minimum contracts given. */
 export const FA_CAP = 1.1, HARD = 1.5;
 /** Money is always shown as a share of the salary cap. */
@@ -25,8 +25,8 @@ export function proj(g: Game, a: Athlete, i: number, eye: string) {
 export const worthOf = (g: Game, x: G, l: number) => MIN + g.eco.k * Math.max(0, g.eco.r[x] - l) ** 1.9;
 /** The measure behind it: flattens out at 17%. */
 const flat = (g: Game, x: G, l: number) => { const w = worthOf(g, x, l); return w / Math.sqrt(1 + (w / 0.1734) ** 2); };
-/** What he is paid: the elite close to the highest salary, then a steep fall: about 15% with a rating of 90, 11% with 85, 6% with 80, 3% with 75. */
-export const mkt = (g: Game, x: G, l: number) => { const z = Math.min(1, Math.max(0, g.eco.r[x] - l) / Math.max(1, g.eco.r[x] - g.eco.t![x])), s = (z ** 6 / (z ** 6 + 0.128)) * 1.128; return MIN + (MAX - MIN) * Math.min(1, 0.92 * s + 0.08 * z); };
+/** What he is paid: the elite close to the highest salary, then a steep fall: about 18% with a rating of 90, 14% with 85, 7.5% with 80, 3% with 75. */
+export const mkt = (g: Game, x: G, l: number) => { const z = Math.min(1, Math.max(0, g.eco.r[x] - l) / Math.max(1, g.eco.r[x] - g.eco.t![x])), s = (z ** 6 / (z ** 6 + 0.128)) * 1.1280000000000001; return MIN + (MAX - MIN) * Math.min(1, 0.92 * s + 0.08 * z); };
 /** Set every summer: the scale from the last athlete of a squad to the best three. */
 export function setEco(g: Game) {
   const top = Object.fromEntries(GS.map(x => [x, live(g).filter(a => a.g === x).map(lost).sort((p, q) => p - q).slice(0, SQUAD * TEAMS.length)])) as Record<G, number[]>, best = (x: G) => top[x].slice(0, 3).reduce((q, l) => q + l / 3, 0);
@@ -39,6 +39,13 @@ export function newPay(g: Game) {
   for (const a of live(g)) { if (a.c && !(a.drafted && a.c.exp <= a.drafted.s + ROOKIE_YEARS)) a.c.sal = to(a, a.c.sal); else if (a.c) a.c.sal = round(Math.min(a.c.sal, Math.max(a.c.sal * 0.75, to(a, a.c.sal)))); if (a.c2) a.c2.sal = to(a, a.c2.sal); }
   for (const d of g.dead) d.sal = round(d.sal * 0.65); g.bids = [];
   for (const t of TEAMS) for (let i = 0; i < 400 && payroll(g, t.tid) > 1; i++) { const a = squad(g, t.tid).filter(z => z.c).reduce((p, z) => (z.c!.sal > p.c!.sal ? z : p)); if (a.c!.sal <= MIN) break; a.c!.sal = round(a.c!.sal - 0.004); }
+}
+/** The scale went up by a quarter when the hard cap was raised to 150%: running contracts go with it, rookie contracts stay. */
+export function morePay(g: Game) {
+  setEco(g); const up = (x: number) => round(x * 1.25), rk = (a: Athlete) => !!a.drafted && !!a.c && a.c.exp <= a.drafted.s + ROOKIE_YEARS; let any = false;
+  for (const a of live(g)) { if (a.c && !rk(a) && a.c.sal > MIN) { a.c.sal = up(a.c.sal); any = true; } if (a.c2) a.c2.sal = up(a.c2.sal); }
+  for (const d of g.dead) d.sal = up(d.sal); for (const s of g.sheets ?? []) s.sal = up(s.sal); g.bids = [];
+  if (any) tell(g, 'sign', `Salaries go up by a quarter for everybody. The highest is ${pct(MAX)} of the cap now, and the hard cap stands at ${pct(HARD)}.`, { tid: g.me, big: true });
 }
 export const YEARS = [1, 2, 3, 4];
 /** The salary he asks for a contract of n seasons. */
@@ -60,7 +67,7 @@ const roomFor = (g: Game, tid: string, a: Athlete) => (isOwn(g, a, tid) ? ownRoo
 /** How far a computer team goes to keep an athlete of its own: most for the core, and most of all when it plays for the title. */
 const keepRoom = (g: Game, tid: string, a: Athlete) => { const p = planOf(g, tid), z = STYLE[p?.way ?? 'retool']; return room(g, tid, p?.core.includes(a.id) ? z.core : p?.rising.includes(a.id) ? Math.max(1, z.own) : z.own); };
 export const expiring = (g: Game, tid: string) => squad(g, tid).filter(a => (a.c?.exp ?? 0) < Y(g));
-export const rookieSal = (n: number) => round(0.05 * Math.exp(-(n - 1) / 16) + 0.01);
+export const rookieSal = (n: number) => round(0.065 * Math.exp(-(n - 1) / 16) + 0.01);
 export const ROOKIE_YEARS = 3;
 const put = (g: Game, a: Athlete, tid: string, sal: number, n: number) => { a.tid = tid; a.ex = true; a.c = { sal, exp: Y(g) + n - 1 }; };
 
@@ -196,7 +203,7 @@ const patience = (c: Ctx, tid: string) => tid !== c.g.me ? styleOf(c.g, tid).wai
 export const sport = (w: number) => { const z = Math.min(0.5, w); return 0.35 * z + 0.65 * 0.47 * (z / 0.47) ** 1.8; };
 /** Worth of an athlete with his contract: what he is worth each season against what he is paid. */
 export function tradeValue(g: Game, a: Athlete, tid: string, d = 0.85) {
-  const n = ((a.c2 ?? a.c)?.exp ?? 0) - Y(g) + 1, k = (a.c?.exp ?? 0) - Y(g) + 1, money = tid === g.me ? 0.45 : STYLE[planOf(g, tid)?.way ?? 'retool'].money; let v = 0;
+  const n = ((a.c2 ?? a.c)?.exp ?? 0) - Y(g) + 1, k = (a.c?.exp ?? 0) - Y(g) + 1, money = tid === g.me ? 0.360 : STYLE[planOf(g, tid)?.way ?? 'retool'].money; let v = 0;
   for (let i = 0; i < Math.max(1, n); i++) { const w = sport(worthOf(g, a.g, proj(g, a, i, tid))); v += d ** i * (n <= 0 ? 0.25 * w : w - money * (i < k ? a.c! : a.c2!).sal); }
   return v;
 }
