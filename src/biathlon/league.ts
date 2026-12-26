@@ -79,10 +79,13 @@ export function induct(g: Game, a: Athlete) { const pts = fameOf(a); if (pts < F
 
 // ------------------------------------------------------------------ how content athletes are
 export interface Mood { v: number; why: [string, number][]; wish: string }
+/** How much winning, money, his role and loyalty count for him: 1 is usual. Mood and the choice between offers both go by it. */
+export const cares = (g: Game, a: Athlete) => { const h = (k: string) => 0.55 + 0.9 * hash(a.id + k), age = ageOf(a, Y(g)); return [h('win') + (age > 29 ? 0.25 : 0), h('money'), h('role') + (age < 25 ? 0.25 : 0), h('stay')]; };
+export const wishOf = (g: Game, a: Athlete) => { const w = cares(g, a); return WISH[w.indexOf(Math.max(...w))]; };
 const WISH = ['winning', 'money', 'a World Cup start', 'staying put'];
 /** Everybody weighs winning, money, his role and loyalty differently; what he thinks of his team now, 0–100. q = the team's place among all, 0 is the best. */
 export function mood(g: Game, a: Athlete, q?: number): Mood {
-  const h = (k: string) => 0.55 + 0.9 * hash(a.id + k), age = ageOf(a, Y(g)), w = [h('win') + (age > 29 ? 0.25 : 0), h('money'), h('role') + (age < 25 ? 0.25 : 0), h('stay')], why: [string, number][] = [], add = (t: string, v: number) => { v = Math.round(v); if (v) why.push([t, v]); };
+  const age = ageOf(a, Y(g)), w = cares(g, a), why: [string, number][] = [], add = (t: string, v: number) => { v = Math.round(v); if (v) why.push([t, v]); };
   if (!a.tid) return { v: 50, why, wish: WISH[w.indexOf(Math.max(...w))] };
   const r = q ?? powerList(g).findIndex(x => x[0] === a.tid) / (TEAMS.length - 1), raced = g.done.filter(z => z.def.lvl === 'WC').length > 6, tt = raced ? teamTable(g).findIndex(t => t.tid === a.tid) / (TEAMS.length - 1) : r, team = (r + tt) / 2;
   add(team < 0.35 ? 'The team is among the best' : team > 0.65 ? 'The team is near the bottom' : 'The team is in the middle', (0.5 - team) * 38 * w[0]);

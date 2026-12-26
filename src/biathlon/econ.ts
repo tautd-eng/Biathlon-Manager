@@ -2,7 +2,7 @@
 import { Athlete, G, Rng, ageOf, lost, offPeak, ovr, shotR, skiR } from './model';
 import type { Game } from './game';
 import { SQUAD, START, TEAMS } from './teams';
-import { Block, blockOf, mood, powerList } from './league';
+import { Block, blockOf, cares, mood, powerList, wishOf } from './league';
 import { STYLE, WAYS, guard, locked, planOf, restricted, stepien, styleOf } from './office';
 import { boardNow, hash, sight, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
 /** The highest salary is a quarter of the cap: five athletes on it leave 25% below the hard cap for the other seven. */
@@ -120,7 +120,7 @@ export function surplus(g: Game, tid: string): Athlete[] { const v = (a: Athlete
 /** What an offer may cost when somebody has to make room for the new one: half of a released salary stays on the books. */
 export const roomWith = (g: Game, tid: string, up?: string, a?: Athlete | null) => { const c = up ? g.athletes[up]?.c : undefined; return (a ? roomFor(g, tid, a) : room(g, tid)) + (c ? c.sal * (c.sal > MIN ? 0.5 : 1) : 0); };
 /** Ended contracts leave, squads above six and six are cut, the market opens. */
-export function openMarket(g: Game) { for (const t of TEAMS) { if (t.tid === g.me) for (const a of surplus(g, t.tid)) release(g, a.id); for (const a of expiring(g, t.tid)) { a.fa = { s: Y(g), tid: t.tid, ...(restricted(a, t.tid, a.c?.exp) && mkt(g, a.g, proj(g, a, 0, 'ask')) >= 0.02 ? { r: true } : {}) }; a.tid = null; a.c = undefined; if (g.req) delete g.req[a.id]; a.res = a.down = false; } for (const a of squad(g, t.tid)) if (a.c) delete a.c.rk; } g.phase = 'market'; g.sheets = []; g.wave = 1; g.bids = []; g.offers = []; g.block = (g.block ?? []).filter(k => g.athletes[k]?.tid === g.me); }
+export function openMarket(g: Game) { for (const t of TEAMS) { if (t.tid === g.me) for (const a of surplus(g, t.tid)) release(g, a.id); for (const a of expiring(g, t.tid)) { a.fa = { s: Y(g), tid: t.tid, ...(restricted(a, t.tid, a.c?.exp) && mkt(g, a.g, proj(g, a, 0, 'ask')) >= 0.02 ? { r: true } : {}) }; a.tid = null; a.c = undefined; if (g.req) delete g.req[a.id]; a.res = a.down = false; } for (const a of squad(g, t.tid)) if (a.c) delete a.c.rk; } g.signs = []; g.phase = 'market'; g.sheets = []; g.wave = 1; g.bids = []; g.offers = []; g.block = (g.block ?? []).filter(k => g.athletes[k]?.tid === g.me); }
 export const WAVES = 3;
 /** How far below his price an athlete goes as the summer passes. */
 export const softer = (w: number) => [1, 0.85, 0.7, 0.5][w - 1] ?? 0.5;
@@ -138,17 +138,44 @@ function aiBids(g: Game, tid: string, rng: Rng) {
 }
 /** The teams by strength, the best first: the five best athletes of each. */
 export const strongest = (g: Game) => { const v = new Map(TEAMS.map(t => [t.tid, squad(g, t.tid).slice(0, 5).reduce((s, a) => s + lost(a), 0)])); return [...v].sort((a, b) => a[1] - b[1]).map(x => x[0]); };
+// ------------------------------------------------------------------ why somebody signs where
+/** What a team is worth to him beside the money, in parts of the salary: winning, his place there, the old team. */
+export function pull(g: Game, a: Athlete, tid: string, ranks: string[], up?: string): { p: [number, number, number, number]; at: number; pos: number; yrs: number; own: number } {
+  const w = cares(g, a), m = Math.max(0.7, w[1]), at = ranks.indexOf(tid) + 1, pos = signed(g, tid, a.g).filter(z => z.id !== up && z.id !== a.id && lost(z) < lost(a)).length + 1, old = a.fa?.s === Y(g) && a.fa.tid === tid; let yrs = 0; if (old) for (const c of [...a.car].reverse()) if (c.tid === tid) yrs++; else break;
+  const own = [...signed(g, tid, 'W'), ...signed(g, tid, 'M')].filter(z => z.id !== a.id && z.id !== up && z.nat === a.nat).length;
+  return { p: [((0.5 - (at - 1) / (TEAMS.length - 1)) * 0.05 * w[0]) / m, ((pos <= START ? 0.008 : ageOf(a, Y(g)) < 25 ? -0.006 : -0.014) * w[2]) / m, old ? ((0.012 + 0.003 * Math.min(4, yrs)) * w[3]) / m : 0, (0.006 * Math.min(3, own)) / m], at, pos, yrs, own };
+}
+/** One offer as he saw it. p: winning, his place, the old team, countrymen, personal feeling (in parts of the salary); no: why it did not count. */
+export interface Choice { t: string; s: number; n: number; p?: [number, number, number, number, number]; at?: number; pos?: number; own?: number; no?: string }
+/** A signing of this summer with everything he could choose from. w: the round, 0 = after the rounds. m: the team whose offer was matched. */
+export interface Signing { id: string; t: string; s: number; n: number; w: number; why: string; of: Choice[]; m?: string }
+const she = (a: Athlete) => (a.g === 'W' ? ['she', 'her', 'her'] : ['he', 'his', 'him']), nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`, tn = (t: string) => TEAMS.find(z => z.tid === t)!.name, off2 = (v: number) => pct(Math.max(0.001, Math.abs(v)));
+/** The choice in a sentence or two: what spoke for this team against the next best offer. */
+function because(a: Athlete, of: Choice[], yrs: number): string {
+  const [b, c] = of.filter(o => !o.no), [He, his] = [a.g === 'W' ? 'She' : 'He', she(a)[1]]; if (!c) return of.length > 1 ? `The only one of ${of.length} offers that counted.` : 'The only offer.';
+  const d = [0, 1, 2, 3, 4].map(i => b.p![i] - c.p![i]), more = b.s - c.s, top = Math.max(...of.filter(o => !o.no).map(o => o.s)), say = [
+    `${tn(b.t)} are the ${nth(b.at!)} strongest team, ${tn(c.t)} the ${nth(c.at!)}`, b.pos! <= START && c.pos! > START ? `${she(a)[0]} would race in the first four there, at ${tn(c.t)} only be a reserve` : `${his} place in the team is better there`, b.p![2] > 0 ? `it is ${his} old team${yrs > 1 ? `, after ${yrs} seasons` : ''}` : '', `${she(a)[0]} finds ${b.own} ${b.own === 1 ? 'teammate' : 'teammates'} from ${his} own country there`, `${she(a)[0]} simply felt better there`], good = [0, 1, 2, 3, 4].filter(i => d[i] > 0.002 && say[i] && !(i === 1 && b.pos! <= START === c.pos! <= START)).sort((p, q) => d[q] - d[p]);
+  const words = (good.length > 1 ? good.filter(i => i < 4) : good).slice(0, 2).map(i => say[i]).join(', and ');
+  if (b.s >= top - 1e-9) return more > 0.0005 ? `The highest of ${of.filter(o => !o.no).length} offers, ${off2(more)} of the cap above ${tn(c.t)}, the next best.${more / b.s < 0.03 && words ? ` Also, ${words}.` : ''}` : `As much money as from ${tn(c.t)}, but ${words || 'it was very close'}.`;
+  return `${He} left ${off2(top - b.s)} of the cap on the table: ${words || 'it was very close'}.`;
+}
+/** Kept for the summer and the season after it. */
+const noted = (g: Game, x: Signing) => { (g.signs ??= []).push(x); };
 /** What a free agent will look at when he gets our offer: for the page, in words. */
 export function offerFacts(g: Game, a: Athlete, sal: number, n: number): string[] {
   const at = strongest(g).indexOf(g.me) + 1, she = a.g === 'W' ? 'she' : 'he', her = a.g === 'W' ? 'her' : 'his', ask0 = floorAsk(g, a, n), able = TEAMS.filter(t => t.tid !== g.me && signed(g, t.tid, a.g).length < SQUAD && roomFor(g, t.tid, a) >= sal - 1e-9).length, old = a.fa?.s === Y(g) ? a.fa.tid : null, out: string[] = [];
-  out.push(sal < ask0 - 1e-9 ? (sal < ask0 * 0.92 - 1e-9 ? `That is far under the price: ${she} will not take it.` : `You offer ${pct(ask0 - sal)} less than ${she} asks. ${she === 'she' ? 'She' : 'He'} may take it if nobody offers more, or turn it down.`) : sal > ask0 + 1e-9 ? `You offer ${pct(sal - ask0)} more than ${she} asks.` : `This is exactly what ${she} asks: any higher offer wins.`);
+  out.push(sal < ask0 - 1e-9 ? (sal < ask0 * 0.92 - 1e-9 ? `That is far under the price: ${she} will not take it.` : `You offer ${pct(ask0 - sal)} less than ${she} asks. ${she === 'she' ? 'She' : 'He'} may take it if nobody offers more, or turn it down.`) : sal > ask0 + 1e-9 ? `You offer ${pct(sal - ask0)} more than ${she} asks.` : `This is exactly what ${she} asks: a clearly higher offer wins.`);
   out.push(able ? `${able} other ${able === 1 ? 'team has' : 'teams have'} a free place and room for this salary.` : 'No other team with a free place has room for this salary.');
-  out.push(`Your team is ${at <= 8 ? 'one of the strongest' : at <= 16 ? 'in the middle' : 'one of the weakest'} (${at} of ${TEAMS.length}): ${at <= 8 ? 'at equal money that speaks for you' : at <= 16 ? 'that hardly matters' : `at equal money ${she} would rather go to a stronger one`}.`);
-  if (old) out.push(old === g.me ? `${she === 'she' ? 'She' : 'He'} knows your team, a small plus for you.` : a.fa!.r ? `Restricted: ${teamName(old)} may match your offer and keep ${a.g === 'W' ? 'her' : 'him'}.` : `${teamName(old)}, ${her} old team, has a small plus.`);
+  const u = signed(g, g.me, a.g).length >= SQUAD ? signed(g, g.me, a.g).sort((p, q) => lost(q) - lost(p))[0]?.id : undefined, z = pull(g, a, g.me, strongest(g), u), pm = (v: number) => `${v >= 0 ? 'counts like' : 'costs you'} ${off2(sal * v)} of the cap${v >= 0 ? ' more' : ''}`;
+  out.push(`${she === 'she' ? 'She' : 'He'} cares most about ${wishOf(g, a)}.`);
+  out.push(`Your team is the ${nth(at)} strongest of ${TEAMS.length}: ${pm(z.p[0])}.`);
+  out.push(`${z.pos <= START ? `${she === 'she' ? 'She' : 'He'} would be among your first four` : `${she === 'she' ? 'She' : 'He'} would only be a reserve with you`}: ${pm(z.p[1])}.`);
+  if (z.own) out.push(`${z.own} of your team ${z.own === 1 ? 'comes' : 'come'} from ${her} country: ${pm(z.p[3])}.`);
+  if (old) out.push(old === g.me ? `${she === 'she' ? 'She' : 'He'} knows your team: ${pm(z.p[2])}.` : a.fa!.r ? `Restricted: ${teamName(old)} may match your offer and keep ${a.g === 'W' ? 'her' : 'him'}.` : `${teamName(old)}, ${her} old team, has a small plus.`);
   if (g.wave < WAVES) out.push(`Next round ${she} would ask ${pct(round(ask(g, a, n) * softer(g.wave + 1)))}, if nobody signs ${a.g === 'W' ? 'her' : 'him'} now.`);
   return out;
 }
-/** Everyone answers his offers, the best athletes first. Money counts most, then how strong the team is. */
+/** Everyone answers his offers, the best athletes first. Money counts most, then the team, his place in it and the old team, as much as he cares about each. */
 export function runWave(g: Game, auto = false) {
   if (g.phase !== 'market' || g.wave > WAVES) return; g.log = []; g.sheets = [];
   withRng(g, rng => {
@@ -156,15 +183,15 @@ export function runWave(g: Game, auto = false) {
     const ranks = strongest(g);
     for (const id of [...new Set(g.bids.map(b => b.id))].sort((p, q) => lost(g.athletes[p]) - lost(g.athletes[q]))) {
       const a = g.athletes[id]; if (a.tid) continue;
-      const ok = g.bids.filter(b => b.id === id && b.sal >= (b.tid === g.me ? least(g, a, floorAsk(g, a, b.n)) : floorAsk(g, a, b.n)) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= roomFor(g, b.tid, a) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.03 * ranks.indexOf(b.tid) / TEAMS.length + (a.fa?.s === Y(g) && a.fa.tid === b.tid ? 0.015 : 0) + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
+      const all = g.bids.filter(b => b.id === id), no = (b: Game['bids'][number]) => (b.sal < (b.tid === g.me ? least(g, a, floorAsk(g, a, b.n)) : floorAsk(g, a, b.n)) - 1e-9 ? 'too little' : !(b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) ? 'squad was full by then' : b.sal <= roomFor(g, b.tid, a) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN ? '' : 'no money left by then');
+      const seen = all.map(b => { const z = pull(g, a, b.tid, ranks, b.up), f = 0.006 * rng.normal(); return { b, no: no(b), z, f, v: b.sal * (1 + z.p[0] + z.p[1] + z.p[2] + z.p[3] + f) }; }), ok = seen.filter(z => !z.no).sort((p, q) => q.v - p.v), mine = all.some(b => b.tid === g.me), of: Choice[] = [...ok, ...seen.filter(z => z.no)].map(({ b, no, z, f }) => ({ t: b.tid, s: b.sal, n: b.n, ...(no ? { no } : { p: [...z.p, f].map(q => Math.round(q * 1e4) / 1e4) as [number, number, number, number, number], at: z.at, pos: z.pos, own: z.own }) }));
       if (!ok.length) { if (mine) { const m = g.bids.find(b => b.id === id && b.tid === g.me)!; g.log.push(`${name(a)} did not take your offer: ${m.sal < least(g, a, floorAsk(g, a, m.n)) - 1e-9 ? `${pct(m.sal)} is too little, ${pct(floorAsk(g, a, m.n))} was the price for ${m.n} ${m.n > 1 ? 'years' : 'year'}` : signed(g, g.me, a.g).length >= SQUAD && !(m.up && g.athletes[m.up].tid === g.me) ? 'your squad was full by then' : 'after your other signings the money was no longer there'}.`); } continue; } if (ok[0].b.tid === g.me && ok[0].b.up) g.log.push(`${name(g.athletes[ok[0].b.up])} makes room and leaves ${TEAMS.find(t => t.tid === g.me)!.name}.`);
-      const { b } = ok[0], ours = ok.find(z => z.b.tid === g.me)?.b, others = ok.length - 1, why = !mine || auto ? '' : b.tid === g.me ? (others ? (b.sal >= Math.max(...ok.slice(1).map(z => z.b.sal)) - 1e-9 ? ` Yours was the highest of ${ok.length} offers.` : ` Another team offered more, up to ${pct(Math.max(...ok.slice(1).map(z => z.b.sal)))}, but your team was the better place.`) : ' Nobody else made an offer.')
-        : !ours ? ' Your offer could not count: no room under the cap or no place in the squad was left.' : b.sal > ours.sal + 1e-9 ? ` You offered ${pct(ours.sal)}.` : ` You offered ${pct(ours.sal)}, as much or more, but it was close: ${a.fa?.s === Y(g) && a.fa.tid === b.tid ? 'the old team had a small plus' : ranks.indexOf(b.tid) < ranks.indexOf(g.me) ? 'the stronger team won' : 'the other team was liked a little better'}.`, home = a.fa?.r && a.fa.s === Y(g) && a.fa.tid !== b.tid ? a.fa.tid : null;
+      const { b } = ok[0], text = because(a, of, ok[0].z.yrs), ours = of.find(z => z.t === g.me), why = !mine || auto ? '' : ` ${ours!.no ? `Your offer did not count: ${ours!.no}. ` : ''}${text}`, home = a.fa?.r && a.fa.s === Y(g) && a.fa.tid !== b.tid ? a.fa.tid : null, note = (t: string, m?: string) => noted(g, { id, t, s: b.sal, n: b.n, w: g.wave, why: text, of, ...(m && { m }) });
       // a restricted free agent: his old team may match the offer
-      if (home && (home !== g.me || auto) && signed(g, home, a.g).length < SQUAD && b.sal <= (home === g.me ? ownRoom(g, home) : keepRoom(g, home, a)) && (planOf(g, home)?.core.includes(id) || planOf(g, home)?.rising.includes(id) || worthOf(g, a.g, proj(g, a, 1, home)) > b.sal * 1.05)) { put(g, a, home, b.sal, b.n); if (mine || lost(a) < 45) g.log.push(`${teamName(home)} match the offer of ${teamName(b.tid)} and keep ${name(a)}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`); continue; }
-      if (b.up) release(g, b.up); put(g, a, b.tid, b.sal, b.n); a.lk = `${Y(g) - 1}-12-15`;
+      if (home && (home !== g.me || auto) && signed(g, home, a.g).length < SQUAD && b.sal <= (home === g.me ? ownRoom(g, home) : keepRoom(g, home, a)) && (planOf(g, home)?.core.includes(id) || planOf(g, home)?.rising.includes(id) || worthOf(g, a.g, proj(g, a, 1, home)) > b.sal * 1.05)) { put(g, a, home, b.sal, b.n); note(home, b.tid); if (mine) g.log.push(`${teamName(home)} match the offer of ${teamName(b.tid)} and keep ${name(a)}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`); continue; }
+      if (b.up) release(g, b.up); put(g, a, b.tid, b.sal, b.n); a.lk = `${Y(g) - 1}-12-15`; note(b.tid);
       if (home === g.me && !auto) { (g.sheets ??= []).push({ id, tid: b.tid, sal: b.sal, n: b.n }); g.log.push(`${name(a)} has an offer from ${teamName(b.tid)}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}. You can match it.`); continue; }
-      if (mine || a.g && lost(a) < 32) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.${why}`);
+      if (mine) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.${why}`);
     }
     g.bids = []; g.wave++;
     if (g.wave > WAVES) for (const t of [...ranks].reverse()) if (t !== g.me || auto) fill(g, t);
@@ -174,15 +201,16 @@ export interface Sheet { id: string; tid: string; sal: number; n: number }
 /** What stands in the way of matching an offer, or null. */
 export function matchBlock(g: Game, s: Sheet, out?: string): string | null { const a = g.athletes[s.id], o = out ? g.athletes[out] : undefined, full = signed(g, g.me, a.g).length >= SQUAD; if (a.tid !== s.tid) return 'Too late.'; if (full && (!o || o.tid !== g.me || o.g !== a.g)) return 'Your squad is full: somebody has to leave.'; const r = ownRoom(g, g.me) + (full && o?.c ? o.c.sal * (o.c.sal > MIN ? 0.5 : 1) : 0); return s.sal > r + 1e-9 ? `Over the hard cap of ${pct(HARD)}.` : null; }
 /** Matching: he stays with us for what the other team offered. */
-export function match(g: Game, s: Sheet, out?: string): boolean { if (matchBlock(g, s, out)) return false; const a = g.athletes[s.id]; if (signed(g, g.me, a.g).length >= SQUAD) release(g, out!); put(g, a, g.me, s.sal, s.n); delete a.lk; g.sheets = (g.sheets ?? []).filter(z => z.id !== s.id); tell(g, 'sign', `${teamName(g.me)} match the offer of ${teamName(s.tid)}: ${name(a)} stays for ${pct(s.sal)} of the cap.`, { id: a.id, tid: g.me }); if (g.wave > WAVES) fill(g, s.tid); return true; }
+export function match(g: Game, s: Sheet, out?: string): boolean { if (matchBlock(g, s, out)) return false; const a = g.athletes[s.id]; if (signed(g, g.me, a.g).length >= SQUAD) release(g, out!); put(g, a, g.me, s.sal, s.n); delete a.lk; { const z = g.signs?.find(q => q.id === s.id); if (z) { z.m = z.t; z.t = g.me; } } g.sheets = (g.sheets ?? []).filter(z => z.id !== s.id); tell(g, 'sign', `${teamName(g.me)} match the offer of ${teamName(s.tid)}: ${name(a)} stays for ${pct(s.sal)} of the cap.`, { id: a.id, tid: g.me }); if (g.wave > WAVES) fill(g, s.tid); return true; }
 /** Late signing without rivals: at his lowest price, or for the minimum when nobody else fits under the cap. */
 export const latePrice = (g: Game, a: Athlete) => round(ask(g, a, 1) * 0.35);
-export function signLate(g: Game, tid: string, id: string) { const a = g.athletes[id], s = latePrice(g, a); if (a.tid || signed(g, tid, a.g).length >= SQUAD || s > MIN && s > roomFor(g, tid, a) + 1e-9) return false; put(g, a, tid, s, 1); return true; }
+export function signLate(g: Game, tid: string, id: string) { const a = g.athletes[id], s = latePrice(g, a); if (a.tid || signed(g, tid, a.g).length >= SQUAD || s > MIN && s > roomFor(g, tid, a) + 1e-9) return false; put(g, a, tid, s, 1); late(g, a, tid); return true; }
+const late = (g: Game, a: Athlete, tid: string) => { if (g.phase === 'market') noted(g, { id: a.id, t: tid, s: a.c!.sal, n: 1, w: 0, of: [], why: `Without a team after the rounds, ${she(a)[0]} took the free place at ${tn(tid)} for one year and about a third of the first price.` }); };
 export function fill(g: Game, tid: string) {
   for (const x of GS) while (signed(g, tid, x).length < SQUAD) {
     const list = pool(g).filter(a => a.g === x).sort((a, b) => proj(g, a, 0, tid) - proj(g, b, 0, tid)); let done = false;
     for (const a of list) if (signLate(g, tid, a.id)) { done = true; break; }
-    if (!done) { const a = list.at(-1); if (!a) break; put(g, a, tid, MIN, 1); }
+    if (!done) { const a = list.at(-1); if (!a) break; put(g, a, tid, MIN, 1); late(g, a, tid); }
   }
 }
 /** The last look before the season: a computer team lets go of somebody it no longer believes in when a clearly better one is still without a team. */

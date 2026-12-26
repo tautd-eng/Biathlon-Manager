@@ -27,6 +27,7 @@ import { DraftDone, DraftRoom, Picks } from './draftroom';
 import { upgrade } from './staff';
 import { Slot, closeGame, loadGame, parseGame, saveGame, slots } from './save';
 import { ahead, check, dropBoth, fetchGame, online, sendAll } from './online';
+import { Signings, WhyHere } from './signings';
 import { Move, RacePoints } from './racepoints';
 import { Predicted, StartList } from './startlist';
 import { Account, Newer, atDoor, setEntry, useOnline } from './cloud';
@@ -97,6 +98,7 @@ function Person({ a, g, close, back, trade, act, open }: { a: Athlete; g: Game; 
     {a.tid === g.me && !a.gone && <label className="work">Works on <select value={a.foc ?? ''} onChange={e => act(() => { a.foc = (e.target.value || undefined) as Focus | undefined; })}><option value="">Coach decides ({FOCUS.find(f => f[0] === focusOf(g, { ...a, foc: undefined }))![1]})</option>{FOCUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
     <Honours a={a} g={g} />
     <MoodBox a={a} g={g} act={act} />
+    <WhyHere a={a} g={g} />
     <Marks a={a} g={g} />
     <SeasonLine xs={rs} g={g} />
     <Standing a={a} g={g} />
@@ -207,7 +209,7 @@ function FreeAgents({ g, open, act }: { g: Game; open: Open; act: Act }) {
   return <>{sel && !sel.tid && <section className="swap"><header className="rh"><h2>Sign {name(sel)}</h2><button className="sm" onClick={() => setSel(null)}>Cancel</button></header><p>{pct(latePrice(g, sel))} until the end of the season. Whose place is it? Half of the released athlete’s salary stays on your books.</p><CapBar g={g} tid={g.me} /><div className="cards"><Card a={sel} g={g} open={open} top="Joins" sub={`${ageOf(sel, Y(g))} yrs`} />{squad(g, g.me, sel.g).map(o => { const no = swapBlock(g, sel.id, o.id); return <Card key={o.id} a={o} g={g} open={open} top={o.res ? 'Reserve' : undefined} sub={`${pct(o.c?.sal ?? 0)} until ${yr(o.c?.exp ?? g.season)}`} foot={<><button className="sm on" disabled={!!no} onClick={() => { act(() => { swapIn(g, sel.id, o.id); }); setSel(null); }}>Release and sign</button>{no && <span>{no}</span>}</>} />; })}</div></section>}
     <Band g={g} k="fa" h="Free agents" sub={season ? 'Racing the IBU Cup without a team' : 'Between two seasons'} chips={[['Available', xs.length], ['Best overall', xs.length ? Math.max(...xs.map(ovr)) : '–'], ['Your room', pct(Math.max(0, room(g, g.me)))]]}><Seg v={x} set={setX} o={[['A', 'All'], ['W', 'Women'], ['M', 'Men']]} /></Band>
     <section><CapBar g={g} tid={g.me} /><p className="hint">{season ? 'Athletes without a team, racing the IBU Cup. You can sign one at any time in the place of one of yours: he or she comes at once, without rivals, until the end of the season, for about a third of the summer price. Half of the salary of whoever leaves stays on your books. Under 25 only those who have been in a team before can be signed; the others wait for the draft.' : g.phase === 'fantasy' ? 'Free agents appear when the fantasy draft is over.' : 'The market opens after the draft and the contract talks.'}</p>
-      <List xs={xs} g={g} open={open} sex limit={50} act={season ? a => <button className="sm on" onClick={() => { setSel(a); scrollTo(0, 0); }}>Sign for {pct(latePrice(g, a))}</button> : undefined} /></section></>;
+      <List xs={xs} g={g} open={open} sex limit={50} act={season ? a => <button className="sm on" onClick={() => { setSel(a); scrollTo(0, 0); }}>Sign for {pct(latePrice(g, a))}</button> : undefined} /></section>{g.phase !== 'market' && <Signings g={g} open={open} />}</>;
 }
 function Prospects({ g, open }: { g: Game; open: Open }) {
   const [w, setW] = useKept('ib.w', 'A'), [x, setX] = useState('A'), now = g.phase === 'season' || g.phase === 'recap' ? 0 : 1, newest = Math.max(0, ...live(g).map(a => a.cls ?? 0)), pot = w === 'A' || w === 'L' || w === 'C', src = w === 'C' ? live(g).filter(a => a.cls === newest) : w === 'A' || w === 'L' ? live(g).filter(a => !a.tid && !a.ex && ageOf(a, Y(g)) <= 23 + now && (ageOf(a, Y(g)) >= DRAFT_AGE - 1 + now) === (w === 'A')) : w === 'F' ? freeAgents(g) : live(g).filter(a => a.res);
@@ -271,13 +273,14 @@ function Market({ g, open, act }: { g: Game; open: Open; act: Act }) {
       {!late && <details className="fahow"><summary>How signing works</summary><ol>
         <li><strong>The offer.</strong> Everybody asks for a salary that fits what he or she can do and the length of the contract. You can offer any sum. A little less may be enough when nobody else offers more, or it is turned down; far less never works.</li>
         <li><strong>The round.</strong> When you play it, all 24 teams have made their offers. The best athletes answer first, and everybody takes one offer or waits.</li>
-        <li><strong>The choice.</strong> Money decides. A stronger team and the old team have a small plus, worth up to 3% and about 1.5% of the salary, and there is a little luck. So of two offers that are almost equal the lower one can win.</li>
+        <li><strong>The choice.</strong> Money counts most. A strong team, a place among the first four, the old team and teammates from the same country are each worth up to a few percent of the salary, more to those who care about them, and a personal feeling plays a small part. So of two offers that are close the lower one can win. After the round you see under “Who signed, and why” what every offer was worth to the athlete.</li>
         <li><strong>The price.</strong> It falls from round to round, there are {WAVES}. Who waits pays less, but the best are gone early.</li>
         <li><strong>Your room.</strong> Athletes of other teams fit until your payroll reaches {pct(FA_CAP)} of the cap: now one of them can get at most {pct(Math.min(MAX, Math.max(MIN, rm0)))}. Your own athletes, and anybody for the minimum of {pct(MIN)}, fit up to the hard cap of {pct(HARD)}. Nobody gets more than {pct(MAX)}.</li>
         <li><strong>A full squad.</strong> Six women and six men. You can still make offers and say who leaves if they sign; half of that salary stays on your books for the season.</li>
         <li><strong>Restricted.</strong> The first contract with the team that drafted him or her has ended: the old team may match your offer and keep the athlete. You can do the same with yours.</li>
         <li><strong>After the rounds.</strong> Free places are filled with whoever is left, for one year and much less. During the season you can sign somebody without a team in the place of one of yours.</li></ol></details>}
-      {g.log.length > 0 && <><h3>Last round</h3><ul className="cols">{g.log.map((l, i) => <li key={i}><Rich g={g} text={l} /></li>)}</ul></>}</section>
+      {g.log.length > 0 && <><h3>Your offers in the last round</h3><ul className="cols">{g.log.map((l, i) => <li key={i}><Rich g={g} text={l} /></li>)}</ul></>}</section>
+    <Signings key={g.wave} g={g} open={open} live />
     <section><header className="rh"><h2>Did not agree with their teams</h2><Seg v={x} set={setX} o={[['A', 'All'], ['W', 'Women'], ['M', 'Men']]} /></header>{stars.length ? <div className="cards">{stars.map(b => <Card key={b.id} a={b} g={g} open={open} main={pct(late ? latePrice(g, b) : floorAsk(g, b, 2))} top={b.fa!.r ? 'Restricted' : undefined} sub={`${ageOf(b, Y(g))} yrs`} foot={<><span className="left">{b.fa!.r ? 'May be matched by' : 'Left'} <Team tid={b.fa!.tid} /></span>{Btn(b)}</>} />)}</div> : <p className="hint">Everybody who left a team this summer has signed.</p>}</section>
     <section><header className="rh"><h2>All free agents</h2><Seg v={w} set={setW} o={[['N', 'New this summer'], ['O', 'Others']]} /></header><List xs={fa.filter(b => (w === 'N') === (b.fa?.s === Y(g)))} g={g} open={open} sex act={Btn} limit={25} /></section>
     {GS.map(y => <section key={y}><h2>My {gName(y).toLowerCase()}</h2><List xs={squad(g, g.me, y)} g={g} open={open} money act={b => <button className="sm" onClick={() => act(() => release(g, b.id))}>Release</button>} /></section>)}</>;
