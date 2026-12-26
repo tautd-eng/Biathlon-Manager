@@ -4,8 +4,10 @@ import type { Game } from './game';
 import { SQUAD, START, TEAMS } from './teams';
 import { Block, blockOf, mood, powerList } from './league';
 import { hash, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
-/** The highest salary is 17% of the cap: five athletes on it leave 15% for the other seven, on rookie contracts or cheap ones. */
-export const MIN = 0.01, MAX = 0.17;
+/** The highest salary is 20% of the cap: five athletes on it and seven on rookie contracts or cheap ones stay within the 110% for free agents. */
+export const MIN = 0.01, MAX = 0.2;
+/** As in the NBA game: free agents of other teams can be signed up to 110% of the cap. Above it, up to the hard cap, only own athletes can be kept, trades made and minimum contracts given. */
+export const FA_CAP = 1.1, HARD = 1.25;
 /** Money is always shown as a share of the salary cap. */
 export const pct = (x: number) => `${+(x * 100).toFixed(1)}%`;
 const GS: G[] = ['M', 'W'];
@@ -22,7 +24,7 @@ export function proj(g: Game, a: Athlete, i: number, eye: string) {
 export const worthOf = (g: Game, x: G, l: number) => MIN + g.eco.k * Math.max(0, g.eco.r[x] - l) ** 1.9;
 /** The measure behind it: flattens out at 17%. */
 const flat = (g: Game, x: G, l: number) => { const w = worthOf(g, x, l); return w / Math.sqrt(1 + (w / 0.1734) ** 2); };
-/** What he is paid: the elite close to the highest salary, then a steep fall: about 13% with a rating of 90, 9% with 85, 5% with 80, 2% with 75. */
+/** What he is paid: the elite close to the highest salary, then a steep fall: about 15% with a rating of 90, 11% with 85, 6% with 80, 3% with 75. */
 export const mkt = (g: Game, x: G, l: number) => { const z = Math.min(1, Math.max(0, g.eco.r[x] - l) / Math.max(1, g.eco.r[x] - g.eco.t![x])), s = (z ** 6 / (z ** 6 + 0.128)) * 1.128; return MIN + (MAX - MIN) * Math.min(1, 0.92 * s + 0.08 * z); };
 /** Set every summer: the scale from the last athlete of a squad to the best three. */
 export function setEco(g: Game) {
@@ -47,8 +49,15 @@ const round = (x: number) => Math.max(MIN, Math.min(MAX, Math.round(x * 200) / 2
 export const payroll = (g: Game, tid: string) => squad(g, tid).filter(a => (a.c?.exp ?? 0) >= Y(g)).reduce((s, a) => s + a.c!.sal, 0) + dead(g, tid);
 export const dead = (g: Game, tid: string) => g.dead.filter(d => d.tid === tid && d.s === Y(g)).reduce((s, d) => s + d.sal, 0);
 const signed = (g: Game, tid: string, x: G) => squad(g, tid, x).filter(a => (a.c?.exp ?? 0) >= Y(g));
-/** Cap room, keeping the minimum salary for every place still empty (besides the one being filled). */
-export const room = (g: Game, tid: string) => 1 - payroll(g, tid) - MIN * Math.max(0, GS.reduce((s, x) => s + Math.max(0, SQUAD - signed(g, tid, x).length), 0) - 1);
+/** Room for free agents of other teams, keeping the minimum salary for every place still empty (besides the one being filled). */
+export const room = (g: Game, tid: string, lim = FA_CAP) => lim - payroll(g, tid) - MIN * Math.max(0, GS.reduce((s, x) => s + Math.max(0, SQUAD - signed(g, tid, x).length), 0) - 1);
+/** Room to keep one's own athletes: up to the hard cap. */
+export const ownRoom = (g: Game, tid: string) => room(g, tid, HARD);
+/** His contract ended with this team this summer: it may still go up to the hard cap for him. */
+export const isOwn = (g: Game, a: Athlete, tid: string) => a.fa?.s === Y(g) && a.fa.tid === tid;
+const roomFor = (g: Game, tid: string, a: Athlete) => (isOwn(g, a, tid) ? ownRoom(g, tid) : room(g, tid));
+/** The computer teams are careful with money: as a rule they stop at the cap, and go a little over it only for their own. */
+const CALM = 1, KEEP = 1.05;
 export const expiring = (g: Game, tid: string) => squad(g, tid).filter(a => (a.c?.exp ?? 0) < Y(g));
 export const rookieSal = (n: number) => round(0.05 * Math.exp(-(n - 1) / 16) + 0.01);
 export const ROOKIE_YEARS = 3;
@@ -63,13 +72,13 @@ export function release(g: Game, id: string) {
 }
 /** Some of the better ones want to hear other offers before they sign anywhere, more so on weak teams. */
 export const looksAround = (g: Game, a: Athlete, y = Y(g)) => { if (!a.tid) return false; if (g.req?.[a.id]) return true; if (mkt(g, a.g, proj(g, a, 0, 'ask')) < 0.03) return false; const q = TEAMS.map(t => [t.tid, squad(g, t.tid).slice(0, 5).reduce((s, z) => s + lost(z), 0)] as const).sort((p, z) => p[1] - z[1]).findIndex(z => z[0] === a.tid) / TEAMS.length; return hash(`look${y}${a.id}`) < 0.18 + 0.27 * q + (50 - mood(g, a, q).v) * 0.004; };
-export function resign(g: Game, id: string, n: number) { const a = g.athletes[id], s = ask(g, a, n); if (looksAround(g, a)) return false; if (!a.tid || a.c && a.c.exp >= Y(g) || s > room(g, a.tid) + 1e-9 && s > MIN) return false; put(g, a, a.tid, s, n); return true; }
+export function resign(g: Game, id: string, n: number) { const a = g.athletes[id], s = ask(g, a, n); if (looksAround(g, a)) return false; if (!a.tid || a.c && a.c.exp >= Y(g) || s > ownRoom(g, a.tid) + 1e-9 && s > MIN) return false; put(g, a, a.tid, s, n); return true; }
 /** What the team is already committed to for the next season. */
 export const nextPay = (g: Game, tid: string) => squad(g, tid).reduce((s, a) => s + (a.c2 ? a.c2.sal : a.c && a.c.exp > g.season ? a.c.sal : 0), 0) + g.dead.filter(d => d.tid === tid && d.s === g.season + 1).reduce((s, d) => s + d.sal, 0);
 /** What he asks to stay after this season. Those who like it here ask for less. */
 export function extAsk(g: Game, a: Athlete, n: number) { let s = 0; for (let i = 1; i <= n; i++) s += mkt(g, a.g, proj(g, a, i, 'ask')); return round((s / n) * (0.97 + 0.12 * hash(`ask${g.season + 1}${a.id}`)) * [1.05, 1, 1, 1.04][n - 1] * (1 + (50 - mood(g, a).v) * 0.0022)); }
 export function extBlock(g: Game, a: Athlete): string | null { return g.phase !== 'season' || a.tid !== g.me || a.c2 || !a.c || a.c.exp !== g.season ? 'No talks now.' : looksAround(g, a, g.season + 1) ? (g.req?.[a.id] ? 'Wants to leave and will not talk.' : 'Wants to hear other offers in the summer first.') : null; }
-export function extend(g: Game, id: string, n: number) { const a = g.athletes[id], s = extAsk(g, a, n); if (extBlock(g, a) || nextPay(g, g.me) + s > 1 + 1e-9) return false; a.c2 = { sal: s, exp: g.season + n }; tell(g, 'sign', `${name(a)} stays with ${teamName(g.me)} until ${a.c2.exp}: ${pct(s)} of the cap.`, { id, tid: g.me }); return true; }
+export function extend(g: Game, id: string, n: number) { const a = g.athletes[id], s = extAsk(g, a, n); if (extBlock(g, a) || nextPay(g, g.me) + s > HARD + 1e-9) return false; a.c2 = { sal: s, exp: g.season + n }; tell(g, 'sign', `${name(a)} stays with ${teamName(g.me)} until ${a.c2.exp}: ${pct(s)} of the cap.`, { id, tid: g.me }); return true; }
 /** First contracts of a new game, spread over the next four seasons and scaled into the cap. */
 export function firstContracts(g: Game, rng: Rng) {
   for (const t of TEAMS) { const q = squad(g, t.tid); for (const a of q) { const n = 1 + rng.int(ageOf(a, g.season) > 31 ? 2 : 4); a.c = { sal: ask(g, a, n) * (0.88 + 0.2 * rng.next()), exp: g.season + n - 1 }; }
@@ -84,13 +93,13 @@ export function aiContracts(g: Game, tid: string) {
     if (looksAround(g, a)) continue;
     const q = signed(g, tid, a.g).sort((p, z) => v(p) - v(z)), n = wantYears(a, g), s = ask(g, a, n);
     if (q.length >= SQUAD && v(q[SQUAD - 1]) > v(a) + 8 && q[SQUAD - 1].c!.sal < 0.035) release(g, q[SQUAD - 1].id); else if (q.length >= SQUAD) continue;
-    if (s <= room(g, tid) && worthOf(g, a.g, proj(g, a, 0, tid)) > s * 0.8) put(g, a, tid, s, n);
+    if (s <= room(g, tid, KEEP) && worthOf(g, a.g, proj(g, a, 0, tid)) > s * 0.8) put(g, a, tid, s, n);
   }
 }
 /** Who has to go when nobody is let go by hand: too many under contract, the least useful now and in two years. Never by today's form alone, or a fresh draft pick would be the first. */
 export function surplus(g: Game, tid: string): Athlete[] { const v = (a: Athlete) => proj(g, a, 0, tid) * 0.6 + proj(g, a, 2, tid) * 0.4; return GS.flatMap(x => signed(g, tid, x).sort((p, q) => v(p) - v(q)).slice(SQUAD)); }
 /** What an offer may cost when somebody has to make room for the new one: half of a released salary stays on the books. */
-export const roomWith = (g: Game, tid: string, up?: string) => { const c = up ? g.athletes[up]?.c : undefined; return room(g, tid) + (c ? c.sal * (c.sal > MIN ? 0.5 : 1) : 0); };
+export const roomWith = (g: Game, tid: string, up?: string, a?: Athlete | null) => { const c = up ? g.athletes[up]?.c : undefined; return (a ? roomFor(g, tid, a) : room(g, tid)) + (c ? c.sal * (c.sal > MIN ? 0.5 : 1) : 0); };
 /** Ended contracts leave, squads above six and six are cut, the market opens. */
 export function openMarket(g: Game) { for (const t of TEAMS) { if (t.tid === g.me) for (const a of surplus(g, t.tid)) release(g, a.id); for (const a of expiring(g, t.tid)) { a.fa = { s: Y(g), tid: t.tid }; a.tid = null; a.c = undefined; if (g.req) delete g.req[a.id]; a.res = a.down = false; } for (const a of squad(g, t.tid)) if (a.c) delete a.c.rk; } g.phase = 'market'; g.wave = 1; g.bids = []; g.offers = []; g.block = (g.block ?? []).filter(k => g.athletes[k]?.tid === g.me); }
 export const WAVES = 3;
@@ -99,14 +108,14 @@ export const softer = (w: number) => [1, 0.85, 0.7, 0.5][w - 1] ?? 0.5;
 export const pool = (g: Game) => live(g).filter(a => !a.tid && (a.ex || ageOf(a, Y(g)) > 24));
 export const floorAsk = (g: Game, a: Athlete, n: number) => round(ask(g, a, n) * softer(g.wave));
 function aiBids(g: Game, tid: string, rng: Rng) {
-  let free = room(g, tid); const fa = pool(g);
+  let free = room(g, tid, CALM); const fa = pool(g);
   for (const x of GS) { const q = signed(g, tid, x), need = SQUAD - q.length;
     if (need <= 0) {   // money left: replace the weakest with somebody clearly better
       if (free < 0.1) continue; const w = q.sort((a, b) => proj(g, b, 0, tid) - proj(g, a, 0, tid))[0], lw = proj(g, w, 0, tid), room2 = free + w.c!.sal * (w.c!.sal > MIN ? 0.5 : 1);
       const o = fa.filter(a => a.g === x && proj(g, a, 0, tid) < lw - 7).map(a => { const n = wantYears(a, g); return { a, n, s: floorAsk(g, a, n), v: proj(g, a, 0, tid) + 4 * rng.normal() }; }).filter(o => o.s <= room2).sort((p, q) => p.v - q.v)[0];
       if (o) g.bids.push({ tid, id: o.a.id, sal: round(Math.min(room2, o.s * (1 + 0.1 * rng.next()))), n: o.n, up: w.id }); continue; }
-    const list = fa.filter(a => a.g === x).map(a => { const n = wantYears(a, g), s = floorAsk(g, a, n); return { a, n, s, v: worthOf(g, x, proj(g, a, 0, tid)) - 0.75 * s + 0.012 * rng.normal() }; }).filter(o => o.s <= free).sort((p, q) => q.v - p.v).slice(0, need + 1);
-    for (const o of list) { const s = round(Math.min(free, o.s * (1 + 0.12 * rng.next() + (o.s > 0.05 ? 0.3 * Math.max(0, free - o.s) * rng.next() : 0)))); g.bids.push({ tid, id: o.a.id, sal: s, n: o.n }); } }
+    const list = fa.filter(a => a.g === x).map(a => { const n = wantYears(a, g), s = floorAsk(g, a, n); return { a, n, s, v: worthOf(g, x, proj(g, a, 0, tid)) - 0.75 * s + 0.012 * rng.normal() }; }).filter(o => o.s <= (isOwn(g, o.a, tid) ? free + KEEP - CALM : free)).sort((p, q) => q.v - p.v).slice(0, need + 1);
+    for (const o of list) { const s = round(Math.min(isOwn(g, o.a, tid) ? free + KEEP - CALM : Math.max(MIN, free), o.s * (1 + 0.12 * rng.next() + (o.s > 0.05 ? 0.3 * Math.max(0, free - o.s) * rng.next() : 0)))); g.bids.push({ tid, id: o.a.id, sal: s, n: o.n }); } }
 }
 /** Everyone answers his offers, the best athletes first. Money counts most, then how strong the team is. */
 export function runWave(g: Game, auto = false) {
@@ -116,7 +125,7 @@ export function runWave(g: Game, auto = false) {
     const strength = new Map(TEAMS.map(t => [t.tid, squad(g, t.tid).slice(0, 5).reduce((s, a) => s + lost(a), 0)])), ranks = [...strength].sort((a, b) => a[1] - b[1]).map(x => x[0]);
     for (const id of [...new Set(g.bids.map(b => b.id))].sort((p, q) => lost(g.athletes[p]) - lost(g.athletes[q]))) {
       const a = g.athletes[id]; if (a.tid) continue;
-      const ok = g.bids.filter(b => b.id === id && b.sal >= floorAsk(g, a, b.n) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= room(g, b.tid) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.05 * ranks.indexOf(b.tid) / TEAMS.length + (a.fa?.s === Y(g) && a.fa.tid === b.tid ? 0.04 : 0) + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
+      const ok = g.bids.filter(b => b.id === id && b.sal >= floorAsk(g, a, b.n) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= roomFor(g, b.tid, a) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.03 * ranks.indexOf(b.tid) / TEAMS.length + (a.fa?.s === Y(g) && a.fa.tid === b.tid ? 0.015 : 0) + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
       if (!ok.length) { if (mine) g.log.push(`${name(a)} turned your offer down.`); continue; } if (ok[0].b.tid === g.me && ok[0].b.up) g.log.push(`${name(g.athletes[ok[0].b.up])} makes room and leaves ${TEAMS.find(t => t.tid === g.me)!.name}.`);
       const { b } = ok[0]; if (b.up) release(g, b.up); put(g, a, b.tid, b.sal, b.n);
       if (mine || a.g && lost(a) < 32) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`);
@@ -127,7 +136,7 @@ export function runWave(g: Game, auto = false) {
 }
 /** Late signing without rivals: at his lowest price, or for the minimum when nobody else fits under the cap. */
 export const latePrice = (g: Game, a: Athlete) => round(ask(g, a, 1) * 0.35);
-export function signLate(g: Game, tid: string, id: string) { const a = g.athletes[id], s = latePrice(g, a); if (a.tid || signed(g, tid, a.g).length >= SQUAD || s > MIN && s > room(g, tid) + 1e-9) return false; put(g, a, tid, s, 1); return true; }
+export function signLate(g: Game, tid: string, id: string) { const a = g.athletes[id], s = latePrice(g, a); if (a.tid || signed(g, tid, a.g).length >= SQUAD || s > MIN && s > roomFor(g, tid, a) + 1e-9) return false; put(g, a, tid, s, 1); return true; }
 export function fill(g: Game, tid: string) {
   for (const x of GS) while (signed(g, tid, x).length < SQUAD) {
     const list = pool(g).filter(a => a.g === x).sort((a, b) => proj(g, a, 0, tid) - proj(g, b, 0, tid)); let done = false;
@@ -151,7 +160,7 @@ export function sixth(g: Game) {
   for (const x of GS) for (let r = 0; r < SQUAD; r++) for (const t of [...TEAMS].sort((a, b) => hash(`six${a.tid}`) - hash(`six${b.tid}`))) { if (signed(g, t.tid, x).length >= SQUAD || squad(g, t.tid, x).length >= SQUAD) continue; const a = pool(g).filter(z => z.g === x).sort((p, q) => value(p, Y(g), 'x') - value(q, Y(g), 'x'))[0]; if (!a) return; put(g, a, t.tid, MIN, 1); a.res = a.down = true; if (t.tid === g.me) tell(g, 'sign', `Teams may have six women and six men now: ${name(a)} joins ${teamName(g.me)}.`, { id: a.id, tid: g.me, big: true }); }
   for (const t of TEAMS) for (const x of GS) fixReserves(g, t.tid, x);
 }
-export const capOk = (g: Game, tid: string) => payroll(g, tid) <= 1 + MIN * SQUAD;
+export const capOk = (g: Game, tid: string) => payroll(g, tid) <= HARD + MIN * SQUAD;
 
 // ------------------------------------------------------------------ trades
 export interface PickAsset { s: number; round: number; orig: string; owner: string }
@@ -208,7 +217,7 @@ export function illegal(g: Game, a: string, b: string, fromA: string[], fromB: s
     const O = out.filter(k => !isPick(k)).map(k => g.athletes[k]), I = inn.filter(k => !isPick(k)).map(k => g.athletes[k]);
     if (g.phase === 'season') for (const x of GS) if (O.filter(z => z.g === x).length !== I.filter(z => z.g === x).length) return 'During the season a trade must swap as many women and as many men: squads stay at six and six.';
     const sal = (z: Athlete) => ((z.c?.exp ?? 0) >= Y(g) ? z.c!.sal : 0), after = payroll(g, t) - O.reduce((s, z) => s + sal(z), 0) + I.reduce((s, z) => s + sal(z), 0);
-    if (after > 1 + 1e-9 && after > payroll(g, t) + 1e-9) return `${teamName(t)} would be ${pct(after - 1)} over the salary cap.`;
+    if (after > HARD + 1e-9 && after > payroll(g, t) + 1e-9) return `${teamName(t)} would be ${pct(after - HARD)} over the hard cap of ${pct(HARD)}.`;
   }
   return null;
 }
@@ -299,13 +308,13 @@ export function findDeals(g: Game, q: { give?: string[]; want?: string; goal: Go
 export function aiSign(g: Game, rng: Rng) {
   const fa = pool(g).filter(a => !(g.out[a.id] > 0)); let n = 0; for (const t of [...TEAMS].sort((a, b) => hash(`${a.tid}${g.next}`) - hash(`${b.tid}${g.next}`))) { if (t.tid === g.me || n >= 3 || !rng.chance(0.3)) continue;
     for (const x of GS) { const w = squad(g, t.tid, x).at(-1)!, lw = proj(g, w, 0, t.tid), a = fa.filter(z => z.g === x && !z.tid).sort((p, q) => proj(g, p, 0, t.tid) - proj(g, q, 0, t.tid))[0]; if (!a || w.c?.rk || w.c2 || ageOf(w, g.season) < 23 || proj(g, a, 0, t.tid) > lw - 11) continue;
-      const s = latePrice(g, a), after = payroll(g, t.tid) - w.c!.sal * (w.c!.sal > MIN ? 0.5 : 1) + s; if (after > 1 + 1e-9) continue; const res = !!w.res; release(g, w.id); put(g, a, t.tid, s, 1); a.res = a.down = res; n++; tell(g, 'sign', `${name(a)} joins ${teamName(t.tid)}; ${name(w)} is released.`, { id: a.id, tid: t.tid }); break; } }
+      const s = latePrice(g, a), after = payroll(g, t.tid) - w.c!.sal * (w.c!.sal > MIN ? 0.5 : 1) + s; if (after > CALM + 1e-9) continue; const res = !!w.res; release(g, w.id); put(g, a, t.tid, s, 1); a.res = a.down = res; n++; tell(g, 'sign', `${name(a)} joins ${teamName(t.tid)}; ${name(w)} is released.`, { id: a.id, tid: t.tid }); break; } }
 }
 /** During the season: a free agent for the rest of it, in the place of somebody of the same gender. Returns what stands in the way. */
 export function swapBlock(g: Game, id: string, outId: string): string | null {
   const a = g.athletes[id], o = g.athletes[outId]; if (!a || !o || a.tid || o.tid !== g.me || a.g !== o.g) return 'Choose whose place he takes.';
   const after = payroll(g, g.me) - o.c!.sal + (o.c!.sal > MIN ? o.c!.sal / 2 : 0) + latePrice(g, a);
-  return after > 1 + 1e-9 && latePrice(g, a) > MIN ? `Over the salary cap by ${pct(after - 1)}.` : null;
+  return after > (latePrice(g, a) > MIN ? FA_CAP : HARD) + 1e-9 ? `Free agents can be signed only up to ${pct(FA_CAP)} of the cap: ${pct(after - FA_CAP)} too much.` : null;
 }
 export function swapIn(g: Game, id: string, outId: string) {
   if (swapBlock(g, id, outId)) return false; const a = g.athletes[id], o = g.athletes[outId], res = !!o.res, s = latePrice(g, a);

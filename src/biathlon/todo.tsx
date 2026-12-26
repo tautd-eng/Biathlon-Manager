@@ -1,7 +1,7 @@
 // What waits for a decision, with the way to it: nobody should lose an athlete because a page was not opened.
 import { Athlete, lost, ovr } from './model';
 import { Game, name, cal, ill, setReserve, squad } from './game';
-import { deadline, extAsk, extBlock, nextPay, pct, teamName } from './econ';
+import { HARD, deadline, extAsk, extBlock, nextPay, pct, teamName } from './econ';
 import { canShoot } from './star';
 import { Icon } from './art';
 import { GS, Open, Rich } from './ui';
@@ -12,8 +12,8 @@ export function todo(g: Game, open: Open, act: Act, go: (t: string) => void): It
   for (const o of g.offers) out.push({ k: 'o' + o.from + o.wants[0], i: 'trade', t: `${teamName(o.from)} want ${o.wants.map(k => (g.athletes[k] ? nm(g.athletes[k]) : 'a pick')).join(' and ')} and have made an offer.`, b: 'See the offer', f: () => go('trade'), hot: true });
   for (const a of mine) if (g.req?.[a.id]) out.push({ k: 'r' + a.id, i: 'fa', t: shut ? `${nm(a)} wants to leave and will not sign again.` : `${nm(a)} wants to leave. Trade ${a.g === 'M' ? 'him' : 'her'} before 1 February, or ${a.g === 'M' ? 'he' : 'she'} goes for nothing when the contract ends.`, b: 'Why', f: () => open(a), hot: true });
   for (const x of GS) { const q = squad(g, g.me, x), r = q.find(a => a.res), w = q.filter(a => !a.res && !ill(g, a)).sort((a, b) => lost(b) - lost(a))[0]; if (r && w && !ill(g, r) && lost(w) > lost(r) + 3 && ovr(r) > ovr(w)) out.push({ k: 'l' + x, i: 'teams', t: `${nm(r)} (${ovr(r)}) sits in reserve while ${nm(w)} (${ovr(w)}) starts.`, b: 'Swap them', f: () => act(() => setReserve(g, g.me, x, w.id)) }); }
-  const ends = mine.filter(a => a.c?.exp === g.season && !a.c2 && ovr(a) >= 72), can = ends.filter(a => !extBlock(g, a)), free = 1 - nextPay(g, g.me);
-  for (const a of can.slice(0, 3)) { const s = Math.min(...[1, 2, 3, 4].map(n => extAsk(g, a, n))); out.push({ k: 'c' + a.id, i: 'money', t: `The contract of ${nm(a)} (${ovr(a)}) ends this season. ${s <= free ? `${a.g === 'M' ? 'He' : 'She'} would stay for ${pct(s)} of the cap.` : 'There is no room under next season’s cap.'}`, b: 'Talk', f: () => open(a) }); }
+  const ends = mine.filter(a => a.c?.exp === g.season && !a.c2 && ovr(a) >= 72), can = ends.filter(a => !extBlock(g, a)), free = HARD - nextPay(g, g.me);
+  for (const a of can.slice(0, 3)) { const s = Math.min(...[1, 2, 3, 4].map(n => extAsk(g, a, n))); out.push({ k: 'c' + a.id, i: 'money', t: `The contract of ${nm(a)} (${ovr(a)}) ends this season. ${s <= free ? `${a.g === 'M' ? 'He' : 'She'} would stay for ${pct(s)} of the cap.` : 'There is no room under next season’s hard cap.'}`, b: 'Talk', f: () => open(a) }); }
   if (!shut) { const later = cal(g).slice(g.next).filter(d => d.lvl !== 'IBU' && d.ev !== nx.ev); if (later.length && deadline(later[0])) out.push({ k: 'd', i: 'trade', t: 'This is the last event before the trade deadline.', b: 'To the trades', f: () => go('trade') }); }
   if (canShoot(g)) out.push({ k: 's', i: 'star', t: 'The shoot-out of the World Team Challenge can begin.', b: 'Go there', f: () => go('star') });
   return out;

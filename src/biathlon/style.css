@@ -253,3 +253,4 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 @media(max-width:900px){.homeb li{font-size:15px;min-height:20px;padding:0 9px}.homeb li.run{font-size:18px;min-height:27px;grid-template-columns:20px 22px minmax(0,1fr) auto 54px}.homeb h4{font-size:14px;padding:3px 9px}.homeb h4 small{font-size:13px}.homeb p{font-size:13px;padding:0 9px 4px}.shoot.up{bottom:auto;top:46px}}
 @media(max-width:900px) and (min-width:621px){.clks{left:auto;right:8px;bottom:8px;width:300px}}
 @media(max-width:620px){.homeb h4{padding:1px 9px}.homeb ol{padding:1px 0}}
+.capx .bar{position:relative}.capx .bar s{position:absolute;top:0;bottom:0;width:2px;background:#fff;opacity:.7;text-decoration:none}.bar.high i{background:var(--gold)}
