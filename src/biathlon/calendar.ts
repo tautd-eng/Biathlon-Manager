@@ -44,7 +44,8 @@ export function calendar(season: number, star = true): RaceDef[] {
     const i = season - 2028, og = season % 4 === 2, p = PLANS[i] ?? PLANS[og ? 2 : i % 2];
     let host = p.big[0]; if (i > 2) host = og ? OG_HOSTS[((season - 2034) / 4) % OG_HOSTS.length] : HOSTS[i % HOSTS.length];
     const wc = p.wc.split(',').map(x => [x.slice(0, -5), x.slice(-4)]).filter(x => x[0] !== host);
-    wc.forEach(([pl, md], k) => week('WC', pl, md, T[k === wc.length - 1 ? 'C' : 'ABCDBECBEB'[k]], 4));
+    const late = [2, 3].some(d => new Date(`${season}-01-0${d}T12:00Z`).getUTCDay() === 4);   // then the week of 28 December would be the same as that of 2 January
+    wc.forEach(([pl, md], k) => week('WC', pl, md === '1228' && late ? '1214' : md, T[k === wc.length - 1 ? 'C' : 'ABCDBECBEB'[k]], 4));
     week(og ? 'OG' : 'WCH', host, p.big[1], og ? OG_T : WCH_T, og ? 6 : 3);
   }
   IBU.forEach(e => fixed('IBU', e));

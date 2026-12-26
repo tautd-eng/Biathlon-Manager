@@ -139,7 +139,7 @@ export function teamTable(g: Game, cup = '') {
 const major = (def: RaceDef) => def.lvl === 'WCH' || def.lvl === 'OG';
 /** Who has already raced on the day of this race: nobody races twice on one day. The World Team Challenge is one event of two parts. */
 export function busy(g: Game, d: RaceDef): Set<string> { const s = new Set<string>(); if (d.lvl === 'STAR') return s; for (let i = g.done.length - 1; i >= 0 && g.done[i].def.date === d.date; i--) if (g.done[i].def.lvl !== 'STAR' && g.done[i].def.n !== d.n) for (const x of g.done[i].rows) for (const id of ((x as any).legs as string[] | undefined) ?? [x.id]) s.add(id); return s; }
-function field(g: Game, def: RaceDef): Athlete[] { const no = busy(g, def); return field0(g, def).filter(a => !no.has(a.id)); }
+function field(g: Game, def: RaceDef): Athlete[] { const no = busy(g, def), f = field0(g, def), q = f.filter(a => !no.has(a.id)); return q.length >= 20 ? q : f; }
 function field0(g: Game, def: RaceDef): Athlete[] {
   const x = def.g as G;
   if (def.lvl === 'IBU') return live(g).filter(a => a.g === x && (!a.tid || (a.res && !ill(g, a) && !covering(g, a))));
