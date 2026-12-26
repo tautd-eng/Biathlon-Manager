@@ -288,3 +288,9 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 .nmf .bibm{width:9px;height:13px;margin:0 -2px 0 -3px}
 @media(max-width:480px){.whb strong{display:inline-block;max-width:112px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;white-space:nowrap}}
 @media(max-width:480px){.scroll td,.scroll th{padding-inline:3px}.whb strong{max-width:104px}}
+.becs{display:inline-flex;flex-wrap:wrap;gap:2px 12px;font-size:14px;color:var(--mut)}.becs b.up,.sumt b.up,.sumteams b.up,h3.up{color:var(--green);background:none}.becs b.down,.sumt b.down,.sumteams b.down,h3.down{color:#ff8a90;background:none}.sumt .narrow{display:none}.sumt td{vertical-align:middle}
+@media(max-width:900px){.sumt .narrow{display:block;padding:0 0 4px 36px}.sumt .becs{font-size:12.5px;gap:0 9px}}
+.sumteams{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 26px}.sumteams li{display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-bottom:1px solid var(--line)}.sumteams li.me{background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.hons{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}.hons li{display:grid;border-radius:9px;padding:6px 12px;background:var(--card);border-left:3px solid var(--line)}.hons small{color:var(--mut)}.hons .h-g{border-color:var(--gold)}.hons .h-t{border-color:#e0e6ee}.hons .h-m{border-color:#cd8b52}.hons .h-a{border-color:var(--acc)}
+.dwhy{display:grid;gap:3px;margin:8px 0 0}.dwhy>span{font-size:14px;color:var(--mut)}.gold2{color:var(--gold)}
+@media(max-width:900px){.sumt th:nth-last-child(4),.sumt td:nth-last-child(4){display:none}.sumt .narrow{max-width:calc(100vw - 205px);padding-left:0}.sumt td{white-space:nowrap}.sumt .becs{white-space:normal}}

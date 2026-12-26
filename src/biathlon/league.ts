@@ -2,7 +2,7 @@
 import { Athlete, G, Rng, ageOf, lost, ovr } from './model';
 import { DISC, pointsFor } from './race';
 import { SQUAD, START, TEAMS } from './teams';
-import { Done, Game, cal, hash, ill, live, name, CUPS, solosOf, squad, teamTable, tell, totals } from './game';
+import { Done, Game, cal, hash, ill, live, name, CUPS, course, solosOf, squad, teamTable, tell, totals } from './game';
 import { Y, mkt, proj } from './econ';
 import { group } from './bibs';
 import { type Season, regulars, season } from './figures';
@@ -27,8 +27,10 @@ export function awards(g: Game): Award[] {
   const medals: Record<string, number> = {}; for (const r of g.done) if (BIG(r) && !DISC[r.def.d].rel) r.rows.slice(0, 3).forEach((q, i) => { medals[q.id] = (medals[q.id] ?? 0) + [100, 60, 40][i]; });
   const over = g.phase !== 'season';
   for (const x of GS) { const who = x === 'W' ? 'Women' : 'Men', T = totals(g, 'WC', x), at = new Map(T.map((t, i) => [t.id, i])), last = (a: Athlete) => a.car.filter(c => c.s < g.season).at(-1), A = (id: string) => g.athletes[id];
-    const best = [...T].sort((p, q) => q.pts + (medals[q.id] ?? 0) - p.pts - (medals[p.id] ?? 0))[0]; if (!best) continue;
-    out.push({ k: 'aoty', l: `Athlete of the season, ${who}`, id: best.id, v: `${best.pts} points, ${best.wins} ${best.wins === 1 ? 'win' : 'wins'}` });
+    // the whole winter decides: the athlete of the season is whoever wins the big crystal globe; medals have a table of their own
+    const best = T[0]; if (!best?.pts) continue; const way = course(g, x);
+    out.push({ k: 'aoty', l: `Athlete of the season, ${who}`, id: best.id, top: T.slice(1, 3).map(z => z.id), v: `${best.pts} points, ${best.wins} ${best.wins === 1 ? 'win' : 'wins'}, ${ord(Math.round(way.avg(best.id)))} on average` });
+    { const l = [...way.led].sort((p, q) => q[1] - p[1])[0]; if (l) out.push({ k: 'led', l: `Longest in the yellow bib, ${who}`, id: l[0], v: `in the lead after ${l[1]} of ${way.n} races` }); const m = Object.entries(medals).filter(([id]) => A(id)?.g === x).sort((p, q) => q[1] - p[1])[0]; if (m) out.push({ k: 'champ', l: `Best at the championships, ${who}`, id: m[0], v: (c => `${c[0]} gold, ${c[1]} silver, ${c[2]} bronze`)([0, 1, 2].map(i => g.done.filter(r => BIG(r) && !DISC[r.def.d].rel && r.rows[i]?.id === m[0]).length)) }); }
     out.push({ k: 'globe', l: `Big crystal globe, ${who}`, id: T[0].id, top: T.slice(1, 3).map(z => z.id), v: `${T[0].pts} points` });
     const reg = (d?: string) => regulars(season(g, 'WC', x, d)), top3 = (xs: Season[], v: (s: Season) => number) => [...xs].sort((p, q) => v(p) - v(q) || p.ski - q.ski), give = (k: string, l: string, xs: Season[], v: (s: Season) => number, f: (s: Season) => string, d?: string) => { const q = top3(xs, v); if (q[0]) out.push({ k, l: `${l}, ${who}`, id: q[0].a.id, top: q.slice(1, 3).map(z => z.a.id), v: f(q[0]), ...(d ? { d } : {}) }); }, pc = (z: number) => `${z.toFixed(1)}% hit`, sk = (z: Season) => (z.ski < 0.05 ? 'the fastest every time' : `${z.ski.toFixed(1)}% behind the fastest on average`);
     for (const [d, l] of [['SP', 'Sprint'], ['PU', 'Pursuit'], ['IN', 'Individual'], ['MS', 'Mass start']]) { const t = totals(g, 'WC', x, d), w = t[0]; if (!w?.pts) continue; out.push({ k: 'small', d, l: `${l} globe, ${who}`, id: w.id, top: t.slice(1, 3).map(z => z.id), v: `${w.pts} points` }); const q = reg(d); give('dshot', `Best shot in the ${l.toLowerCase()}`, q, z => -z.hit, z => pc(z.hit), d); give('dski', `Fastest skier in the ${l.toLowerCase()}`, q, z => z.ski, sk, d); }

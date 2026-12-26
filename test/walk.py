@@ -44,6 +44,6 @@ try:
         if g.locator('.sick').count() and t in('Result only',): g.click(f'text={t}'); g.wait_for_timeout(300)
       scan('start')
       for i in range(12): click('Result only'); g.locator('aside nav > button').first.click()
-      scan('season'); click('To season end'); g.wait_for_timeout(2500); scan('recap'); click('Go to the draft'); scan('draft'); click('Do the rest for me'); g.wait_for_timeout(1500); scan('contracts'); click('Start free agency'); scan('market'); click('Choose for me'); g.wait_for_timeout(800); scan('late'); click('Start the season'); g.wait_for_timeout(800); scan('second'); print(W,'done')
+      scan('season'); click('To season end'); g.wait_for_timeout(2500); scan('recap'); click('Go to the summer'); scan('summer'); click('Go to the draft'); scan('draft'); click('Do the rest for me'); g.wait_for_timeout(1500); scan('contracts'); click('Start free agency'); scan('market'); click('Choose for me'); g.wait_for_timeout(800); scan('late'); click('Start the season'); g.wait_for_timeout(800); scan('second'); print(W,'done')
 finally: srv.kill()
 for x in sorted(bad,key=str): print(x)

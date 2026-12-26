@@ -17,6 +17,7 @@ export interface Athlete {
   ex?: boolean;           // has been on a team: a free agent, no longer in the draft
   drafted?: { s: number; pick: number; tid: string };
   res?: boolean; down?: boolean;   // a reserve of the team; sent to the IBU Cup
+  /** the last summer by cause; what a poor season still costs; how far seasons have moved him already */ dw?: import('./progress').Why; pq?: Skill[]; pc?: number;
   starts: number;         // races this season
   wave?: number;  // good and bad weeks: comes and goes over a month or so
   form?: number;          // today's shape from training (share of the course time, minus = faster)
@@ -36,12 +37,12 @@ export interface Athlete {
 }
 export type Focus = 'ski' | 'range' | 'prone' | 'stand' | 'dn' | 'en' | 'fi' | 'ne' | 'wi' | 'co';
 export interface Skill { ski: number; range: number; prone: number; stand: number }
-export interface Career { /** wins, podiums and points by discipline */ ds?: Record<string, [number, number, number]>; /** titles: ALL, SP, PU, IN, MS, U23, O33 */ ti?: string[]; s: number; tid: string | null; rank: number; pts: number; ibu: number; wins: number; pod: number; medals: string[]; ovr: number; /** speed, range speed, prone and standing at the end of that season */ sk?: number[] }
+export interface Career { /** wins, podiums and points by discipline */ ds?: Record<string, [number, number, number]>; /** place in every discipline; after how many races he or she led the World Cup; average place */ dr?: Record<string, number>; led?: number; avg?: number; /** titles: ALL, SP, PU, IN, MS, U23, O33 */ ti?: string[]; s: number; tid: string | null; rank: number; pts: number; ibu: number; wins: number; pod: number; medals: string[]; ovr: number; /** speed, range speed, prone and standing at the end of that season */ sk?: number[] }
 /** How far an athlete is from his peak at each age from 18 (ski share, accuracy in logits). From 26 on: season-to-season changes of 1,291 careers.
  *  Before: steeper than those changes, which only know the young ones already good enough for the World Cup; set so that the first top 40, top 6 and podium come at the real age (test/youth.ts). */
-const SKI_AGE = [80, 70, 60, 50, 40, 30.5, 22, 14.5, 8.5, 3.5, 0, 0, 1.5, 3, 5.5, 8.5, 11, 14.5, 18, 23, 30, 39, 48, 57, 66], SHOT_AGE = [62, 55, 48, 40, 32, 24, 17, 11, 5];
+const SKI_AGE = [66, 58, 50.5, 43, 35.5, 28, 21, 14.5, 9, 4.5, 1.5, 0, 0.5, 2, 4.5, 7.5, 10.5, 14, 18, 23, 30, 39, 48, 57, 66], SHOT_AGE = [50, 44, 38.5, 33, 27.5, 22, 17, 12.5, 8.5, 5, 2.5, 1, 0];
 const at = (T: number[], age: number, before: number) => { const x = age - 18; if (x <= 0) return T[0] - x * before; const i = Math.min(T.length - 1, Math.floor(x)), j = Math.min(T.length - 1, i + 1); return T[i] + (T[j] - T[i]) * Math.min(1, x - i); };
-export const offPeak = (age: number): Skill => { const shot = age >= 27 ? 0 : at(SHOT_AGE, age, 6) / 100 * (age > 26 ? 27 - age : 1); return { ski: at(SKI_AGE, age, 9) / 1000, range: age < 26 ? (26 - age) * 0.01 : 0, prone: -shot, stand: -shot }; };
+export const offPeak = (age: number): Skill => { const shot = at(SHOT_AGE, age, 6) / 100; return { ski: at(SKI_AGE, age, 9) / 1000, range: age < 26 ? (26 - age) * 0.01 : 0, prone: -shot, stand: -shot }; };
 /** Not everybody ripens at the same age: the best season of real top-30 athletes came at 23 to 32 (10–90%), a career's peak of our legends at 23 to 31. */
 export const lateOf = (a: Athlete) => a.late ?? (a.late = Math.max(-2.5, Math.min(3, normOf(a.id + a.last) * 1.3)));
 const normOf = (k: string) => { let h = 2166136261; for (const c of k) h = Math.imul(h ^ c.charCodeAt(0), 16777619); let s = 0; for (let i = 0; i < 6; i++) { h = Math.imul(h ^ (h >>> 13), 1540483477); s += ((h ^ (h >>> 15)) >>> 0) / 4294967296; } return (s - 3) * 1.414; };
