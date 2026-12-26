@@ -8,6 +8,7 @@ import { TEAMS } from './teams';
 import { Emblem, Face, Flag } from './art';
 import { BIB, OLD, YOUNG } from './bibs';
 import { PastStats } from './stats';
+import { Talk } from './money';
 import { BibMark, useKept, Band, Card, GS, List, Meter, Nav, Open, Pl, Rich, Rt, Seg, TD, Team, Who, gName, nth, yr } from './ui';
 import { traits } from './traits';
 type Act = (f?: () => void) => void;
@@ -83,7 +84,7 @@ export function MoodBox({ a, g, act }: { a: Athlete; g: Game; act: Act }) {
   if (!a.tid || a.gone || g.phase === 'fantasy') return null; const m = mood(g, a), mine = a.tid === g.me, no = extBlock(g, a), free = HARD - nextPay(g, g.me), on = g.block?.includes(a.id);
   return <div className="ag mood"><h3>Mood: {moodWord(m.v)}{g.req?.[a.id] ? <b className="ill"> · has asked for a trade</b> : ''}</h3><Meter v={m.v} max={100} c={m.v >= 64 ? 'var(--green)' : m.v >= 48 ? 'var(--gold)' : 'var(--red)'} /><ul>{m.why.map(([t, v]) => <li key={t}><span>{t}</span><b className={v > 0 ? 'up' : 'down'}>{v > 0 ? '+' : '−'}{Math.abs(v)}</b></li>)}</ul><p className="hint">Cares most about {m.wish}.</p>
     {mine && a.c2 && <p>Extended until {yr(a.c2.exp)} for {pct(a.c2.sal)} of the cap.</p>}
-    {mine && !a.c2 && a.c?.exp === g.season && g.phase === 'season' && (no ? <p className="hint">Contract ends this season. {no}</p> : <div><p>Contract ends this season. Extend it now:</p><div className="yrs">{YEARS.map(n => { const s = extAsk(g, a, n); return <button key={n} className="sm" disabled={s > free + 1e-9} onClick={() => act(() => { extend(g, a.id, n); })}>{n} {n > 1 ? 'years' : 'year'}<b>{pct(s)}</b></button>; })}</div><p className="hint">{pct(Math.max(0, free))} left for next season up to the hard cap of {pct(HARD)}.</p></div>)}
+    {mine && !a.c2 && a.c?.exp === g.season && g.phase === 'season' && (no ? <p className="hint">Contract ends this season. {no}</p> : <div><p>Contract ends this season. You can extend it now.</p><Talk g={g} a={a} act={act} ext /><p className="hint">{pct(Math.max(0, free))} left for next season up to the hard cap of {pct(HARD)}.</p></div>)}
     {mine && <button className="sm" onClick={() => act(() => { g.block = on ? g.block!.filter(k => k !== a.id) : [...(g.block ?? []), a.id]; })}>{on ? 'Take off the trade block' : 'Put on the trade block'}</button>}</div>;
 }
 export function Compare({ a, g, open }: { a: Athlete; g: Game; open: Open }) {

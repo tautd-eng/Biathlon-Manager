@@ -165,7 +165,7 @@ export function runNext(g: Game): Done | null {
       const by: Record<string, Athlete[]> = {};
       for (const t of TEAMS)   // relays are always between the teams, at championships too
         by[t.tid] = GS.flatMap(x => starters(g, t.tid, x));
-      const sides = Object.entries(by).map(([tid, xs]) => ({ tid, legs: side(xs, def.d, def.g, tid === g.me ? g.order?.[def.d + def.g] : undefined)! })).filter(x => x.legs);
+      const sides = Object.entries(by).map(([tid, xs]) => ({ tid, legs: (tid === g.me ? mySide(g, def) : side(xs, def.d, def.g))! })).filter(x => x.legs);
       rows = relay(sides, def.d, rng, cond, venue); for (const s of sides) for (const a of new Set(s.legs)) a.starts++;
     } else {
       let f = field(g, def), gaps: Record<string, number> | undefined;
@@ -259,6 +259,13 @@ function juniors(g: Game, legends: Legend[], rng: Rng, size = CLASS, from = 18) 
 }
 /** The first class of a new game: some who have stopped are back from the first day, 19 to 21 years old, so that the first draft is worth it. They are not in a fantasy draft. */
 export function firstClass(g: Game, legends: Legend[]) { if (g.season !== 2027 || live(g).some(a => a.leg != null)) return; withRng(g, rng => juniors(g, legends, rng, 34, 19)); for (const a of live(g)) if (a.leg != null) { a.fit ??= 40; a.fat ??= 40; } }
+/** My team for a relay: whom I chose, in my order. All healthy athletes of the squad may race, the reserves as well; only a leg whose athlete is out gets somebody else. */
+export function mySide(g: Game, d: RaceDef): Athlete[] | null {
+  const ok = GS.flatMap(x => squad(g, g.me, x)).filter(a => !ill(g, a)), base = side(GS.flatMap(x => starters(g, g.me, x)), d.d, d.g) ?? side(ok, d.d, d.g), o = g.order?.[d.d + d.g]; if (!base || o?.length !== 4) return base;
+  const p = pairs(d.d), out: (Athlete | undefined)[] = o.map((id, i) => ok.find(a => a.id === id && a.g === base[i].g)); for (let i = 0; i < 4; i++) if (out[i] && out.some((a, j) => j < i && a === out[i] && !(p && j === i - 2))) out[i] = undefined;
+  if (p) { if (!out[2] && out[0]) out[2] = out[0]; if (!out[3] && out[1]) out[3] = out[1]; }
+  for (let i = 0; i < 4; i++) if (!out[i]) { if (p && i > 1) { out[i] = out[i - 2]; continue; } const free = best(ok.filter(a => a.g === base[i].g && !out.includes(a))); out[i] = !out.includes(base[i]) ? base[i] : free[0]; } return out.every(Boolean) ? (out as Athlete[]) : base;
+}
 // ------------------------------------------------------------------ the draft: men and women in one pool
 /** Juniors race the IBU Cup first, like a year of college: nobody is drafted younger. */
 export const DRAFT_AGE = 20;
