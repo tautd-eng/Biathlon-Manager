@@ -211,6 +211,34 @@ export function shoot(o: Pose, standing: boolean, ph: number, kick: number, calm
   }
   put(o, K.ul, 0, 1, 0); put(o, K.ur, 0, 1, 0); put(o, K.tl, 0.75, 0, standing ? -0.5 : -1.1); put(o, K.tr, -0.75, 0, standing ? -0.5 : -1.1); return o;
 }
+/** Everything that has a place (not a direction) moved along the way he faces. */
+const AT = [K.P, K.fl, K.fr, K.hl, K.hr, K.tl, K.tr, K.rp];
+/** How far behind the mat he stops before he lies down. */
+export const BACK = 0.85;
+/** From skiing in to the first shot, step by step: poles down, rifle off the back and round the right side, on the knees, flat. */
+const step = (o: Pose, k: number, ph: number) => {
+  stand(o, ph); const legs = (w: number, z: number) => { put(o, K.fl, w, 0.08, z + 0.05); put(o, K.fr, -w, 0.08, z - 0.05); };
+  if (k === 1) { const l = 1.02; put(o, K.P, 0, 0.74, -0.22); put(o, K.a1, 0, Math.cos(l), Math.sin(l)); put(o, K.a2, 0, Math.cos(l * 1.15), Math.sin(l * 1.15)); put(o, K.F, 0, -Math.sin(l * 1.15), Math.cos(l * 1.15)); put(o, K.hf, 0, -0.5, 1); put(o, K.hu, 0, 1, 0.5); legs(0.15, 0); for (const s of [1, -1]) { put(o, s > 0 ? K.hl : K.hr, s * 0.52, 0.3, 0.12); put(o, s > 0 ? K.el : K.er, s, 0.2, -0.5); put(o, s > 0 ? K.tl : K.tr, s * 0.66, 0.02, -1); } sling(o); }
+  if (k === 2 || k === 3) { put(o, K.P, 0.02, 0.87, -0.06); put(o, K.a1, 0.03, 0.98, 0.2); put(o, K.a2, 0.05, 0.96, 0.26); put(o, K.F, -0.22, -0.24, 0.95); put(o, K.hf, -0.25, -0.18, 1); put(o, K.hu, 0, 1, 0.1); legs(0.15, 0); put(o, K.hl, 0.13, 1.2, 0.3); put(o, K.el, 0.7, -0.8, -0.2); sling(o); put(o, K.hr, -0.27, 1.16, -0.17); put(o, K.er, -1, -0.35, -0.7); }
+  if (k === 3) { put(o, K.rp, -0.44, 1.2, 0.06); put(o, K.rf, 0.06, 0.96, 0.28); put(o, K.ru, -0.6, 0.2, -0.75); put(o, K.hr, -0.43, 1.12, 0.09); put(o, K.er, -0.9, -0.5, -0.5); }
+  if (k === 4 || k === 5) { put(o, K.rp, -0.13, 1.12, 0.33); put(o, K.rf, 0.16, 0.66, 0.73); put(o, K.ru, 0, 0.74, -0.67); put(o, K.hr, -0.13, 1.05, 0.29); put(o, K.hl, -0.05, 1.22, 0.5); put(o, K.el, 0.7, -0.9, 0); put(o, K.er, -0.8, -0.8, -0.3); put(o, K.hf, -0.05, -0.3, 1); legs(0.16, 0); }
+  if (k === 5) { const l = 0.62; put(o, K.P, 0, 0.5, 0.06); put(o, K.a1, 0, Math.cos(l), Math.sin(l)); put(o, K.a2, 0, Math.cos(l * 1.3), Math.sin(l * 1.3)); put(o, K.F, 0, -Math.sin(l * 1.3), Math.cos(l * 1.3)); put(o, K.hf, 0, -0.35, 1); put(o, K.fl, 0.2, 0.09, -0.27); put(o, K.fr, -0.2, 0.09, -0.29); put(o, K.dl, 0.45, 0, 0.9); put(o, K.dr, -0.45, 0, 0.9); put(o, K.kl, 0.25, -0.5, 1); put(o, K.kr, -0.25, -0.5, 1); put(o, K.hl, 0.24, 0.09, 0.74); put(o, K.el, 0.8, 0, -0.5); put(o, K.rp, -0.22, 0.52, 0.62); put(o, K.rf, 0.04, 0.24, 0.97); put(o, K.ru, 0, 0.97, -0.24); put(o, K.hr, -0.22, 0.45, 0.58); }
+};
+const keys = Array.from({ length: 6 }, newPose), aim = newPose();
+/** The way into position and out of it again. at = steps (0 upright with the poles, 1 poles, 2 hand on the rifle, 3 rifle beside him, 4 in front, 5 on the knees or already aiming, 6 lying). */
+export function ready(o: Pose, standing: boolean, at: number, ph: number, kick: number, calm: number): Pose {
+  shoot(aim, standing, ph, kick, calm); if (!standing) for (const k of AT) aim[k + 2] += BACK; const last = standing ? 5 : 6, x = Math.max(0, Math.min(last, at)), i = Math.min(last - 1, Math.floor(x)), t = x - i;
+  const P = (k: number) => (k >= last ? aim : keys[Math.max(0, k)]); for (let k = Math.max(0, i - 1); k <= Math.min(last - 1, i + 2); k++) step(keys[k], k, ph);
+  const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2), t2 = t * t, t3 = t2 * t, m0 = i ? 0.42 : 0, m1 = i + 2 <= last ? 0.42 : 0, h1 = 3 * t2 - 2 * t3, h2 = t3 - 2 * t2 + t, h3 = t3 - t2;
+  for (let n = 0; n < SIZE; n++) o[n] = b[n] + (c[n] - b[n]) * h1 + (c[n] - a[n]) * m0 * h2 + (d[n] - b[n]) * m1 * h3;   // one flowing movement through the steps
+  return o;
+}
+/** The last stride: one ski thrown over the line, the body low behind it. */
+export function lunge(o: Pose): Pose {
+  const l = 0.8; put(o, K.P, 0, 0.62, -0.12); put(o, K.a1, 0, Math.cos(l), Math.sin(l)); put(o, K.a2, 0, Math.cos(l * 1.15), Math.sin(l * 1.15)); put(o, K.F, 0.1, -Math.sin(l * 1.15), Math.cos(l * 1.15)); put(o, K.hf, 0, -0.05, 1); put(o, K.hu, 0, 1, 0.1);
+  put(o, K.fl, 0.09, 0.08, 0.5); put(o, K.fr, -0.12, 0.1, -0.62); put(o, K.dl, 0.02, 0.02, 1); put(o, K.dr, -0.12, -0.03, 1); put(o, K.ul, 0, 1, 0); put(o, K.ur, 0, 1, 0.12); put(o, K.kl, 0.1, 0.4, 1); put(o, K.kr, -0.1, -0.4, 1);
+  for (const s of [1, -1]) { const q = s > 0; put(o, q ? K.hl : K.hr, s * 0.3, 0.82, -0.36); put(o, q ? K.el : K.er, s * 0.5, 0.5, -0.9); put(o, q ? K.tl : K.tr, s * 0.42, 0.22, -1.6); } sling(o); return o;
+}
 /** Down in the snow after a fall. */
 export function fallen(o: Pose, ph: number): Pose {
   const w = Math.sin(ph * 2.2) * 0.03; put(o, K.P, 0.12, 0.17, -0.05); put(o, K.a1, 0.72, 0.16, 0.6); put(o, K.a2, 0.7, 0.32 + w, 0.6); put(o, K.F, -0.15, 0.55, 0.8); put(o, K.hf, 0.1, 0.1, 1); put(o, K.hu, 0.55, 0.8, 0.1);
@@ -233,7 +261,7 @@ const mid = new Vector3(), end = new Vector3(), dir = new Vector3(), hint = new 
 function bend(a: number, b: number) { dir.subVectors(end, from); let d = dir.length(); const m = (a + b) * 0.998; dir.divideScalar(d || 1); if (d > m) { d = m; end.copy(from).addScaledVector(dir, d); } const lo = Math.abs(a - b) + 0.02; if (d < lo) d = lo; const k = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - k * k)); hint.addScaledVector(dir, -hint.dot(dir)); if (hint.lengthSq() < 1e-8) hint.set(0, 0, 1); hint.normalize(); mid.copy(from).addScaledVector(dir, k).addScaledVector(hint, h); }
 const shared: BufferAttribute[] = [];
 export class Figure {
-  mesh: SkinnedMesh; bones: Bone[]; key = ''; private w = 0; private geos: (BufferGeometry | undefined)[] = []; private bib: Mesh; private tex: CanvasTexture; private cv: HTMLCanvasElement; private poles = true;
+  mesh: SkinnedMesh; bones: Bone[]; key = ''; private w = 0; private geos: (BufferGeometry | undefined)[] = []; private bib: Mesh; private tex: CanvasTexture; private cv: HTMLCanvasElement; private poles = true; private lay = -0.55;
   constructor() {
     this.bones = REST.map(() => { const q = new Bone(); q.matrixAutoUpdate = false; return q; }); this.mesh = new SkinnedMesh(this.build(0), mat); this.mesh.frustumCulled = false; this.mesh.castShadow = true; for (const q of this.bones) this.mesh.add(q); this.mesh.bind(new Skeleton(this.bones, body(0).inv.map(m => m.clone())), new Matrix4());
     this.cv = document.createElement('canvas'); this.cv.width = 256; this.cv.height = 192; this.tex = new CanvasTexture(this.cv); this.tex.colorSpace = SRGBColorSpace; this.bib = new Mesh(body(0).bib, new MeshStandardMaterial({ map: this.tex, roughness: 0.75, side: DoubleSide })); this.bones[B.C].add(this.bib);
@@ -259,12 +287,12 @@ export class Figure {
     for (const s of [0, 1]) { const x = s ? -1 : 1;
       from.copy(P).addScaledVector(HX, x * HIP[this.w]).addScaledVector(up, -0.03); v(s ? K.fr : K.fl, end); v(s ? K.kr : K.kl, hint); const kn = hint.clone(); bend(L1, L2); this.set(B.th + s, from, dn.subVectors(mid, from), kn); this.set(B.sh + s, mid, dn.subVectors(end, mid), kn); v(s ? K.ur : K.ul, t1).normalize(); v(s ? K.dr : K.dl, t2); this.set(B.ft + s, end, dn.copy(t1).negate(), t2);
       from.copy(ch).addScaledVector(a2, 0.178).addScaledVector(X, x * SHO[this.w]); v(s ? K.hr : K.hl, end); v(s ? K.er : K.el, hint); const eh = hint.clone().negate(); bend(A1, A2 + FIST); this.set(B.ua + s, from, dn.subVectors(mid, from), eh); this.set(B.fa + s, mid, dn.subVectors(end, mid), eh); const wr = mid.clone().addScaledVector(dn.subVectors(end, mid).normalize(), A2); this.set(B.ha + s, wr, dn, eh);
-      v(s ? K.tr : K.tl, t1); if (this.poles) this.set(B.po + s, end, dn.subVectors(t1, end), t2.set(0, 0, 1)); else { const g = new Vector3(x * 0.72, 0.02, P.y < 0.4 ? -0.9 : -0.55); this.set(B.po + s, g, dn.set(0.05 * x, 0, -1), t2.set(0, 1, 0)); } }
+      v(s ? K.tr : K.tl, t1); if (this.poles) this.set(B.po + s, end, dn.subVectors(t1, end), t2.set(0, 0, 1)); else { const g = new Vector3(x * 0.72, 0.02, this.lay); this.set(B.po + s, g, dn.set(0.05 * x, 0, -1), t2.set(0, 1, 0)); } }
     v(K.rp, t1); v(K.ru, t2); this.set(B.ri, t1, dn.copy(t2).negate(), v(K.rf, new Vector3()));
   }
   /** Where the breath leaves, and where the face looks – both in the space of the athlete. */
   mouth(t: Vector3) { return t.set(0, 0.09, 0.12).applyMatrix4(this.bones[B.N].matrix).multiplyScalar(this.mesh.scale.x); }
   gaze(t: Vector3) { return t.setFromMatrixColumn(this.bones[B.N].matrix, 2); }
   /** Poles in the hands, or lying beside the mat. */
-  hold(on: boolean) { this.poles = on; }
+  hold(on: boolean, z = -0.55) { this.poles = on; this.lay = z; }
 }
