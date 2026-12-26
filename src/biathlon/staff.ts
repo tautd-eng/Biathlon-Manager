@@ -2,9 +2,9 @@
 // Training: every week builds fitness that lasts and fatigue that fades fast, so hard weeks cost now and pay after rest.
 import { calendar } from './calendar';
 import { preview } from './league';
-import { Athlete, Focus, REAL, Rng, ageOf, hitP, widen } from './model';
+import { Athlete, Focus, type Legend, REAL, Rng, ageOf, hitP, widen } from './model';
 import { TK, traits } from './traits';
-import { cal, hash, live, renamed, tell, withRng } from './game';
+import { cal, firstClass, hash, live, renamed, tell, withRng } from './game';
 import type { Game } from './game';
 import { FORMER, SQUAD, TEAMS, former, wear } from './teams';
 import { morePay, newPay, setEco, sixth } from './econ';
@@ -95,7 +95,7 @@ function work(g: Game, a: Athlete, weeks: number) {
 export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ?? FAT0) - FAT0);
 export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
 /** Games saved before there were coaches and training plans. */
-export function upgrade(g: Game, all: Athlete[] = []) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
+export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   // historic names come back without Jr., II and the like
   { const SX = / (Jr\.|III|IV|V|VI)$/, had = live(g).concat(Object.values(g.athletes)).filter(a => a.leg != null && SX.test(a.last)); if (had.length) { const m = new Map(had.map(a => [`${a.first} ${a.last}`, `${a.first} ${a.last.replace(SX, '')}`])); for (const a of new Set(had)) { a.tk = a.last; a.last = a.last.replace(SX, ''); } const fix = (t: string) => t.replace(/[^.,;:!?()]*? (?:Jr\.|III|IV|VI|V)(?![\p{L}])/gu, z => { for (const [k, v] of m) if (z.includes(k)) z = z.replace(k, v); return z; }); for (const n of g.news) n.t = fix(n.t); for (const x of g.trades) x.text = fix(x.text); } }
   if (g.nm !== 2) { g.nm = 2; const f = former(g.me); if (f && !g.own?.[g.me]) g.own = { ...g.own, [g.me]: f }; for (const t of TEAMS) if (t.tid !== g.me && FORMER[t.tid] !== t.name) renamed(g, FORMER[t.tid], t.name); }   // the big brands came; the manager's own team keeps its name
@@ -107,5 +107,7 @@ export function upgrade(g: Game, all: Athlete[] = []) { if (!g.staff) withRng(g,
   if (g.tm !== 2) { g.tm = 2; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; } }   // the training model was made anew
   if (!g.sq) { g.sq = SQUAD; if (g.phase === 'season' || g.phase === 'recap') sixth(g); else if (g.phase === 'fantasy' && g.draft) { const N = TEAMS.length, first = g.draft.slice(0, N).map(p => p.tid); for (let i = g.draft.length; i < N * SQUAD * 2; i++) { const r = Math.floor(i / N), t = first[r % 2 ? N - 1 - (i % N) : i % N]; g.draft.push({ n: i + 1, round: r + 1, tid: t, orig: t }); } } }
   if (g.phase === 'season' && g.star !== g.season) { const k = calendar(g.season).findIndex(d => d.lvl === 'STAR'); if (g.next <= k) g.star = g.season; }
+  for (const p of g.past) for (const a of p.awards ?? []) { if (a.k === 'small' && !a.d) a.d = ({ Sprint: 'SP', Pursuit: 'PU', Individual: 'IN', 'Mass start': 'MS' } as Record<string, string>)[a.l.split(' globe')[0]]; const c = a.id && g.athletes[a.id]?.car.find(z => z.s === p.s), t = a.k === 'globe' ? 'ALL' : a.k === 'small' ? a.d : ''; if (c && t && !c.ti?.includes(t)) c.ti = [...(c.ti ?? []), t]; }   // titles by discipline came later
+  if (legends && g.phase === 'season' && g.season === 2027 && !live(g).some(a => a.leg != null)) { firstClass(g, legends); for (const a of live(g)) if (a.leg != null) { a.fit = FIT0; a.fat = FAT0; } }   // the first class came later
   if (g.phase === 'season' && !g.pre && !g.done.length) preview(g);
   return g; }

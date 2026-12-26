@@ -1,6 +1,7 @@
 // The live broadcast: full screen, nothing known in advance. The director follows the whole race: whoever shoots, else the closest fight near the front.
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ageOf } from './model';
+import { BIB, bibsOf } from './bibs';
 import { DISC, fmt, pointsFor } from './race';
 import type { Done, Game } from './game';
 import { Check, Racer, courseOf, dist, liveOf, metres, passed, shotTime, stopped, shotsOf, table, targets, where } from './timeline';
@@ -16,7 +17,7 @@ import { View, draw, lookOf, newShot } from './scene';
 import { Emblem, Face, Flag } from './art';
 import { type Pass, arrivals, near, passesOf, photos, telling } from './passes';
 import { Final, Groups, OPEN, Opening, PARTS, Strap, Swipe, air, gust } from './tv';
-import { LV, Nav, Seg, TD, day, nth, title } from './ui';
+import { BibMark, LV, Nav, Seg, TD, day, nth, title } from './ui';
 const SPEED = [1, 4, 15, 60], ZOOM: Record<number, number> = { 1: 92, 4: 78, 15: 56, 60: 38 };
 const marks = new Map<string, number>();   // where a race was left, until the page is closed
 const sec = (x: number) => (x < 60 ? x.toFixed(1) : fmt(x));
@@ -47,8 +48,8 @@ export function Watch({ r, g, close, live, done }: { r: Done; g: Game; close: ()
   const live2 = (p: Pass) => p.arr != null ? here2({ q: p.a, j: p.arr, pos: p.pos }) : p.fin ? `Photo finish: ${nm(p.a, 9)} ahead of ${nm(p.b, 9)} by ${(p.b.end - p.a.end).toFixed(1)} s` : `${nm(p.a, p.leg)} passes ${nm(p.b, p.leg)} for ${nth(p.pos)}`;
   const ath = (q: Racer, leg = 0) => g.athletes[q.who[Math.min(leg, q.who.length - 1)]], nm = (q: Racer, leg = 0) => (rel ? `${TD[q.x.id]?.name}: ${ath(q, leg)?.last}` : ath(q)?.last ?? ''), mineQ = (q: Racer) => q.x.tid === g.me,
     /** The name in a table; in a relay whoever is on this leg, with the team behind. */
-    Named = (q: Racer, leg: number, end?: React.ReactNode) => { const a = ath(q, rel ? leg : 0); return <span className="nmf"><Flag nat={a.nat} /><button className="lnk" onClick={() => nav.who(a)}>{a.last}{rel && <small className="tq">{TD[q.x.id].name}</small>}</button>{end}</span>; }, crew = (q: Racer) => q.who.filter((id, i, xs) => xs.indexOf(id) === i).map(id => g.athletes[id]?.last).join(', ');
-  const looks = useMemo(() => new Map(L.racers.flatMap(q => q.who.map(id => [id, lookOf(g.athletes[id], q.x.tid)] as const))), [L]);
+    bibs = useMemo(() => bibsOf(g, r.def), [L]), Named = (q: Racer, leg: number, end?: React.ReactNode) => { const a = ath(q, rel ? leg : 0); return <span className="nmf"><Flag nat={a.nat} />{!rel && <BibMark k={bibs.get(a.id)} />}<button className="lnk" onClick={() => nav.who(a)}>{a.last}{rel && <small className="tq">{TD[q.x.id].name}</small>}</button>{end}</span>; }, crew = (q: Racer) => q.who.filter((id, i, xs) => xs.indexOf(id) === i).map(id => g.athletes[id]?.last).join(', ');
+  const looks = useMemo(() => new Map(L.racers.flatMap(q => { const own = [...new Set(q.who)]; return q.who.map(id => [id, { ...lookOf(g.athletes[id], q.x.tid), bib: (rel ? [String(own.indexOf(id) + 1)] : [...(bibs.get(id) ?? '')]).map(k => BIB[k][0]), vest: !rel && /[yrbs]/.test(bibs.get(id) ?? '') }] as const); })), [L]);
   const evs = useMemo(() => { const out: Ev[] = []; for (const q of L.racers) for (const s of q.segs) if (s.k === 'range') { const sh = shotsOf(q, s.stage), n = s.n; out.push({ t: s.t0 + (s.t1 - s.t0) * 0.88, q, k: n ? undefined : 'good', text: `${nm(q, s.leg)}: ${n ? `${n} ${n > 1 ? 'targets' : 'target'} missed` : 'all five down'}${sh.length > 5 ? `, ${sh.length - 5} ${sh.length > 6 ? 'spares' : 'spare'}` : ''}${n ? (r.def.d === 'IN' ? `, +${n}:00` : r.def.d === 'SI' ? `, +${n * 45} s` : `, ${n} ${n > 1 ? 'loops' : 'loop'}`) : ''}` }); } for (const q of L.racers) for (const s of q.segs) { const x = s.inc, n2 = nm(q, s.leg); if (s.k === 'range' && s.stage === L.racers[0].x.miss.length - 1) { const sh = shotsOf(q, s.stage); if (sh.slice(0, 4) === '1111' && sh[4] === '0') out.push({ t: shotTime(s, 4, sh.length) + 0.2, q, text: `${n2} misses the very last shot` }); } if (!x) continue;
       if (x.k === 'fall' || x.k === 'pole') { let a = s.t0, b = s.t1; for (let i = 0; i < 30; i++) { const m = (a + b) / 2, z = stopped(s, m, course); if (z >= 0) { a = m - z; break; } if (where(q, m, course).u >= x.at) b = m; else a = m; } out.push({ t: a + 0.3, q, bad: true, text: x.k === 'fall' ? `${n2} falls and loses ${Math.round(x.s)} s` : `${n2} breaks a pole and waits for a new one` }); }
       else if (x.k === 'wall') out.push({ t: s.t0 + (s.t1 - s.t0) * 0.35, q, bad: true, text: `${n2} hits the wall and can hardly move` });

@@ -1,5 +1,6 @@
 // Shared pieces of the interface.
 import { createContext, useContext, useState } from 'react';
+import { BIB, type Bib, bibText } from './bibs';
 import { Athlete, G, ageOf, lost, ovr, rangeR, shotR, skiR } from './model';
 import { DISC } from './race';
 import { Game, Lvl, RaceDef, covering, ill, potential } from './game';
@@ -33,6 +34,12 @@ export const Who = ({ a, g, open, size = 28 }: { a: Athlete; g: Game; open: Open
 const COLS: Record<string, [string, (a: Athlete, g: Game) => number]> = {
   age: ['Age', (a, g) => ageOf(a, Y(g))], ovr: ['Overall', a => ovr(a)], pot: ['Potential', (a, g) => potential(a, Y(g))], ski: ['Ski', a => skiR(a)], prone: ['Prone', a => shotR(a.prone)], stand: ['Stand', a => shotR(a.stand)], range: ['Range', a => rangeR(a)], sal: ['Salary', a => a.c?.sal ?? 0], exp: ['Until', a => a.c?.exp ?? 0],
 };
+/** The bib of a leader as a small mark. */
+export const BibMark = ({ k, big }: { k?: Bib; big?: boolean }) => (k ? <i className={'bibm' + (big ? ' big' : '')} role="img" title={bibText(k)} aria-label={bibText(k)} style={{ background: k.length > 1 ? `linear-gradient(90deg,${[...k].flatMap((z, i) => [`${BIB[z][0]} ${(i / k.length) * 100}%`, `${BIB[z][0]} ${((i + 1) / k.length) * 100}%`]).join(',')})` : BIB[k][0] }} /> : null);
+/** Like useState, but a page opened again stands where it was left. */
+const KEPT = new Map<string, unknown>();
+export function useKept<T>(key: string, init: T) { const [v, set] = useState<T>(() => (KEPT.has(key) ? (KEPT.get(key) as T) : init)); return [v, (x: any) => { KEPT.set(key, x); set(x); }] as [T, (x: any) => void]; }
+export const forget = () => KEPT.clear();
 /** act: an extra column with buttons or a status */
 export function List({ xs, g, open, act, sex, money, team, limit = 40 }: { xs: Athlete[]; g: Game; open: Open; act?: (a: Athlete) => any; sex?: boolean; money?: boolean; team?: boolean; limit?: number }) {
   const [by, setBy] = useState('ovr'), [all, setAll] = useState(false), cols = ['age', 'ovr', 'pot', 'ski', 'prone', 'stand', 'range', ...(money ? ['sal', 'exp'] : [])], dir = by === 'age' ? 1 : -1;

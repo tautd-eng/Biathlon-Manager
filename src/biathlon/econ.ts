@@ -126,22 +126,35 @@ function aiBids(g: Game, tid: string, rng: Rng) {
     const list = fa.filter(a => a.g === x).map(a => { const n = wantYears(a, g), s = floorAsk(g, a, n); return { a, n, s, v: worthOf(g, x, see(a)) - 0.75 * s + 0.012 * rng.normal() }; }).filter(o => o.s <= lim(o.a)).sort((p, q) => q.v - p.v).slice(0, need + 1);
     for (const o of list) { const s = round(Math.min(Math.max(MIN, lim(o.a)), o.s * (1 + 0.12 * rng.next() + (o.s > 0.05 ? 0.3 * Math.max(0, free - o.s) * rng.next() : 0)))); g.bids.push({ tid, id: o.a.id, sal: s, n: o.n }); } }
 }
+/** The teams by strength, the best first: the five best athletes of each. */
+export const strongest = (g: Game) => { const v = new Map(TEAMS.map(t => [t.tid, squad(g, t.tid).slice(0, 5).reduce((s, a) => s + lost(a), 0)])); return [...v].sort((a, b) => a[1] - b[1]).map(x => x[0]); };
+/** What a free agent will look at when he gets our offer: for the page, in words. */
+export function offerFacts(g: Game, a: Athlete, sal: number, n: number): string[] {
+  const at = strongest(g).indexOf(g.me) + 1, she = a.g === 'W' ? 'she' : 'he', her = a.g === 'W' ? 'her' : 'his', ask0 = floorAsk(g, a, n), able = TEAMS.filter(t => t.tid !== g.me && signed(g, t.tid, a.g).length < SQUAD && roomFor(g, t.tid, a) >= sal - 1e-9).length, old = a.fa?.s === Y(g) ? a.fa.tid : null, out: string[] = [];
+  out.push(sal > ask0 + 1e-9 ? `You offer ${pct(sal - ask0)} more than ${she} asks.` : `This is the least ${she} accepts: any higher offer wins.`);
+  out.push(able ? `${able} other ${able === 1 ? 'team has' : 'teams have'} a free place and room for this salary.` : 'No other team with a free place has room for this salary.');
+  out.push(`Your team is ${at <= 8 ? 'one of the strongest' : at <= 16 ? 'in the middle' : 'one of the weakest'} (${at} of ${TEAMS.length}): ${at <= 8 ? 'at equal money that speaks for you' : at <= 16 ? 'that hardly matters' : `at equal money ${she} would rather go to a stronger one`}.`);
+  if (old) out.push(old === g.me ? `${she === 'she' ? 'She' : 'He'} knows your team, a small plus for you.` : a.fa!.r ? `Restricted: ${teamName(old)} may match your offer and keep ${a.g === 'W' ? 'her' : 'him'}.` : `${teamName(old)}, ${her} old team, has a small plus.`);
+  if (g.wave < WAVES) out.push(`Next round ${she} would ask ${pct(round(ask(g, a, n) * softer(g.wave + 1)))}, if nobody signs ${a.g === 'W' ? 'her' : 'him'} now.`);
+  return out;
+}
 /** Everyone answers his offers, the best athletes first. Money counts most, then how strong the team is. */
 export function runWave(g: Game, auto = false) {
   if (g.phase !== 'market' || g.wave > WAVES) return; g.log = []; g.sheets = [];
   withRng(g, rng => {
     for (const t of TEAMS) if (t.tid !== g.me || auto) aiBids(g, t.tid, rng);
-    const strength = new Map(TEAMS.map(t => [t.tid, squad(g, t.tid).slice(0, 5).reduce((s, a) => s + lost(a), 0)])), ranks = [...strength].sort((a, b) => a[1] - b[1]).map(x => x[0]);
+    const ranks = strongest(g);
     for (const id of [...new Set(g.bids.map(b => b.id))].sort((p, q) => lost(g.athletes[p]) - lost(g.athletes[q]))) {
       const a = g.athletes[id]; if (a.tid) continue;
       const ok = g.bids.filter(b => b.id === id && b.sal >= floorAsk(g, a, b.n) - 1e-9 && (b.up ? g.athletes[b.up].tid === b.tid : signed(g, b.tid, a.g).length < SQUAD) && (b.sal <= roomFor(g, b.tid, a) + (b.up ? g.athletes[b.up].c!.sal * (g.athletes[b.up].c!.sal > MIN ? 0.5 : 1) : 0) + 1e-9 || b.sal <= MIN)).map(b => ({ b, v: b.sal * (1.08 - 0.03 * ranks.indexOf(b.tid) / TEAMS.length + (a.fa?.s === Y(g) && a.fa.tid === b.tid ? 0.015 : 0) + 0.03 * rng.normal()) })).sort((p, q) => q.v - p.v), mine = g.bids.some(b => b.id === id && b.tid === g.me);
-      if (!ok.length) { if (mine) g.log.push(`${name(a)} turned your offer down.`); continue; } if (ok[0].b.tid === g.me && ok[0].b.up) g.log.push(`${name(g.athletes[ok[0].b.up])} makes room and leaves ${TEAMS.find(t => t.tid === g.me)!.name}.`);
-      const { b } = ok[0], home = a.fa?.r && a.fa.s === Y(g) && a.fa.tid !== b.tid ? a.fa.tid : null;
+      if (!ok.length) { if (mine) { const m = g.bids.find(b => b.id === id && b.tid === g.me)!; g.log.push(`${name(a)} could not take your offer: ${m.sal < floorAsk(g, a, m.n) - 1e-9 ? `${pct(floorAsk(g, a, m.n))} is the least for ${m.n} ${m.n > 1 ? 'years' : 'year'}` : signed(g, g.me, a.g).length >= SQUAD && !(m.up && g.athletes[m.up].tid === g.me) ? 'your squad was full by then' : 'after your other signings the money was no longer there'}.`); } continue; } if (ok[0].b.tid === g.me && ok[0].b.up) g.log.push(`${name(g.athletes[ok[0].b.up])} makes room and leaves ${TEAMS.find(t => t.tid === g.me)!.name}.`);
+      const { b } = ok[0], ours = ok.find(z => z.b.tid === g.me)?.b, others = ok.length - 1, why = !mine || auto ? '' : b.tid === g.me ? (others ? (b.sal >= Math.max(...ok.slice(1).map(z => z.b.sal)) - 1e-9 ? ` Yours was the highest of ${ok.length} offers.` : ` Another team offered more, up to ${pct(Math.max(...ok.slice(1).map(z => z.b.sal)))}, but your team was the better place.`) : ' Nobody else made an offer.')
+        : !ours ? ' Your offer could not count: no room under the cap or no place in the squad was left.' : b.sal > ours.sal + 1e-9 ? ` You offered ${pct(ours.sal)}.` : ` You offered ${pct(ours.sal)}, as much or more, but it was close: ${a.fa?.s === Y(g) && a.fa.tid === b.tid ? 'the old team had a small plus' : ranks.indexOf(b.tid) < ranks.indexOf(g.me) ? 'the stronger team won' : 'the other team was liked a little better'}.`, home = a.fa?.r && a.fa.s === Y(g) && a.fa.tid !== b.tid ? a.fa.tid : null;
       // a restricted free agent: his old team may match the offer
       if (home && (home !== g.me || auto) && signed(g, home, a.g).length < SQUAD && b.sal <= (home === g.me ? ownRoom(g, home) : keepRoom(g, home, a)) && (planOf(g, home)?.core.includes(id) || planOf(g, home)?.rising.includes(id) || worthOf(g, a.g, proj(g, a, 1, home)) > b.sal * 1.05)) { put(g, a, home, b.sal, b.n); if (mine || lost(a) < 45) g.log.push(`${teamName(home)} match the offer of ${teamName(b.tid)} and keep ${name(a)}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`); continue; }
       if (b.up) release(g, b.up); put(g, a, b.tid, b.sal, b.n); a.lk = `${Y(g) - 1}-12-15`;
       if (home === g.me && !auto) { (g.sheets ??= []).push({ id, tid: b.tid, sal: b.sal, n: b.n }); g.log.push(`${name(a)} has an offer from ${teamName(b.tid)}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}. You can match it.`); continue; }
-      if (mine || a.g && lost(a) < 32) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.`);
+      if (mine || a.g && lost(a) < 32) g.log.push(`${name(a)} signs with ${TEAMS.find(t => t.tid === b.tid)!.name}: ${pct(b.sal)} of the cap, ${b.n} ${b.n > 1 ? 'years' : 'year'}.${why}`);
     }
     g.bids = []; g.wave++;
     if (g.wave > WAVES) for (const t of [...ranks].reverse()) if (t !== g.me || auto) fill(g, t);

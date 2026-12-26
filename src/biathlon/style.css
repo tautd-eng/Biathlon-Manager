@@ -276,3 +276,15 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 @media(max-width:620px){.shoot.one.wh{width:calc(100% - 16px)}.shoot.wh.duo,.shoot.one.wh.duo{width:calc(100% - 16px)}}
 .nmf .mb{margin-left:auto;flex:none;font-style:inherit;font-weight:700;color:#ffe14d;min-width:.7em;text-align:right}
 .shoot{width:352px}.shoot.wh{width:398px}.shoot.one.wh{width:494px}@media(max-width:900px){.shoot{width:310px}.shoot.wh{width:340px}.shoot.one.wh{width:398px}.shoot.tiny{width:216px}.shoot.wh.tiny{width:242px}.shoot.one.wh.tiny{width:296px}}@media(max-width:620px){.shoot.one.wh{width:calc(100% - 16px)}}
+/* leaders' bibs, and the way back */
+.bibm{display:inline-block;flex:none;width:11px;height:14px;border-radius:2px 2px 4px 4px;box-shadow:0 0 0 1px #0006;vertical-align:-2px;margin:0 3px}.bibm.big{width:26px;height:26px;border-radius:4px 4px 8px 8px;margin-left:12px;vertical-align:0;box-shadow:0 0 0 2px #fff8}
+.whb{display:inline-flex;align-items:center;gap:2px}.tbk td,.tbk th{white-space:nowrap;padding-right:16px}
+.backb{position:sticky;top:10px;z-index:3;display:inline-flex;align-items:center;gap:8px;margin:0 0 12px;padding:4px 14px 4px 10px;min-height:38px;border-radius:20px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 94%,transparent);box-shadow:0 3px 12px #0006}.backb b{font-size:19px;line-height:1;color:var(--acc)}
+.x.bk{right:auto;left:10px}
+@media(max-width:900px){.backb{position:fixed;top:auto;left:10px;bottom:calc(68px + env(safe-area-inset-bottom));margin:0;min-height:44px;z-index:7}}
+@media(max-width:900px) and (orientation:landscape) and (max-height:500px){.backb{left:78px;bottom:10px}}
+.fahow{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:2px 14px}.fahow summary{cursor:pointer;font:700 18px/1.2 'Barlow Condensed',sans-serif;padding:10px 0}.fahow ol{margin:0 0 10px;padding-left:22px;max-width:76ch}.fahow li{margin:6px 0}.fafacts{margin:10px 0 0;padding-left:20px;max-width:76ch}.fafacts li{margin:3px 0}
+@media(max-width:900px){.toasts.up{margin-bottom:52px}.whb .bibm{width:9px;margin:0 1px}.whb{gap:0}}
+.nmf .bibm{width:9px;height:13px;margin:0 -2px 0 -3px}
+@media(max-width:480px){.whb strong{display:inline-block;max-width:112px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;white-space:nowrap}}
+@media(max-width:480px){.scroll td,.scroll th{padding-inline:3px}.whb strong{max-width:104px}}

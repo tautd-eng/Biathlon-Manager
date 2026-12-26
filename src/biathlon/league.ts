@@ -2,12 +2,14 @@
 import { Athlete, G, Rng, ageOf, lost, ovr } from './model';
 import { DISC, pointsFor } from './race';
 import { SQUAD, START, TEAMS } from './teams';
-import { Done, Game, cal, hash, ill, live, name, solosOf, squad, teamTable, tell, totals } from './game';
+import { Done, Game, cal, hash, ill, live, name, CUPS, solosOf, squad, teamTable, tell, totals } from './game';
 import { Y, mkt, proj } from './econ';
+import { group } from './bibs';
+import { type Season, regulars, season } from './figures';
 import { guard, planOf } from './office';
 const GS: G[] = ['W', 'M'], ord = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 const BIG = (r: Done) => r.def.lvl === 'WCH' || r.def.lvl === 'OG';
-export interface Award { k: string; l: string; id?: string; tid?: string; v: string }
+export interface Award { /** discipline, and the second and third */ d?: string; top?: string[]; k: string; l: string; id?: string; tid?: string; v: string }
 export interface Rec { id: string; v: number; s: number; w: string }
 export interface Fame { id: string; s: number; pts: number }
 export interface Preview { s: number; t: string[]; W: string[]; M: string[] }
@@ -27,13 +29,18 @@ export function awards(g: Game): Award[] {
   for (const x of GS) { const who = x === 'W' ? 'Women' : 'Men', T = totals(g, 'WC', x), at = new Map(T.map((t, i) => [t.id, i])), last = (a: Athlete) => a.car.filter(c => c.s < g.season).at(-1), A = (id: string) => g.athletes[id];
     const best = [...T].sort((p, q) => q.pts + (medals[q.id] ?? 0) - p.pts - (medals[p.id] ?? 0))[0]; if (!best) continue;
     out.push({ k: 'aoty', l: `Athlete of the season, ${who}`, id: best.id, v: `${best.pts} points, ${best.wins} ${best.wins === 1 ? 'win' : 'wins'}` });
-    out.push({ k: 'globe', l: `Big crystal globe, ${who}`, id: T[0].id, v: `${T[0].pts} points` });
-    for (const [d, l] of [['SP', 'Sprint'], ['PU', 'Pursuit'], ['IN', 'Individual'], ['MS', 'Mass start']]) { const w = totals(g, 'WC', x, d)[0]; if (w) out.push({ k: 'small', l: `${l} globe, ${who}`, id: w.id, v: `${w.pts} points` }); }
+    out.push({ k: 'globe', l: `Big crystal globe, ${who}`, id: T[0].id, top: T.slice(1, 3).map(z => z.id), v: `${T[0].pts} points` });
+    const reg = (d?: string) => regulars(season(g, 'WC', x, d)), top3 = (xs: Season[], v: (s: Season) => number) => [...xs].sort((p, q) => v(p) - v(q) || p.ski - q.ski), give = (k: string, l: string, xs: Season[], v: (s: Season) => number, f: (s: Season) => string, d?: string) => { const q = top3(xs, v); if (q[0]) out.push({ k, l: `${l}, ${who}`, id: q[0].a.id, top: q.slice(1, 3).map(z => z.a.id), v: f(q[0]), ...(d ? { d } : {}) }); }, pc = (z: number) => `${z.toFixed(1)}% hit`, sk = (z: Season) => (z.ski < 0.05 ? 'the fastest every time' : `${z.ski.toFixed(1)}% behind the fastest on average`);
+    for (const [d, l] of [['SP', 'Sprint'], ['PU', 'Pursuit'], ['IN', 'Individual'], ['MS', 'Mass start']]) { const t = totals(g, 'WC', x, d), w = t[0]; if (!w?.pts) continue; out.push({ k: 'small', d, l: `${l} globe, ${who}`, id: w.id, top: t.slice(1, 3).map(z => z.id), v: `${w.pts} points` }); const q = reg(d); give('dshot', `Best shot in the ${l.toLowerCase()}`, q, z => -z.hit, z => pc(z.hit), d); give('dski', `Fastest skier in the ${l.toLowerCase()}`, q, z => z.ski, sk, d); }
+    for (const [k, l] of [['u23', 'Best under 23'], ['o33', 'Best of 33 and older']] as const) { const t = group(g, x, k).filter(z => z.pts); if (t[0]) out.push({ k, l: `${l}, ${who}`, id: t[0].id, top: t.slice(1, 3).map(z => z.id), v: `${t[0].pts} points` }); }
+    { const q = reg(); give('ski', 'Fastest skier', q, z => z.ski, sk); give('prone', 'Best prone', q, z => -z.prone, z => pc(z.prone)); give('stand', 'Best standing', q, z => -z.stand, z => pc(z.stand)); give('quick', 'Quickest shooter', q, z => z.time, z => `${z.time.toFixed(1)} s for five shots`); const cl = q.filter(z => z.clean); give('clean', 'Most races without a miss', cl, z => -z.clean, z => `${z.clean} ${z.clean === 1 ? 'race' : 'races'}`); }
+    { const q = totals(g, 'IBU', x), t = q[0]; if (t?.pts) out.push({ k: 'ibu', l: `IBU Cup, ${who}`, id: t.id, top: q.slice(1, 3).map(z => z.id), v: `${t.pts} points` }); }
     const rook = T.find(t => { const a = A(t.id); return a.tid && !a.car.some(c => c.s < g.season && c.rank > 0) && (g.past.length > (over ? 1 : 0) || ageOf(a, g.season) <= 22); }); if (rook) out.push({ k: 'roty', l: `Rookie of the season, ${who}`, id: rook.id, v: `${ord(at.get(rook.id)! + 1)} overall, ${rook.pts} points` });
     const up = T.slice(0, 40).map(t => [t, last(A(t.id))] as const).filter(z => z[1] && z[1].tid).map(([t, c]) => [t, t.pts - c!.pts] as const).sort((p, q) => q[1] - p[1])[0]; if (up && up[1] > 0) out.push({ k: 'mip', l: `Most improved, ${who}`, id: up[0].id, v: `${up[1]} points more than last season` });
     const m = Object.entries(missed(g, x)), mx = Math.max(0, ...m.map(v => v[1][1])), sh = m.filter(v => v[1][1] >= mx * 0.6).sort((p, q) => p[1][0] / p[1][1] - q[1][0] / q[1][1])[0]; if (sh) out.push({ k: 'shot', l: `Best shot, ${who}`, id: sh[0], v: `${((1 - sh[1][0] / sh[1][1]) * 100).toFixed(1)}% hit` });
     const sub = T.find(t => A(t.id).res && A(t.id).tid); if (sub && sub.pts) out.push({ k: 'sub', l: `Best reserve, ${who}`, id: sub.id, v: `${sub.pts} points when called up` });
   }
+  for (const [c, l] of CUPS) { const t = teamTable(g, c); if (t[0].pts) out.push({ k: 'cup', d: c || 'ALL', l: c ? `${l}` : 'Team title', tid: t[0].tid, top: t.slice(1, 3).map(z => z.tid), v: `${t[0].pts} points` }); }
   if (g.pre?.s === g.season) { const tt = teamTable(g).map((t, i) => ({ t: t.tid, d: g.pre!.t.indexOf(t.tid) - i, i })).sort((p, q) => q.d - p.d || p.i - q.i)[0]; if (tt.d > 0) out.push({ k: 'team', l: 'Surprise of the season', tid: tt.t, v: `${ord(tt.i + 1)}, expected ${ord(tt.i + tt.d + 1)}` }); }
   return out;
 }
@@ -41,12 +48,14 @@ export function awards(g: Game): Award[] {
 // ------------------------------------------------------------------ records
 export const RECS: [string, string, (v: number) => string, 1 | -1][] = [
   ['wins', 'Most wins in a season', v => `${v}`, 1], ['pts', 'Most points in a season', v => `${v}`, 1], ['pod', 'Most podiums in a season', v => `${v}`, 1], ['streak', 'Most wins in a row', v => `${v}`, 1],
+  ['wSP', 'Most sprint wins in a season', v => `${v}`, 1], ['wPU', 'Most pursuit wins in a season', v => `${v}`, 1], ['wIN', 'Most individual wins in a season', v => `${v}`, 1], ['wMS', 'Most mass start wins in a season', v => `${v}`, 1],
   ['clean', 'Most shootings in a row without a miss', v => `${v}`, 1], ['gap', 'Biggest winning margin', v => `${v.toFixed(1)} s`, 1], ['close', 'Closest finish', v => `${v.toFixed(1)} s`, -1], ['young', 'Youngest winner', v => `${v} years`, -1], ['old', 'Oldest winner', v => `${v} years`, 1], ['dream', 'Most team points in a season', v => `${v}`, 1]];
 /** The season goes into the record book. */
 function book(g: Game) {
-  const R = (g.recs ??= {}), put = (k: string, id: string, v: number, w = '') => { const L = (R[k] ??= []), dir = RECS.find(r => r[0] === k)![3], one = k !== 'gap' && k !== 'close', had = one ? L.find(r => r.id === id) : undefined; if (had) { if ((v - had.v) * dir <= 0) return; L.splice(L.indexOf(had), 1); } L.push({ id, v, s: g.season, w }); L.sort((p, q) => (q.v - p.v) * dir || p.s - q.s); L.length = Math.min(L.length, 10); };
+  const R = (g.recs ??= {}), put = (k: string, id: string, v: number, w = '') => { const L = (R[k] ??= []), dir = RECS.find(r => r[0] === k)![3], one = k !== 'gap' && k !== 'close', had = one ? L.find(r => r.id === id) : undefined; if (had) { if ((v - had.v) * dir <= 0) return; L.splice(L.indexOf(had), 1); } L.push({ id, v, s: g.season, w }); L.sort((p, q) => (q.v - p.v) * dir || p.s - q.s); const n: Record<string, number> = {}; R[k] = L.filter(z => { const c = g.athletes[z.id]?.g ?? ''; return (n[c] = (n[c] ?? 0) + 1) <= 10; }); };   // ten of each gender
   for (const x of GS) {
     for (const t of totals(g, 'WC', x).slice(0, 25)) { if (t.wins) put('wins', t.id, t.wins); put('pts', t.id, t.pts); if (t.pod) put('pod', t.id, t.pod); }
+    for (const d of ['SP', 'PU', 'IN', 'MS']) for (const t of totals(g, 'WC', x, d).slice(0, 12)) if (t.wins) put('w' + d, t.id, t.wins);
     const rs = g.done.filter(r => r.def.g === x && r.def.lvl !== 'IBU' && !DISC[r.def.d].rel); let who = '', n = 0; const clean: Record<string, number> = {};
     for (const r of rs) { const w = r.rows[0], where = `${DISC[r.def.d].name}, ${r.def.place}`; if (w.id === who) n++; else { who = w.id; n = 1; } if (n > 1) put('streak', who, n);
       put('gap', w.id, +(r.rows[1].t - w.t).toFixed(1), where); put('close', w.id, +(r.rows[1].t - w.t).toFixed(1), where); const age = ageOf(g.athletes[w.id], g.season); put('young', w.id, age, where); put('old', w.id, age, where);
@@ -57,11 +66,11 @@ function book(g: Game) {
 /** After the last race: awards, the final table and the records are written down. */
 export function seal(g: Game) {
   const p = g.past.at(-1)!; p.awards = awards(g); p.table = teamTable(g); p.pre = g.pre?.s === g.season ? g.pre.t : undefined; book(g);
-  for (const a of p.awards) if (a.id && g.athletes[a.id]?.tid === g.me && a.k !== 'globe') tell(g, 'award', `${name(g.athletes[a.id])}: ${a.l}.`, { id: a.id, tid: g.me, big: a.k === 'aoty' || a.k === 'roty' });
+  for (const a of p.awards) if (a.id && g.athletes[a.id]?.tid === g.me && ['aoty', 'roty', 'mip', 'shot', 'sub', 'small', 'u23', 'o33', 'ibu'].includes(a.k)) tell(g, 'award', `${name(g.athletes[a.id])}: ${a.l}.`, { id: a.id, tid: g.me, big: a.k === 'aoty' || a.k === 'roty' });
 }
 /** All-time list: careers seen in this game. */
-export const career = (a: Athlete) => ({ a, w: a.car.reduce((s, c) => s + c.wins, 0), p: a.car.reduce((s, c) => s + c.pod, 0), pts: a.car.reduce((s, c) => s + c.pts, 0), t: a.car.filter(c => c.rank === 1).length, g: a.car.reduce((s, c) => s + c.medals.filter(z => z[0] === 'G').length, 0), m: a.car.reduce((s, c) => s + c.medals.length, 0), top: Math.min(...a.car.map(c => c.rank || 999), 999) });
-export const fameOf = (a: Athlete) => { const c = career(a); return Math.round(c.w * 2.5 + c.p * 0.8 + c.t * 15 + c.g * 6 + (c.m - c.g) * 2 + a.car.filter(z => z.rank > 1 && z.rank <= 5).length * 3); };
+export const career = (a: Athlete) => ({ a, w: a.car.reduce((s, c) => s + c.wins, 0), p: a.car.reduce((s, c) => s + c.pod, 0), pts: a.car.reduce((s, c) => s + c.pts, 0), t: a.car.filter(c => c.rank === 1).length, s: a.car.reduce((s, c) => s + (c.ti ?? []).filter(z => ['SP', 'PU', 'IN', 'MS'].includes(z)).length, 0), d: (k: string) => a.car.reduce((s, c) => s + (c.ds?.[k]?.[0] ?? 0), 0), g: a.car.reduce((s, c) => s + c.medals.filter(z => z[0] === 'G').length, 0), m: a.car.reduce((s, c) => s + c.medals.length, 0), top: Math.min(...a.car.map(c => c.rank || 999), 999) });
+export const fameOf = (a: Athlete) => { const c = career(a); return Math.round(c.w * 2.5 + c.p * 0.8 + c.t * 15 + c.s * 4 + c.g * 6 + (c.m - c.g) * 2 + a.car.filter(z => z.rank > 1 && z.rank <= 5).length * 3); };
 export const FAME = 85;
 /** Retired greats are voted in the summer they stop. */
 export function induct(g: Game, a: Athlete) { const pts = fameOf(a); if (pts < FAME) return; (g.hof ??= []).unshift({ id: a.id, s: g.season, pts }); tell(g, 'award', `${name(a)} enters the Hall of Fame.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); }

@@ -4,12 +4,12 @@ import { Cond, DISC } from './race';
 import { hash } from './game';
 import { Course, Live, Racer, Where, shotTime, shotsOf, where } from './timeline';
 import { type Brand, TEAMS } from './teams';
-import { mix, shade } from './art';
+import { lum, mix, shade } from './art';
 const TD = Object.fromEntries(TEAMS.map(t => [t.tid, t]));
 type Ctx = CanvasRenderingContext2D;
 const line = (c: Ctx, pts: number[], w: number, col: string) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.stroke(); };
 const SKIN = ['#f3d2b3', '#eec6a2', '#e3b48c'];
-export interface Look { c1: string; c2: string; skin: string; hair: string; hat: boolean; w: boolean; beard?: boolean; name?: string; cut?: number; brand?: Brand }
+export interface Look { c1: string; c2: string; skin: string; hair: string; hat: boolean; w: boolean; beard?: boolean; name?: string; cut?: number; brand?: Brand; /** colours of the leaders' bib, side by side */ bib?: string[]; vest?: boolean }
 export const lookOf = (a: Athlete | undefined, tid: string | null): Look => { const t = tid ? TD[tid] : null, h = (k: string) => hash((a?.last ?? tid ?? '') + k); return { c1: t?.color ?? '#5d6b7a', c2: t?.color2 ?? '#cfd8e0', skin: SKIN[Math.floor(h('s') * 3)], hair: ['#d9b26a', '#9a6b3a', '#4a2f1d', '#2c1d14', '#a4512a'][Math.floor(h('h') * 5)], hat: h('hat') < 0.5, w: a?.g === 'W', beard: a?.g === 'M' && h('b') < 0.36, name: t?.name, cut: t?.cut, brand: t ?? undefined }; };
 
 /** A skier from the side, skating with poles; s = pixels a metre, ph = stride phase, tuck = downhill position. */
@@ -23,7 +23,7 @@ export function skier(c: Ctx, x: number, y: number, s: number, ph: number, rot: 
   line(c, [...P(hip), ...P(sh)], 0.27 * u, L.c1); line(c, [(hip[0] + 0.07) * u, (hip[1] - 0.08) * u, (sh[0] + 0.03) * u, (sh[1] + 0.1) * u], 0.05 * u, L.c2);
   // rifle across the back, bib number
   const bx = (hip[0] + sh[0]) / 2 - 0.16 * Math.cos(lean), by = (hip[1] + sh[1]) / 2 - 0.16 * Math.sin(lean), rx = Math.sin(lean), ry = -Math.cos(lean); line(c, [(bx - rx * 0.42) * u, (by - ry * 0.42) * u, (bx + rx * 0.2) * u, (by + ry * 0.2) * u], 0.075 * u, '#7a5230'); line(c, [(bx + rx * 0.2) * u, (by + ry * 0.2) * u, (bx + rx * 0.62) * u, (by + ry * 0.62) * u], 0.035 * u, '#1a1f26');
-  if (!far && u > 26) { c.save(); c.translate(((hip[0] + sh[0]) / 2 + 0.03) * u, ((hip[1] + sh[1]) / 2 + 0.01) * u); c.rotate(lean - 1.57 + 1.2); c.fillStyle = '#fff'; c.fillRect(-0.13 * u, -0.1 * u, 0.26 * u, 0.2 * u); c.fillStyle = '#111'; c.font = `700 ${0.17 * u}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(bib, 0, 0.01 * u); c.restore(); }
+  if (!far && u > 26) { c.save(); c.translate(((hip[0] + sh[0]) / 2 + 0.03) * u, ((hip[1] + sh[1]) / 2 + 0.01) * u); c.rotate(lean - 1.57 + 1.2); cloth(c, L.bib, -0.13 * u, -0.1 * u, 0.26 * u, 0.2 * u); c.font = `700 ${0.17 * u}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(bib, 0, 0.01 * u); c.restore(); }
   legs(1, leg);
   const hd = [sh[0] + 0.1 + 0.05 * Math.sin(lean), sh[1] - 0.2 + (tuck ? 0.06 : 0)]; if (L.w) line(c, [(hd[0] - 0.08) * u, (hd[1] + 0.02) * u, (hd[0] - 0.24) * u, (hd[1] + 0.13 + 0.03 * sw) * u], 0.07 * u, L.hair);
   c.fillStyle = L.skin; c.beginPath(); c.ellipse(hd[0] * u, hd[1] * u, 0.115 * u, 0.135 * u, 0, 0, 7); c.fill(); c.fillStyle = L.hat ? L.c1 : L.hair; c.beginPath(); c.ellipse(hd[0] * u - 0.012 * u, hd[1] * u - 0.02 * u, 0.13 * u, 0.135 * u, 0, 3.05, 6.35); c.fill(); line(c, [(hd[0] - 0.13) * u, (hd[1] - 0.035) * u, (hd[0] + 0.12) * u, (hd[1] - 0.05) * u], 0.05 * u, L.hat ? L.c2 : L.c1); line(c, [(hd[0] + 0.03) * u, (hd[1] + 0.005) * u, (hd[0] + 0.12) * u, (hd[1] + 0.005) * u], 0.045 * u, '#ff8a3c');
@@ -37,18 +37,20 @@ function shooter(c: Ctx, x: number, y: number, s: number, L: Look, stand: boolea
     line(c, [-0.16 * u, -0.04 * u, -0.13 * u, -0.48 * u, -0.07 * u, -0.88 * u], 0.17 * u, leg); line(c, [0.17 * u, -0.04 * u, 0.13 * u, -0.48 * u, 0.06 * u, -0.88 * u], 0.17 * u, leg);
     line(c, [0.16 * u, -1.5 * u, 0.1 * u, -1.62 * u - kick * u, 0.13 * u, -2.12 * u - kick * u], 0.04 * u, '#161b21'); line(c, [0.15 * u, -1.34 * u, 0.12 * u, -1.6 * u], 0.09 * u, '#7a5230');
     c.fillStyle = L.c1; c.beginPath(); c.moveTo(-0.2 * u, -0.85 * u); c.quadraticCurveTo(-0.34 * u, -1.2 * u, -0.27 * u, -1.46 * u); c.quadraticCurveTo(0, -1.6 * u, 0.27 * u, -1.46 * u); c.quadraticCurveTo(0.33 * u, -1.2 * u, 0.19 * u, -0.85 * u); c.closePath(); c.fill();
-    line(c, [-0.25 * u, -1.42 * u, -0.36 * u, -1.24 * u, -0.05 * u, -1.38 * u], 0.12 * u, shade(L.c1, 0.8)); line(c, [0.26 * u, -1.43 * u, 0.4 * u, -1.22 * u, 0.2 * u, -1.46 * u], 0.12 * u, shade(L.c1, 0.8)); head(c, 0.04 * u, -1.68 * u, u, L); num(c, 0, -1.18 * u, u, bib);
+    line(c, [-0.25 * u, -1.42 * u, -0.36 * u, -1.24 * u, -0.05 * u, -1.38 * u], 0.12 * u, shade(L.c1, 0.8)); line(c, [0.26 * u, -1.43 * u, 0.4 * u, -1.22 * u, 0.2 * u, -1.46 * u], 0.12 * u, shade(L.c1, 0.8)); head(c, 0.04 * u, -1.68 * u, u, L); num(c, 0, -1.18 * u, u, bib, L.bib);
   } else {
     c.fillStyle = '#3c5a4a'; c.beginPath(); c.moveTo(-0.62 * u, 0.12 * u); c.lineTo(0.62 * u, 0.12 * u); c.lineTo(0.44 * u, -0.74 * u); c.lineTo(-0.44 * u, -0.74 * u); c.closePath(); c.fill();
     line(c, [-0.5 * u, 0.2 * u, -0.72 * u, -0.05 * u], 0.05 * u, '#dfe6ec'); line(c, [0.5 * u, 0.2 * u, 0.72 * u, -0.05 * u], 0.05 * u, '#dfe6ec'); line(c, [-0.09 * u, -0.34 * u, -0.38 * u, 0.06 * u], 0.17 * u, leg); line(c, [0.09 * u, -0.34 * u, 0.38 * u, 0.06 * u], 0.17 * u, leg);
     line(c, [0.1 * u, -0.72 * u, 0.1 * u, -1.24 * u - kick * u], 0.04 * u, '#161b21'); line(c, [0.1 * u, -0.6 * u, 0.1 * u, -0.82 * u], 0.08 * u, '#7a5230');
     line(c, [-0.22 * u, -0.6 * u, -0.36 * u, -0.8 * u, -0.02 * u, -0.88 * u], 0.11 * u, shade(L.c1, 0.8)); line(c, [0.23 * u, -0.6 * u, 0.4 * u, -0.7 * u, 0.16 * u, -0.8 * u], 0.11 * u, shade(L.c1, 0.8));
-    c.fillStyle = L.c1; c.beginPath(); c.ellipse(0, -0.48 * u, 0.29 * u, 0.25 * u, 0, 0, 7); c.fill(); head(c, 0.03 * u, -0.79 * u, u, L); num(c, 0, -0.44 * u, u, bib);
+    c.fillStyle = L.c1; c.beginPath(); c.ellipse(0, -0.48 * u, 0.29 * u, 0.25 * u, 0, 0, 7); c.fill(); head(c, 0.03 * u, -0.79 * u, u, L); num(c, 0, -0.44 * u, u, bib, L.bib);
   }
   c.restore();
 }
 function head(c: Ctx, x: number, y: number, u: number, L: Look) { if (L.w) line(c, [x, y + 0.05 * u, x - 0.03 * u, y + 0.28 * u], 0.08 * u, L.hair); c.fillStyle = L.hat ? L.c1 : L.hair; c.beginPath(); c.arc(x, y, 0.14 * u, 0, 7); c.fill(); line(c, [x - 0.13 * u, y + 0.02 * u, x + 0.13 * u, y + 0.02 * u], 0.055 * u, L.hat ? L.c2 : L.c1); }
-function num(c: Ctx, x: number, y: number, u: number, b: string) { c.fillStyle = '#fff'; c.fillRect(x - 0.15 * u, y - 0.12 * u, 0.3 * u, 0.24 * u); c.fillStyle = '#111'; c.font = `700 ${0.2 * u}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b, x, y + 0.01 * u); }
+/** The bib: white, or in the colours of a leader; leaves the ink for the number. */
+export function cloth(c: Ctx, k: string[] | undefined, x: number, y: number, w: number, h: number) { const n = k?.length ?? 0; if (!n) { c.fillStyle = '#fff'; c.fillRect(x, y, w, h); } else k!.forEach((z, i) => { c.fillStyle = z; c.fillRect(x + (w * i) / n, y, w / n + 0.5, h); }); c.fillStyle = n && lum(k![Math.floor(n / 2)]) < 0.4 ? '#fff' : '#111'; }
+function num(c: Ctx, x: number, y: number, u: number, b: string, k?: string[]) { cloth(c, k, x - 0.15 * u, y - 0.12 * u, 0.3 * u, 0.24 * u); c.font = `700 ${0.2 * u}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b, x, y + 0.01 * u); }
 
 export interface View { L: Live; course: Course; t: number; me: string; looks: Map<string, Look>; names: (q: Racer, leg: number) => string; /** surname, and in a relay the team */ tag: (q: Racer, leg: number) => [string, string]; ranks: Map<Racer, number>; cond: Cond; stride: number; zoom: number; W: number; H: number; shot: Shot; /** after the finish: the three on the podium */ podium?: string[]; /** how fast the race is shown */ sp?: number; /** the lap seen from above */ plan?: { X: Float32Array; Z: Float32Array; N: number } }
 /** What the picture shows: the range with its lanes, a group on the course, two rivals side by side, or one chosen athlete. */
