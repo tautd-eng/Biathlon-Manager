@@ -1,5 +1,5 @@
 // The page always comes from the network when online (so updates show at once) and from the cache offline.
-const C = 'biathlon-my44krfv';
+const C = 'biathlon-my44o4cc';
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'index.html', 'manifest.webmanifest', 'skis-192.png', 'skis-512.png']))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('biathlon-') && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
