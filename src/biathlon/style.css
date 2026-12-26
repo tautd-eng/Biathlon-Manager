@@ -223,3 +223,5 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 @media(max-width:900px){.shoot{width:246px}.shoot li,.shoot.rl li{grid-template-columns:20px minmax(0,1fr) auto 30px}.shoot.tiny{width:178px}.shoot.tiny li,.shoot.tiny.rl li{grid-template-columns:14px minmax(0,1fr) auto 24px}.shoot.duo{width:352px}}
 @media(max-width:620px){.shoot.duo{width:calc(100% - 16px)}}
 @media(max-height:500px) and (orientation:landscape){.live header{left:calc(100% - 286px)}}
+
+.start .next.open{display:flex;align-items:center;justify-content:flex-start;gap:24px}.start .mark{position:relative;flex:none;border-radius:23px;box-shadow:0 6px 24px #0007}@media(max-width:620px){.start .next.open{gap:14px}.start .mark{width:72px;height:72px;border-radius:16px;align-self:flex-start}}
