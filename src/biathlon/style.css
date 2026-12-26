@@ -241,3 +241,8 @@ td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{displa
 @media(max-width:480px){.fd-two{grid-template-columns:1fr;gap:4px}.fd-s p{min-height:36px}}
 
 .next h1 .lnk,.hero h2 .team-tag{font:inherit;color:inherit;text-decoration:none;min-height:0;padding:0}.next h1 .lnk:hover{text-decoration:underline}.hero h2 .team-tag svg{display:none}
+
+/* the change since the checkpoint before, small beside the gap */
+.tvb .dl{font-size:.76em;font-weight:600;margin-right:8px;letter-spacing:0}.tvb .dlw{color:#6fe0a8}.tvb .dll{color:#ff9298}.tvb li.ld .dlw{color:#a6f3cb}.tvb li.ld .dll{color:#ffc2c5}
+.tvb{width:352px}.tvb.mvs{width:384px}@media(max-width:900px){.tvb,.tvb.rl,.tvb.mvs{width:232px}.tvb .dl{margin-right:6px}.strip .tvb .dl{float:right;margin:0}.strip .tvb li>span:last-child{overflow:visible}}
+@media(min-width:901px){.tvb li{grid-template-columns:20px 24px minmax(0,1fr) 14px 20px 112px}.tvb.rl li{grid-template-columns:20px 24px minmax(0,1fr) 14px 112px}.tvb.mvs li{grid-template-columns:20px 24px minmax(0,1fr) 14px 20px 112px 30px}.tvb.mvs.rl li{grid-template-columns:20px 24px minmax(0,1fr) 14px 112px 30px}.tvb.mvs li>span:nth-last-child(2){text-align:right}}
