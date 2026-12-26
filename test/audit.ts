@@ -1,12 +1,12 @@
 // The long check of the inside: many seasons, and after every step nothing may break a rule.
 import { readFileSync } from 'node:fs';
 import { type Game, arrive, cal, draftOn, live, name, newGame, nextSeason, runNext, setReserve, squad, starters, teamTable, toDraft, totals } from '../src/biathlon/game';
-import { ageOf, ovr, parseAthletes, parseLegends } from '../src/biathlon/model';
+import { ageOf, ovr, parseAthletes, parseLegends, returners } from '../src/biathlon/model';
 import { MIN, WAVES, Y, aiContracts, fill, findDeals, doTrade, openMarket, payroll, picksOf, runWave } from '../src/biathlon/econ';
 import { DISC, pointsFor, relayPoints } from '../src/biathlon/race';
 import { liveOf, courseOf } from '../src/biathlon/timeline';
 import { TEAMS } from '../src/biathlon/teams';
-const NG = +(process.argv[2] ?? 2), NS = +(process.argv[3] ?? 12), A = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LG = parseLegends(readFileSync('data/legends.csv', 'utf8'));
+const NG = +(process.argv[2] ?? 2), NS = +(process.argv[3] ?? 12), A = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LG = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')));
 const bad = new Map<string, [number, string]>(), no = (k: string, x: string) => { const b = bad.get(k); if (b) b[0]++; else bad.set(k, [1, x]); };
 const fin = (o: any, path: string, depth = 0): void => { if (depth > 6) return; if (typeof o === 'number') { if (!Number.isFinite(o)) no('number that is none', path); } else if (typeof o === 'string') { if (/undefined|NaN|\[object|null/.test(o)) no('broken text', path + ': ' + o.slice(0, 90)); } else if (o && typeof o === 'object') for (const k in o) fin(o[k], path.length < 60 ? path + '.' + k : path, depth + 1); };
 function rules(g: Game, at: string) {

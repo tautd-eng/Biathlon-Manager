@@ -4,9 +4,9 @@ import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weat
 import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { type Brand, ROUNDS, SQUAD, START, TEAMS, wear } from './teams';
-import { type Sheet, lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
+import { callMe, moveUp, type Sheet, lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf, gainOf } from './staff';
-import { type Plan, takeStock } from './office';
+import { type Plan, styleOf, takeStock } from './office';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
 import { Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
 export type { Lvl, RaceDef };
@@ -202,7 +202,7 @@ export function toDraft(g: Game, legends: Legend[]) {
   g.draft = Array.from({ length: ROUNDS * order.length }, (_, i) => ({ n: i + 1, round: Math.floor(i / order.length) + 1, orig: order[i % order.length], tid: '' }));
   for (const p of g.draft) p.tid = g.picks.find(q => q.s === g.season && q.round === p.round && q.orig === p.orig)!.owner;
   g.offers = []; g.out = {}; g.hurt = {}; g.dead = g.dead.filter(d => d.s > g.season);
-  g.phase = 'draft'; setEco(g); takeStock(g); g.big = eligible(g).sort((p, q) => value(p, Y(g), 'me') - value(q, Y(g), 'me')).slice(0, 110).map(a => a.id);
+  g.phase = 'draft'; setEco(g); takeStock(g); g.big = eligible(g).sort((p, q) => value(p, Y(g), 'me') - value(q, Y(g), 'me')).slice(0, 110).map(a => a.id); if (onClock(g)?.tid === g.me) callMe(g);
 }
 const SWING = 0.0085;   // real change from one season to the next: ±1.2–1.6% for the young, noise of the measurement included
 function develop(g: Game, a: Athlete, rng: Rng) {
@@ -219,13 +219,15 @@ function develop(g: Game, a: Athlete, rng: Rng) {
     a[k] = a.tal[k] + n[k] + 0.65 * dev + sd * rng.normal();
   }
 }
-const CLASS = 48;   // new juniors of each gender every summer
+const CLASS = 42;   // new juniors of each gender every summer: enough for three rounds, every year alike
 /** Former champions return as 18–20-year-old juniors. Nobody repeats the same career exactly: some fall short, some go further. */
 function juniors(g: Game, legends: Legend[], rng: Rng) {
   for (const x of GS) {
-    const idx = legends.map((_, i) => i).filter(i => legends[i].g === x && !live(g).some(a => a.leg === i || (a.last === legends[i].last && a.first === legends[i].first)));
-    for (let k = 0; k < CLASS && idx.length; k++) {
-      const least = Math.min(...idx.map(i => g.used[i] ?? 0)), pool = idx.filter(i => (g.used[i] ?? 0) === least), i = rng.pick(pool), L = legends[i]; idx.splice(idx.indexOf(i), 1);
+    const here = new Set(live(g).filter(a => a.g === x).map(name)), left = new Map(Object.values(g.athletes).filter(a => a.gone).map(a => [name(a), a.gone!]));
+    // one from every level, those who have been back least often first: so no class is all stars and none is empty
+    const idx = legends.map((_, i) => i).filter(i => { const L = legends[i], n = `${L.first} ${L.last}`; return L.g === x && !here.has(n) && !(L.now && g.season < 2034) && !(left.has(n) && g.season - left.get(n)! < 5); }).sort((a, b) => lost({ ...legends[a], g: x }) - lost({ ...legends[b], g: x }));
+    for (let k = 0, N = Math.min(CLASS, idx.length); k < N; k++) {
+      const step = idx.slice(Math.floor((k * idx.length) / N), Math.floor(((k + 1) * idx.length) / N)), least = Math.min(...step.map(i => g.used[i] ?? 0)), i = rng.pick(step.filter(i => (g.used[i] ?? 0) === least)), L = legends[i];
       g.used[i] = (g.used[i] ?? 0) + 1; const age = 18 + rng.int(3), late = Math.max(-3, Math.min(3.5, 0.45 * (L.pk - 27) + 0.8 * rng.normal())), o = offPeak(age - late);
       const l = lost({ ...L, g: x }), h = l > 40 ? (40 + (l - 40) * 0.5) / l : 1;   // those far behind come back a little nearer, or the end of the field gets worse every year
       const plain = rng.chance(0.35) ? 0.02 * Math.abs(rng.normal()) : 0;   // a famous name is no promise: without these the field would be too deep
@@ -245,13 +247,20 @@ export const eligible = (g: Game) => live(g).filter(a => !a.tid && (g.phase === 
 export const onClock = (g: Game) => g.draft?.find(p => !p.id);
 /** What a pick improves: his value against the last athlete the team would otherwise keep. */
 function gain(g: Game, tid: string, a: Athlete) {
-  if (g.phase === 'fantasy') return -value(a, g.season, tid) - 2 * squad(g, tid, a.g).length; const v = squad(g, tid, a.g).map(x => value(x, g.season, tid)).sort((p, q) => p - q); return Math.min(95, v[SQUAD - 1] ?? 95) - value(a, g.season, tid) + 0.15 * (55 - value(a, g.season, tid)); }
+  if (g.phase === 'fantasy') return -value(a, g.season, tid) - 2 * squad(g, tid, a.g).length; const far = tid === g.me ? 0 : (styleOf(g, tid).next - 0.35) * 0.55, val = (x: Athlete) => value(x, g.season, tid) + far * (peakGuess(x, g.season, tid) - lost(x));   // a team that starts again waits for the best talent, one that goes all in wants help now
+  const v = squad(g, tid, a.g).map(val).sort((p, q) => p - q), z = val(a); return Math.min(95, v[SQUAD - 1] ?? 95) - z + 0.15 * (55 - z); }
+/** The next forty of the board as this team sees them: whom it would take once `gone` more have been taken. */
+export function sight(g: Game, tid: string, el: Athlete[]): (gone: number) => Athlete | undefined { const xs = el.map(a => [a, gain(g, tid, a)] as const); return gone => { let b: readonly [Athlete, number] | undefined; for (let i = gone; i < xs.length; i++) if (!b || xs[i][1] > b[1]) b = xs[i]; return b?.[0]; }; }
+export const boardNow = (g: Game) => { const rank = new Map((g.big ?? []).map((id, i) => [id, i])); return eligible(g).sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999)).slice(0, 40); };
 export const suggest = (g: Game, tid: string) => eligible(g).map(a => [a, gain(g, tid, a)] as const).sort((p, q) => q[1] - p[1])[0]?.[0];
 export function pick(g: Game, id?: string) {
   const p = onClock(g); if (!p || (g.phase !== 'draft' && g.phase !== 'fantasy')) return;
+  // draft day: somebody further down may want this pick more than its owner
+  if (g.phase === 'draft' && !id && p.tid !== g.me && withRng(g, rng => moveUp(g, p, rng))) { if (p.tid === g.me) return; }
+  g.offers = [];
   const a = (id && eligible(g).find(x => x.id === id)) || suggest(g, p.tid);
   if (a) { if (g.phase === 'draft') { const i = g.big?.indexOf(a.id) ?? -1; p.v = i < 0 ? 120 : i + 1; } p.id = a.id; a.tid = p.tid; a.ex = true; if (g.phase === 'draft') { a.drafted = { s: g.season, pick: p.n, tid: p.tid }; a.c = { sal: rookieSal(p.n), exp: Y(g) + ROOKIE_YEARS - 1, rk: true }; } } else p.id = '-';
-  if (onClock(g)) return;
+  if (onClock(g)) { if (g.phase === 'draft' && onClock(g)!.tid === g.me) callMe(g); return; }
   if (g.phase === 'fantasy') return kickOff(g);
   g.past.at(-1)!.draft = g.draft; g.picks = g.picks.filter(q => q.s > g.season); addPicks(g, g.season + 2); g.phase = 'contracts';
   takeStock(g); withRng(g, rng => aiTrades(g, rng, undefined, 2600, 9)); for (const t of TEAMS) if (t.tid !== g.me) aiContracts(g, t.tid);

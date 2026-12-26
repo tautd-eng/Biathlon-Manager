@@ -1,10 +1,10 @@
 // bun test/softcap.ts – free agents of others only up to 110%, own athletes and trades up to 125%, the minimum always.
 import { readFileSync } from 'node:fs';
 import { draftOn, live, newGame, nextSeason, runNext, squad, toDraft } from '../src/biathlon/game';
-import { parseAthletes, parseLegends, lost } from '../src/biathlon/model';
+import { parseAthletes, parseLegends, returners, lost } from '../src/biathlon/model';
 import * as E from '../src/biathlon/econ';
 import { TEAMS } from '../src/biathlon/teams';
-const LG = parseLegends(readFileSync('data/legends.csv', 'utf8')), g = newGame(parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), 'RBL', 4), ok = (t: string, v: boolean) => console.log(v ? 'ok  ' : 'BAD ', t);
+const LG = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8'))), g = newGame(parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), 'RBL', 4), ok = (t: string, v: boolean) => console.log(v ? 'ok  ' : 'BAD ', t);
 let bad = 0, over = 0, own = 0, top = 0;
 for (let s = 0; s < 8; s++) { while (runNext(g)); toDraft(g, LG); draftOn(g, true); E.aiContracts(g, g.me); E.openMarket(g); for (let i = 0; i < E.WAVES; i++) { const was = new Map(live(g).map(a => [a.id, a.tid])); E.runWave(g, true); for (const t of TEAMS) { const p = E.payroll(g, t.tid), came = squad(g, t.tid).filter(a => was.get(a.id) !== t.tid && a.c!.sal > E.MIN), foreign = came.filter(a => !E.isOwn(g, a, t.tid)); if (foreign.length && p > E.FA_CAP + 1e-9 && !came.some(a => E.isOwn(g, a, t.tid))) bad++; if (p > E.HARD + 0.0601) bad++; if (p > 1) over++; if (p > E.FA_CAP) own++; top = Math.max(top, p); } } E.fill(g, g.me); nextSeason(g, LG); }
 ok(`other teams’ free agents never took a team over 110% (teams over the cap ${over}, over 110% ${own}, highest payroll ${(top * 100).toFixed(1)}%)`, !bad);

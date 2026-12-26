@@ -1,9 +1,9 @@
 // bun test/youth.ts [seasons] – do the young ones come up like the real ones? Real milestones: Jonsson Kårström et al. 2024 (World Cup top 30 of ten seasons).
 import { readFileSync } from 'fs';
-import { ageOf, ovr, parseAthletes, parseLegends } from '../src/biathlon/model';
+import { ageOf, ovr, parseAthletes, parseLegends, returners } from '../src/biathlon/model';
 import { draftOn, live, newGame, nextSeason, runNext, toDraft, totals, Y } from '../src/biathlon/game';
 import * as econ from '../src/biathlon/econ';
-const N = +(process.argv[2] ?? 14), ALL = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LEG = parseLegends(readFileSync('data/legends.csv', 'utf8')), g = newGame(ALL, 'RBL', +(process.argv[3] ?? 4));
+const N = +(process.argv[2] ?? 14), ALL = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LEG = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8'))), g = newGame(ALL, 'RBL', +(process.argv[3] ?? 4));
 const med = (x: number[]) => x.sort((a, b) => a - b)[x.length >> 1], q = (x: number[], p: number) => x.sort((a, b) => a - b)[Math.floor(p * (x.length - 1))];
 const ages = (t: string) => console.log(t, [18, 19, 20, 21, 22, 23, 24, 25].map(a => { const x = live(g).filter(z => ageOf(z, g.season) === a).map(z => ovr(z)); return x.length ? `${a}: n${x.length} ${q(x, 0.5)}/${q(x, 0.9)}/${x.at(-1)}` : `${a}: –`; }).join(' | ')); ages('real 2026-27, overall by age, median/90%/best');
 const first: Record<string, Record<string, number>> = {}, best: Record<string, number> = {}, born0 = new Set(live(g).map(a => a.id)); let top30: number[] = [], u23: number[] = [], pods: number[] = [];

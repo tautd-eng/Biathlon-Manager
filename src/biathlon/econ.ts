@@ -4,7 +4,7 @@ import type { Game } from './game';
 import { SQUAD, START, TEAMS } from './teams';
 import { Block, blockOf, mood, powerList } from './league';
 import { STYLE, WAYS, guard, locked, planOf, restricted, stepien, styleOf } from './office';
-import { hash, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
+import { boardNow, hash, sight, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
 /** The highest salary is a quarter of the cap: five athletes on it leave 25% below the hard cap for the other seven. */
 export const MIN = 0.01, MAX = 0.25;
 /** As in the NBA game: free agents of other teams can be signed up to 110% of the cap. Above it, up to the hard cap, only own athletes can be kept, trades made and minimum contracts given. */
@@ -207,10 +207,12 @@ export function tradeValue(g: Game, a: Athlete, tid: string, d = 0.85) {
   for (let i = 0; i < Math.max(1, n); i++) { const w = sport(worthOf(g, a.g, proj(g, a, i, tid))); v += d ** i * (n <= 0 ? 0.25 * w : w - money * (i < k ? a.c! : a.c2!).sal); }
   return v;
 }
+const pickWorth = (slot: number) => 0.33 * Math.exp(-slot / 6.5) + 0.002;
 function pickValue(g: Game, p: PickAsset, d: number, c: Ctx) {
+  const now = g.phase === 'draft' && p.s === g.season ? g.draft?.find(z => z.round === p.round && z.orig === p.orig) : undefined; if (now) return pickWorth(now.n - 1) * d ** 0.5;   // the order is known: no guess any more
   const o = TEAMS.length - 1 - c.rank.get(p.orig)!, slot = (p.round - 1) * TEAMS.length + (p.s === g.season ? o : (o + TEAMS.length / 2) / 2);
   // measured: what the athletes taken there gave above their pay in three seasons, a season later at the earliest
-  return (0.33 * Math.exp(-slot / 6.5) + 0.002) * d ** (Math.max(0, p.s - g.season) + 0.5);
+  return pickWorth(slot) * d ** (Math.max(0, p.s - g.season) + 0.5);
 }
 /** A squad's worth: four of each gender race, the reserves count less, a seventh hardly at all. */
 function squadWorth(g: Game, xs: Athlete[], tid: string, d: number) { let s = 0; for (const x of GS) xs.filter(a => a.g === x).map(a => tradeValue(g, a, tid, d)).sort((a, b) => b - a).forEach((v, i) => { s += v > 0 ? v * (i < START ? 1 : i === START ? 0.55 : i < SQUAD ? 0.35 : 0.15) : v; }); return s; }
@@ -346,3 +348,24 @@ export function swapIn(g: Game, id: string, outId: string) {
   if (swapBlock(g, id, outId)) return false; const a = g.athletes[id], o = g.athletes[outId], res = !!o.res, s = latePrice(g, a);
   release(g, outId); put(g, a, g.me, s, 1); a.res = a.down = res; tell(g, 'sign', `${name(a)} joins ${teamName(g.me)} for ${pct(s)}; ${name(o)} is released.`, { id: a.id, tid: g.me }); return true;
 }
+// ------------------------------------------------------------------ draft day
+type DraftPick = NonNullable<Game['draft']>[number];
+const keyOf = (g: Game, z: DraftPick) => pickKey({ s: g.season, round: z.round, orig: z.orig, owner: z.tid });
+/** What an athlete taken with pick n is worth to a team, on his first contract. */
+const asRookie = (g: Game, a: Athlete | undefined, tid: string, n: number, d: number) => (a ? Math.max(0, tradeValue(g, { ...a, c: { sal: rookieSal(n), exp: Y(g) + ROOKIE_YEARS - 1 } }, tid, d)) : 0);
+/** Teams further down that want the athlete who is there now: their later pick, and picks on top until the owner is no worse off. */
+function climbers(g: Game, p: DraftPick, who: (tid: string) => boolean) {
+  const c = ctxOf(g), dX = patience(c, p.tid), el = boardNow(g), X = sight(g, p.tid, el), xNow = asRookie(g, X(0), p.tid, p.n, dX), out: { tid: string; gives: string[]; n: number; plus: number }[] = [], seen = new Set<string>();
+  for (const z of g.draft!.filter(z => !z.id && z.n > p.n && z.n <= p.n + 16)) { if (z.tid === p.tid || seen.has(z.tid) || !who(z.tid)) continue; seen.add(z.tid); const dY = patience(c, z.tid), k = z.n - p.n, S = sight(g, z.tid, el), up = asRookie(g, S(0), z.tid, p.n, dY) - asRookie(g, S(k), z.tid, z.n, dY), need = xNow - asRookie(g, X(k), p.tid, z.n, dX) + 0.005; if (up < 0.008) continue;
+    const mine = picksOf(g, z.tid).filter(q => pickKey(q) !== keyOf(g, z) && !(q.s === g.season && (g.draft!.find(w => w.round === q.round && w.orig === q.orig)?.n ?? 0) < p.n)).map(q => ({ k: pickKey(q), x: pickValue(g, q, dX, c), y: pickValue(g, q, dY, c) })).sort((a, b) => a.x - b.x);
+    let add: typeof mine | undefined; const one = mine.find(q => q.x >= need); if (need <= 0.004) add = mine.slice(0, 1); else if (one) add = [one]; else for (let i = 0; i < mine.length && !add; i++) for (let j = i + 1; j < mine.length; j++) if (mine[i].x + mine[j].x >= need) { add = [mine[i], mine[j]]; break; }
+    if (!add) continue; const plus = up - add.reduce((s, q) => s + q.y, 0); if (plus < 0.002) continue; out.push({ tid: z.tid, gives: [keyOf(g, z), ...add.map(q => q.k)], n: z.n, plus }); }
+  return out.sort((a, b) => b.plus - a.plus);
+}
+/** Between computer teams: now and then somebody moves up for the pick on the clock. True when it changed hands. */
+export function moveUp(g: Game, p: DraftPick, rng: Rng): boolean {
+  if (!rng.chance(p.round === 1 ? 0.3 : 0.1)) return false; const best = climbers(g, p, t => t !== g.me)[0]; if (!best) return false; const down = p.tid; if (!doTrade(g, down, best.tid, [keyOf(g, p)], best.gives)) return false;
+  tell(g, 'draft', `${teamName(best.tid)} move up to number ${p.n}; ${teamName(down)} go down to number ${best.n} and get ${best.gives.slice(1).map(k => assetName(g, k)).join(' and ')}.`, { tid: best.tid }); return true;
+}
+/** I am on the clock: up to two teams offer to swap places. */
+export function callMe(g: Game) { const p = g.draft?.find(z => !z.id); g.offers = !p || p.tid !== g.me ? [] : climbers(g, p, t => t !== g.me).slice(0, 2).map(o => ({ from: o.tid, gives: o.gives, wants: [keyOf(g, p)], ev: '' })); }

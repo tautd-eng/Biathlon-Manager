@@ -88,7 +88,7 @@ export function parseAthletes(csv: string, season = 2027): Athlete[] {
 }
 export { Rng };
 
-export interface Legend extends Skill { first: string; last: string; nat: string; g: G; pk: number }
+export interface Legend extends Skill { first: string; last: string; nat: string; g: G; pk: number; /** races today, in 2026–27 */ now?: boolean }
 export function parseLegends(csv: string): Legend[] {
   let g: G = 'M'; const out: Legend[] = [];
   for (const l of csv.split('\n')) {
@@ -99,3 +99,5 @@ export function parseLegends(csv: string): Legend[] {
   }
   return out;
 }
+/** Who may come back as a junior: the champions of the past, and years after they have stopped those who race today. */
+export const returners = (legends: Legend[], all: Athlete[]): Legend[] => { const had = new Set(legends.map(l => l.first + l.last)); return [...legends, ...all.filter(a => !had.has(a.first + a.last)).map(a => ({ ...a.tal, first: a.first, last: a.last, nat: a.nat, g: a.g, pk: 27, now: true }))]; };

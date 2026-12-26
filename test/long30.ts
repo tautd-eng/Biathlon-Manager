@@ -1,10 +1,10 @@
 // bun test/long30.ts [games] [seasons] – does the league stay a league: streaks, trades, talents in the draft, how strong the first and the last are.
 import { readFileSync } from 'node:fs';
 import { draftOn, live, newGame, nextSeason, runNext, squad, teamTable, toDraft } from '../src/biathlon/game';
-import { ageOf, ovr, parseAthletes, parseLegends, lost } from '../src/biathlon/model';
+import { ageOf, ovr, parseAthletes, parseLegends, returners, lost } from '../src/biathlon/model';
 import { WAVES, aiContracts, fill, openMarket, payroll, runWave } from '../src/biathlon/econ';
 import { TEAMS } from '../src/biathlon/teams';
-const A = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LG = parseLegends(readFileSync('data/legends.csv', 'utf8')), S = +(process.argv[3] ?? 20);
+const A = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LG = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8'))), S = +(process.argv[3] ?? 20);
 for (let n = 0; n < +(process.argv[2] ?? 2); n++) { const g = newGame(A, 'RBL', 40 + n), w: string[] = [], o: string[] = []; let prev: string[] = [], keep = 0;
   for (let s = 0; s < S; s++) { while (runNext(g)); const T = teamTable(g), ids = T.map(t => t.tid); w.push(ids[0]); if (prev.length) keep += ids.slice(0, 6).filter(t => prev.slice(0, 6).includes(t)).length / 6; prev = ids; const tr = g.trades.filter(t => t.s === g.season).length;
     toDraft(g, LG); draftOn(g, true); const d = g.draft!.map(p => g.athletes[p.id!]).filter(Boolean); const cls = `${d.length}: ${d.slice(0, 5).map(a => ovr(a)).join('/')} last ${ovr(d.at(-1)!)}`;

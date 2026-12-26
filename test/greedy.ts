@@ -1,10 +1,10 @@
 // Can a sharp manager rob the computer teams? Strength of the team after a season of trades that they accept.
 import { readFileSync } from 'node:fs';
 import { type Game, cal, draftOn, live, newGame, nextSeason, runNext, squad, teamTable, toDraft } from '../src/biathlon/game';
-import { lost, ovr, parseAthletes, parseLegends, ageOf } from '../src/biathlon/model';
+import { lost, ovr, parseAthletes, parseLegends, returners, ageOf } from '../src/biathlon/model';
 import { type Goal, WAVES, aiContracts, doTrade, expiring, fill, findDeals, openMarket, payroll, picksOf, resign, runWave, tradeValue, Y } from '../src/biathlon/econ';
 import { TEAMS } from '../src/biathlon/teams';
-const A = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LG = parseLegends(readFileSync('data/legends.csv', 'utf8'));
+const A = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LG = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')));
 const four = (g: Game, t: string) => (['M', 'W'] as const).reduce((s, x) => s + squad(g, t, x).slice(0, 4).reduce((a, z) => a + ovr(z), 0), 0) / 8;
 const how: Record<string, (g: Game, nx: any, k: number) => void> = {
   nothing: () => {},

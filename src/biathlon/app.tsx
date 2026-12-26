@@ -1,6 +1,6 @@
 import { Component, Fragment, type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Athlete, G, ageOf, lost, ovr, parseAthletes, parseLegends, rangeR, shotR, skiR } from './model';
+import { Athlete, G, ageOf, lost, ovr, parseAthletes, parseLegends, returners, rangeR, shotR, skiR } from './model';
 import { DISC, fmt, pointsFor, relayPoints } from './race';
 import { DRAFT_AGE, Done, arrive, Game, Lvl, News, cal, covering, draftOn, eligible, freeAgents, ill, live, name, newGame, nextMain, nextSeason, onClock, pick, potential, ready, rebrand, runNext, setReserve, solosOf, squad, suggest, teamTable, toDraft, totals } from './game';
 import { opinion, surplus, roomWith, illegal, MIN, WAVES, Y, YEARS, aiContracts, ask, assetName, dead, deadline, doTrade, expiring, looksAround, MAX, pct, fill, floorAsk, latePrice, openMarket, payroll, FA_CAP, HARD, ownRoom, isOwn, match, matchBlock, type Sheet, pickKey, picksOf, propose, release, resign, room, runWave, signLate, teamName, swapBlock, swapIn } from './econ';
@@ -29,7 +29,7 @@ import { Todo } from './todo';
 import { Fest, StarNote, StarPage } from './starpage';
 
 const text = (id: string) => document.getElementById(id)!.textContent!;
-const ALL = parseAthletes(text('athletes')), LEGENDS = parseLegends(text('legends'));
+const ALL = parseAthletes(text('athletes')), LEGENDS = returners(parseLegends(text('legends')), ALL);
 type Act = (f?: () => void) => void;
 const BIG = (l: Lvl) => l === 'WCH' || l === 'OG';
 
@@ -81,7 +81,7 @@ function Person({ a, g, close, trade, act, open }: { a: Athlete; g: Game; act: A
     <SeasonLine xs={rs} g={g} />
     <Growth a={a} g={g} />
     {a.tid && !a.gone && <Compare a={a} g={g} open={open} />}
-    {a.drafted && <p>Drafted in {a.drafted.s}, pick {a.drafted.pick}, by <Team tid={a.drafted.tid} /></p>}{L && <p>Back from history: at his or her best at {L.pk} the first time.</p>}
+    {a.drafted && <p>Drafted in {a.drafted.s}, pick {a.drafted.pick}, by <Team tid={a.drafted.tid} /></p>}{L && <p>{L.now ? 'Back for a second career: raced in the winter of 2026–27 the first time.' : `Back from history: at ${a.g === 'W' ? 'her' : 'his'} best at ${L.pk} the first time.`}</p>}
     {a.tid && !document.querySelector('.live') && ['season', 'draft', 'contracts'].includes(g.phase) && <button className="sm on" onClick={() => trade(a)}>{a.tid === g.me ? 'See what others would give' : 'What would it take?'}</button>}
     {a.car.length > 0 && <><h3>Career: {sum(c => c.wins)} {sum(c => c.wins) === 1 ? 'win' : 'wins'}, {sum(c => c.pod)} {sum(c => c.pod) === 1 ? 'podium' : 'podiums'}</h3><div className="scroll"><table><thead><tr><th>Season</th><th>Team</th><th className="n">Overall</th><th className="n">World Cup</th><th className="n">Points</th><th className="n">Wins</th><th className="n">Podiums</th><th className="n">IBU Cup</th></tr></thead><tbody>{[...a.car].reverse().map(c => <tr key={c.s}><td>{yr(c.s)}</td><td><Team tid={c.tid} /></td><td className="n">{c.ovr}</td><td className="n">{c.rank ? '#' + c.rank : '–'}</td><td className="n">{c.pts || '–'}</td><td className="n">{c.wins || '–'}</td><td className="n">{c.pod || '–'}</td><td className="n">{c.ibu ? '#' + c.ibu : '–'}</td></tr>)}</tbody></table></div></>}
     {medals.length > 0 && <><h3>Medals</h3><ul className="medals">{medals.reverse().map((m, i) => <li key={i} className={m[0] === 'G' ? 'gold' : m[0] === 'S' ? 'silver' : 'bronze'}>{m}</li>)}</ul></>}

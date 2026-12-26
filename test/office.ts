@@ -1,11 +1,11 @@
 // bun test/office.ts [seasons] – the rules of team building: plans, core, restricted free agents, first picks, locks.
 import { readFileSync } from 'node:fs';
 import { arrive, cal, draftOn, live, newGame, nextSeason, runNext, squad, toDraft } from '../src/biathlon/game';
-import { ageOf, ovr, parseAthletes, parseLegends } from '../src/biathlon/model';
+import { ageOf, ovr, parseAthletes, parseLegends, returners } from '../src/biathlon/model';
 import * as E from '../src/biathlon/econ';
 import { planOf } from '../src/biathlon/office';
 import { TEAMS } from '../src/biathlon/teams';
-const LG = parseLegends(readFileSync('data/legends.csv', 'utf8')), g = newGame(parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), 'RBL', 14), ways: Record<string, number> = {}, S = +(process.argv[2] ?? 8);
+const LG = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8'))), g = newGame(parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), 'RBL', 14), ways: Record<string, number> = {}, S = +(process.argv[2] ?? 8);
 let sheets = 0, kept = 0, matched = 0, rf = 0, noFirst = 0, coreSold = 0, trades = 0, flips = 0, top = 0, vets = [0, 0], order: Record<string, number[]> = {};
 for (let s = 0; s < S; s++) {
   while (g.next < cal(g).length) { const was = new Map(live(g).map(a => [a.id, a.tid])), fo = (planOf(g, 'RBL'), g.fo!), n = g.trades.length; arrive(g); if (!runNext(g)) break; if (g.trades.length !== n) for (const a of live(g)) { const t = was.get(a.id); if (t && a.tid && t !== a.tid) { trades++; if (fo[t]?.core.includes(a.id)) coreSold++; if (ageOf(a, g.season) >= 29) vets[fo[t]?.way === 'tank' ? 0 : 1]++; } } }
