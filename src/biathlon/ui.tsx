@@ -17,6 +17,8 @@ export type Open = (a: Athlete) => void;
 /** Opens a team's page or an athlete's card from anywhere. */
 export const Nav = createContext<{ team: (tid: string) => void; who: Open }>({ team: () => {}, who: () => {} });
 export function Team({ tid, short, size = 20 }: { tid: string | null; short?: boolean; size?: number }) { const nav = useContext(Nav); return tid && TD[tid] ? <button className="team-tag" onClick={e => { e.stopPropagation(); nav.team(tid); }} aria-label={TD[tid].name}><Emblem tid={tid} size={size} />{!short && <span className="tnm">{TD[tid].name}</span>}</button> : <span className="team-tag dim">{tid ?? 'IBU Cup'}</span>; }
+/** A name that opens the athlete. */
+export const Nm = ({ a, full, strong }: { a: Athlete; full?: boolean; strong?: boolean }) => { const nav = useContext(Nav), t = full ? `${a.first} ${a.last}` : a.last; return <button type="button" className="lnk nmo" onClick={e => { e.preventDefault(); e.stopPropagation(); nav.who(a); }}>{strong ? <strong>{t}</strong> : t}</button>; };
 let names: { n: string; re: RegExp; m: Map<string, Athlete> } | null = null;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A sentence in which every athlete and team opens. */

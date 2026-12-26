@@ -1,14 +1,14 @@
 // What waits for a decision, with the way to it: nobody should lose an athlete because a page was not opened.
 import { Athlete, lost, ovr } from './model';
-import { Game, cal, ill, setReserve, squad } from './game';
+import { Game, name, cal, ill, setReserve, squad } from './game';
 import { deadline, extAsk, extBlock, nextPay, pct, teamName } from './econ';
 import { canShoot } from './star';
 import { Icon } from './art';
-import { GS, Open } from './ui';
+import { GS, Open, Rich } from './ui';
 type Act = (f?: () => void) => void;
 interface Item { k: string; i: string; t: string; b: string; f: () => void; hot?: boolean }
 export function todo(g: Game, open: Open, act: Act, go: (t: string) => void): Item[] {
-  if (g.phase !== 'season') return []; const out: Item[] = [], mine = squad(g, g.me), nx = cal(g)[g.next], shut = !nx || deadline(nx), nm = (a: Athlete) => a.last;
+  if (g.phase !== 'season') return []; const out: Item[] = [], mine = squad(g, g.me), nx = cal(g)[g.next], shut = !nx || deadline(nx), nm = (a: Athlete) => name(a);
   for (const o of g.offers) out.push({ k: 'o' + o.from + o.wants[0], i: 'trade', t: `${teamName(o.from)} want ${o.wants.map(k => (g.athletes[k] ? nm(g.athletes[k]) : 'a pick')).join(' and ')} and have made an offer.`, b: 'See the offer', f: () => go('trade'), hot: true });
   for (const a of mine) if (g.req?.[a.id]) out.push({ k: 'r' + a.id, i: 'fa', t: shut ? `${nm(a)} wants to leave and will not sign again.` : `${nm(a)} wants to leave. Trade ${a.g === 'M' ? 'him' : 'her'} before 1 February, or ${a.g === 'M' ? 'he' : 'she'} goes for nothing when the contract ends.`, b: 'Why', f: () => open(a), hot: true });
   for (const x of GS) { const q = squad(g, g.me, x), r = q.find(a => a.res), w = q.filter(a => !a.res && !ill(g, a)).sort((a, b) => lost(b) - lost(a))[0]; if (r && w && !ill(g, r) && lost(w) > lost(r) + 3 && ovr(r) > ovr(w)) out.push({ k: 'l' + x, i: 'teams', t: `${nm(r)} (${ovr(r)}) sits in reserve while ${nm(w)} (${ovr(w)}) starts.`, b: 'Swap them', f: () => act(() => setReserve(g, g.me, x, w.id)) }); }
@@ -20,5 +20,5 @@ export function todo(g: Game, open: Open, act: Act, go: (t: string) => void): It
 }
 export function Todo({ g, open, act, go }: { g: Game; open: Open; act: Act; go: (t: string) => void }) {
   const xs = todo(g, open, act, go); if (!xs.length) return null;
-  return <section className="todo"><h2>Waiting for you</h2><ul>{xs.map(x => <li key={x.k} className={x.hot ? 'hot' : ''}><Icon k={x.i} s={20} /><span>{x.t}</span><button className="sm" onClick={x.f}>{x.b}</button></li>)}</ul></section>;
+  return <section className="todo"><h2>Waiting for you</h2><ul>{xs.map(x => <li key={x.k} className={x.hot ? 'hot' : ''}><Icon k={x.i} s={20} /><span><Rich g={g} text={x.t} /></span><button className="sm" onClick={x.f}>{x.b}</button></li>)}</ul></section>;
 }

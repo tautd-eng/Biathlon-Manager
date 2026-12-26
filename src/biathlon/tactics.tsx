@@ -5,7 +5,7 @@ import { Game, nextMain, side, squad, starters, totals, ill, name, qualified } f
 import { invited } from './star';
 import { err } from './lineup';
 import { Face } from './art';
-import { GS, Open } from './ui';
+import { GS, Open, Nm } from './ui';
 type Act = (f?: () => void) => void;
 const T: [Tempo, string][] = [['S', 'Safe'], ['N', 'Normal'], ['F', 'Fast']];
 /** The athletes of my team in the next race. */
@@ -21,6 +21,6 @@ export function Tactics({ g, open, act }: { g: Game; open: Open; act: Act }) {
   return <section><h2>Tactics for this race</h2><p className="hint">{rel ? 'Every leg shoots prone and then standing, with three spare rounds each time. ' : ''}Fast saves a few seconds on the mat, safe hits more. {['IN', 'SI'].includes(d.d) ? `A miss costs ${d.d === 'IN' ? 'a full minute' : '45 seconds'} here.` : rel ? '' : 'A miss costs a penalty loop.'} The small print is the coaches’ tip and what they think the other ways cost; they can be wrong by a few seconds. Your choice is remembered for the next race of this kind.</p>
     <div className="tac">{(rel && !pairs(d.d) ? legs : xs.map(a => a.id)).map((id, i) => { const a = g.athletes[id], now = g.tacs?.[d.d + id] ?? 'N', cost = T.map(([t]) => stageCost(a, d.d, t) + 2.2 * err(`tempo${g.season}${d.d}${t}${a.id}`)), lo = Math.min(...cost); return <div key={(rel ? i : '') + id} className="tr">
       <button className="who" onClick={() => open(a)}><Face a={a} age={ageOf(a, g.season)} size={44} /></button>
-      <div className="tn">{rel ? <><small>{pairs(d.d) ? `Legs ${i + 1} and ${i + 3}` : `Leg ${i + 1}`}</small><select disabled={fixed} aria-label={`Leg ${i + 1}`} value={id} onChange={e => setLeg(i, e.target.value)}>{pool.filter(z => z.g === a.g).map(z => <option key={z.id} value={z.id}>{name(z)}</option>)}</select></> : <strong>{name(a)}</strong>}</div>
+      <div className="tn">{rel ? <><small>{pairs(d.d) ? `Legs ${i + 1} and ${i + 3}` : `Leg ${i + 1}`}</small><select disabled={fixed} aria-label={`Leg ${i + 1}`} value={id} onChange={e => setLeg(i, e.target.value)}>{pool.filter(z => z.g === a.g).map(z => <option key={z.id} value={z.id}>{name(z)}</option>)}</select></> : <Nm a={a} full strong />}</div>
       <div className="tseg" role="group" aria-label={`Shooting of ${name(a)}`}>{T.map(([t, l], k) => <button key={t} aria-pressed={now === t} onClick={() => act(() => { const m = (g.tacs ??= {}); if (t === 'N') delete m[d.d + id]; else m[d.d + id] = t; })}>{l}<small>{cost[k] - lo < 0.5 ? 'tip' : `~${Math.max(1, Math.round(cost[k] - lo))} s`}</small></button>)}</div></div>; })}</div></section>;
 }

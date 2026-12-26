@@ -1,9 +1,9 @@
 // Money and trades: salary cap, contracts, the summer market, trade values. Salaries are shares of the cap.
-import { Athlete, G, Rng, ageOf, lost, offPeak } from './model';
+import { Athlete, G, Rng, ageOf, lost, offPeak, ovr, shotR, skiR } from './model';
 import type { Game } from './game';
 import { SQUAD, START, TEAMS } from './teams';
 import { Block, blockOf, mood, powerList } from './league';
-import { hash, live, name, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
+import { hash, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
 /** The dearest athlete costs 17% of the cap: five of the elite and seven on the minimum just fit. */
 export const MIN = 0.01, MAX = 0.17;
 /** Money is always shown as a share of the salary cap. */
@@ -254,6 +254,27 @@ export function shop(g: Game, mine: string[], next?: { date: string }): { from: 
     for (const z of (near.length > 24 ? near.slice(0, 24) : near)) for (const k of picks) { const gives = [...z.s, k]; if (gainOf(g, t.tid, gives, mine, c) < EDGE) continue; const gain = gainOf(g, g.me, mine, gives, c); if ((!best || gain > (best as { gain: number }).gain) && fit(gives)) take(gives, gain); }
     if (best) out.push(best); }
   return out.sort((p, q) => q.gain - p.gain).slice(0, 6);
+}
+/** The trade finder: deals the other side accepts, sorted by what is looked for. */
+export type Goal = 'any' | 'now' | 'young' | 'ski' | 'shoot' | 'cap' | 'pick';
+export interface Deal { tid: string; mine: string[]; theirs: string[]; us: number; them: number; score: number }
+export function findDeals(g: Game, q: { give?: string[]; want?: string; goal: Goal; sex?: G | 'A' }, next?: { date: string }): Deal[] {
+  const c = ctxOf(g), y = Y(g), season = g.phase === 'season', memo = new Map<string, number>(), pat = new Map(TEAMS.map(t => [t.tid, patience(c, t.tid)])), tv = (a: Athlete, t: string) => { const k = a.id + '|' + t; let v = memo.get(k); if (v === undefined) memo.set(k, (v = tradeValue(g, a, t, pat.get(t)!))); return v; }, pv = (k: string, t: string) => { const m = k + '|' + t; let v = memo.get(m); if (v === undefined) memo.set(m, (v = pickValue(g, pickOf(g, k)!, pat.get(t)!, c))); return v; };
+  const sw = (xs: Athlete[], t: string) => { let r = 0; for (const x of GS) xs.filter(a => a.g === x).map(a => tv(a, t)).sort((a, b) => b - a).forEach((v, i) => { r += v > 0 ? v * (i < START ? 1 : i === START ? 0.55 : i < SQUAD ? 0.35 : 0.15) : v; }); return r; }, base = new Map(TEAMS.map(t => [t.tid, sw(c.sq.get(t.tid)!, t.tid)]));
+  const gain = (t: string, gives: string[], gets: string[]) => { const P = (ks: string[]) => ks.reduce((r, k) => r + (isPick(k) ? pv(k, t) : 0), 0), out = new Set(gives); return sw([...c.sq.get(t)!.filter(a => !out.has(a.id)), ...gets.filter(k => !isPick(k)).map(k => g.athletes[k])], t) - base.get(t)! + P(gets) - P(gives); };
+  const A = (ks: string[]) => ks.filter(k => !isPick(k)).map(k => g.athletes[k]), sum = (ks: string[], f: (a: Athlete) => number) => A(ks).reduce((r, a) => r + f(a), 0), sal = (a: Athlete) => ((a.c?.exp ?? 0) >= y ? a.c!.sal : 0), shot = (a: Athlete) => (shotR(a.prone) + shotR(a.stand)) / 2;
+  const score = (d: { mine: string[]; theirs: string[]; us: number }) => { const f = (h: (a: Athlete) => number) => sum(d.theirs, h) - sum(d.mine, h), P = (ks: string[]) => ks.reduce((r, k) => r + (isPick(k) ? pv(k, g.me) : 0), 0); return q.goal === 'now' ? f(ovr) + d.us * 12 : q.goal === 'young' ? f(a => potential(a, y)) - 0.8 * f(a => ageOf(a, y)) + d.us * 12 : q.goal === 'ski' ? f(skiR) + d.us * 12 : q.goal === 'shoot' ? f(shot) + d.us * 12 : q.goal === 'cap' ? -100 * f(sal) + d.us * 40 : q.goal === 'pick' ? 60 * (P(d.theirs) - P(d.mine)) + d.us * 20 : d.us * 100 + 0.35 * f(ovr); };
+  const right = (d: { mine: string[]; theirs: string[] }) => { const f = (h: (a: Athlete) => number) => sum(d.theirs, h) - sum(d.mine, h); return q.goal === 'now' ? f(ovr) > 0 : q.goal === 'young' ? f(a => ageOf(a, y)) < 0 : q.goal === 'ski' ? f(skiR) > 0 : q.goal === 'shoot' ? f(shot) > 0 : q.goal === 'cap' ? f(sal) < -0.004 : q.goal === 'pick' ? d.theirs.some(isPick) : true; };
+  const out: Deal[] = [], myPicks = picksOf(g, g.me).map(pickKey), add = (tid: string, mine: string[], theirs: string[], them: number) => { const us = gain(g.me, mine, theirs), d = { tid, mine, theirs, us, them, score: 0 }; if ((!q.give?.length && us < (q.want ? -0.3 : -0.02)) || !right(d)) return; d.score = score(d); out.push(d); };
+  const give = q.give ?? [], own = squad(g, g.me).map(a => a.id), sets = give.length ? [give] : q.want ? [...own.map(k => [k]), ...own.flatMap((k, i) => own.slice(i + 1).map(z => [k, z]))] : own.map(k => [k]), who = q.want ? g.athletes[q.want] : undefined;
+  for (const t of TEAMS) { if (t.tid === g.me || (who && who.tid !== t.tid)) continue; const picks = picksOf(g, t.tid).map(pickKey), sq = c.sq.get(t.tid)!;
+    for (const S of sets) { const mineA = A(S); let gets: string[][] = [[]]; for (const a of mineA) gets = gets.flatMap(z => sq.filter(b => !z.includes(b.id) && (season ? b.g === a.g : true)).map(b => [...z, b.id].sort())); gets = [...new Map(gets.map(z => [z.join(), z])).values()]; if (who) gets = gets.filter(z => z.includes(who.id)); if (!season && !who) gets.push([]); if (gets.length > 260) gets = gets.slice(0, 260);
+      for (const G0 of gets) { if (q.sex && q.sex !== 'A' && !A(G0).every(a => a.g === q.sex)) continue; const v = G0.length ? gain(t.tid, G0, S) : -9 + (S.length ? 9 : 0) + gain(t.tid, [], S);
+        if (v >= EDGE) { if (G0.length && !illegal(g, g.me, t.tid, S, G0, next)) add(t.tid, S, G0, v); let best = ''; let bv = 0; for (const k of picks) { const w = v - pv(k, t.tid); if (w >= EDGE && pv(k, g.me) > bv) { bv = pv(k, g.me); best = k; } } if (best && !illegal(g, g.me, t.tid, S, [...G0, best], next)) add(t.tid, S, [...G0, best], v - pv(best, t.tid)); }
+        else if (G0.length && q.goal !== 'pick') { const need = EDGE - v, free = myPicks.filter(k => !S.includes(k)).map(k => [k, pv(k, t.tid), pv(k, g.me)] as const).sort((a, b) => a[2] - b[2]); let sure: readonly [string[], number] | undefined; for (const k of free) if (k[1] >= need) { sure = [[k[0]], k[1]]; break; } if (!sure && who) for (let i = 0; i < free.length && !sure; i++) for (let j = i + 1; j < free.length; j++) if (free[i][1] + free[j][1] >= need) { sure = [[free[i][0], free[j][0]], free[i][1] + free[j][1]]; break; }
+          if (!sure && who) { const ks: string[] = []; let v2 = 0; for (const k of [...free].sort((a, b) => b[1] - a[1]).slice(0, 5)) { ks.push(k[0]); v2 += k[1]; if (v2 >= need) { sure = [ks, v2]; break; } } }
+          if (sure && !illegal(g, g.me, t.tid, [...S, ...sure[0]], G0, next)) add(t.tid, [...S, ...sure[0]], G0, v + sure[1]); } } } }
+  const seen = new Map<string, number>(), lim = who ? 12 : 2; return out.sort((a, b) => b.score - a.score).filter(d => { for (const k of [d.tid, ...(who ? [] : A(d.theirs).map(a => a.id)), ...(give.length || who ? [] : A(d.mine).map(a => 'm' + a.id))]) { const n = seen.get(k) ?? 0; if (n >= (k.startsWith('m') ? 3 : k === d.tid ? lim : 1)) return false; } for (const k of [d.tid, ...A(d.theirs).map(a => a.id), ...A(d.mine).map(a => 'm' + a.id)]) seen.set(k, (seen.get(k) ?? 0) + 1); return true; }).slice(0, 14);
 }
 /** The others watch the free agents during the season as well: a weak spot is filled when somebody clearly better is without a team. */
 export function aiSign(g: Game, rng: Rng) {
