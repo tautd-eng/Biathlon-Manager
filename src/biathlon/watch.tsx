@@ -11,7 +11,7 @@ import { Sound } from './sound';
 import { Voice, lines } from './voice';
 import { World } from './world';
 import { LiveStats } from './stats';
-import { realOf } from './courses';
+import { spotsOf } from './courses';
 import { story } from './coursecard';
 import { View, draw, lookOf, newShot } from './scene';
 import { Emblem, Face, Flag } from './art';
@@ -214,7 +214,7 @@ export function Watch({ r, g, close, live, done }: { r: Done; g: Game; close: ()
   const talk = [...evs.filter(e => e.t <= T && e.t > T - 400 && (mineQ(e.q) || dirQ(e.q) || (ranks.current.get(e.q) ?? 99) < 7)), ...extra.current.filter(e => e.t <= T && e.t > T - 300)].sort((a, b) => a.t - b.t).slice(-6).reverse(), cw = chosen && where(chosen, T, course), A = chosen && ath(chosen, cw!.seg?.leg ?? 99), cn = chosen ? passed(chosen, T) : 0;
   const shots = chosen ? chosen.segs.filter(s => s.k === 'range' && s.t0 <= T && (!rel || s.leg === (cw!.seg?.leg ?? 3))).map(s => { const sh = shotsOf(chosen, s.stage); return sh.split('').map((v, i) => (shotTime(s, i, sh.length) <= T ? v : '-')); }) : [];
   /** The named part of the course in the picture. */
-  const here = () => { const q = shot.current.who[0], z = q && ['group', 'follow'].includes(shot.current.k) ? at(q) : null, p = z?.k === 'ski' && (realOf(r.def.place)?.spots ?? []).find(x => z.u > x[1] - 0.035 && z.u < x[1] + 0.03); return p ? <small className="spot">{p[0]}</small> : null; };
+  const here = () => { const q = shot.current.who[0], z = q && ['group', 'follow'].includes(shot.current.k) ? at(q) : null, p = z?.k === 'ski' && spotsOf(r.def.place, L.lapM).find(x => z.u > x[1] - 0.035 && z.u < x[1] + 0.03); return p ? <small className="spot">{p[0]}</small> : null; };
   /** Single starts: how somebody came into the range against the leader, both timed before their first shot. Minutes and loops from earlier shootings count. */
   const inT = (q: Racer, stage: number) => { const s = q.segs.find(z => z.k === 'range' && z.stage === stage); if (!s || s.t0 > T) return null; const n = passed(q, s.t0); return n ? q.cp[n - 1] + s.t0 - q.at[n - 1] : s.t0 - q.start; };
   const ahead = (stage: number) => { const j = L.checks.findIndex(c => c.shoot === stage), best = j >= 0 ? table(L, j, T)[0] : undefined; if (best) return best; let b: Racer | undefined, t0 = Infinity; for (const q of L.racers) { const z = inT(q, stage); if (z != null && z < t0) { t0 = z; b = q; } } return b; };
@@ -227,6 +227,7 @@ export function Watch({ r, g, close, live, done }: { r: Done; g: Game; close: ()
     const thru = (e: { out: number }) => +(T >= e.out), rest = F ? now.filter(e => !firing.includes(e) && T >= e.s.t1 && (!aside || (T >= e.out && (dirQ(e.q) || tier(e.q, T) < 3)))).sort((a, b) => +dirQ(b.q) - +dirQ(a.q) || tier(a.q, T) - tier(b.q, T) || thru(b) - thru(a) || b.out - a.out) : now.filter(e => !firing.includes(e) && T >= e.s.t1 && (dirQ(e.q) || e.q === chosen || rk(e.q) <= 16)).sort((a, b) => +dirQ(b.q) - +dirQ(a.q) || rk(a.q) - rk(b.q)), xs = [...firing, ...rest.slice(0, Math.max(0, Math.min(big1 ? 7 : 5, Math.floor((space - (W1 >= 620 ? (big1 ? 130 : 100) : 0)) / step1)) - firing.length))].sort((a, b) => (F ? a.s.lap - b.s.lap : 0) || (b.s.lane ?? 0) - (a.s.lane ?? 0)),
       // which shooting it is: always against the clock, where everybody is somewhere else, otherwise only when it is not the same for all
       which = !!F || new Set(xs.map(e => e.s.leg * 10 + e.s.lap)).size > 1;
+    if (W1 < 620 && !gun && (window as any).world?.atHome && xs.length > 2) xs.splice(0, xs.length - 2);   // on a phone the finish has the picture for itself
     if (!xs.length) return null; const n = xs.length, size = n * step1 <= space ? '' : n * step2 <= space ? ' mid' : n * step3 <= space * (big1 ? 0.62 : 1) ? ' tiny' : ' tiny duo';
     const leads = F ? new Map([...new Set(xs.map(e => e.s.stage))].map(k => [k, ahead(k)] as const)) : null, came = (q: Racer, k: number) => { const b = leads?.get(k); if (!b || b === q) return null; const x = inT(q, k), y = inT(b, k); return x == null || y == null ? null : Math.round((x - y) * 10) / 10; };
     return <div className={'shoot' + (F ? ' one' : '') + (which ? ' wh' : '') + (rel ? ' rl' : '') + size + (clk.length ? ' up' : '')}><ol style={size === ' tiny duo' ? { gridTemplateRows: `repeat(${Math.ceil(n / 2)},auto)` } : undefined}>{xs.map(({ q, s, lp, out }, i0) => { const stand = DISC[r.def.d].pos[s.lap] === 'S', next = F && i0 > 0 && xs[i0 - 1].s.lap !== s.lap; const g2 = targets(q, s, T), f = (T - s.t0) / (s.t1 - s.t0), miss = g2.st.filter(z => z === 'miss').length, back = T >= out;

@@ -7,27 +7,32 @@ export const realOf = (place: string): Real | undefined => DATA[place];
 export const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; h = Math.imul(h, 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const sm = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); };
 /** The stadium: nothing but the range straight goes through it. */
+/** The last metres before the stadium run dead straight, the finish straight beside them: every stadium has that. */
+export const runIn = (M: number) => (M < 1300 ? 60 : M < 1800 ? 110 : 160);
 const BOX = { x0: -78, x1: 92, z0: -84, z1: 46 };
-export interface Track { /** every two metres */ X: Float32Array; Z: Float32Array; H: Float32Array; N: number }
+export interface Track { /** every two metres */ X: Float32Array; Z: Float32Array; H: Float32Array; /** the same place on the traced map, as a part of its lap */ U: Float32Array; N: number }
 const cache = new Map<string, Track>();
 /** The lap of a venue with a map, fitted to a lap length: starts at the range exit (45, 0), ends at its entry (−45, 0). */
 export function trackOf(place: string, M: number): Track | null {
   const R = DATA[place]; if (!R) return null; const key = place + Math.round(M), had = cache.get(key); if (had) return had;
-  const K = R.x.length, inside = (x: number, z: number, m = 0) => x > BOX.x0 - m && x < BOX.x1 + m && z > BOX.z0 - m && z < BOX.z1 + m; let s = M / R.len, best: { P: number[][]; L: number } | null = null;
+  const K = R.x.length, RUN = runIn(M), W0 = -45 - RUN - 34, inside = (x: number, z: number, m = 0) => (x > BOX.x0 - m && x < BOX.x1 + m && z > BOX.z0 - m && z < BOX.z1 + m) || (x > W0 - m && x <= BOX.x0 && z > -20 - m && z < 32 + m); let tail = RUN, s = M / R.len, best: { P: number[][]; L: number } | null = null;
   for (let round = 0; round < 5; round++) {
     // the real line outside the stadium, joined to the straight past the range
     const pts = R.x.map((x, i) => [x * s, R.z[i] * s]); let a = 1, b = K - 1; while (a < K / 3 && inside(pts[a][0], pts[a][1], 6)) a++; while (b > (2 * K) / 3 && inside(pts[b][0], pts[b][1], 6)) b--;
-    const u0 = a / K, u1 = b / K, line: number[][] = [[45, 0, 0], [66, 0, 0.004], [88, 0, 0.008]]; for (let i = a; i <= b; i++) line.push([...pts[i], i / K]); line.push([-74, 0, 0.99], [-58, 0, 0.995], [-45, 0, 1]); void u0; void u1;
+    const u0 = a / K, u1 = b / K, line: number[][] = [[45, 0, 0], [66, 0, 0.004], [88, 0, 0.008]]; for (let i = a; i <= b; i++) line.push([...pts[i], i / K]); // a wide bend into the straight, from the side they come from
+    const pb = line.at(-1)!, sg = pb[0] < -78 && pb[1] < 0 ? -1 : 1, RB = 21, cx = -45 - RUN, dx0 = pb[0] - cx, dz0 = pb[1] * sg - RB, D0 = Math.max(RB * 1.01, Math.hypot(dx0, dz0)), th = Math.atan2(dz0, dx0) + Math.acos(RB / D0); let sw = (-Math.PI / 2 - th) % (2 * Math.PI); if (sw < 0) sw += 2 * Math.PI; if (sw > 5.2) sw = 0; tail = RUN + sw * RB; for (let i = 0, k = Math.max(1, Math.round((sw * RB) / 6)); i < k && sw > 0; i++) { const t = th + (sw * i) / k; line.push([cx + RB * Math.cos(t), sg * (RB + RB * Math.sin(t)), 0.98 + (0.005 * i) / k]); }
+    line.push([-45 - RUN, 0, 0.985], [-45 - RUN * 0.7, 0, 0.99], [-74, 0, 0.994], [-58, 0, 0.997], [-45, 0, 1]); void u0; void u1;
     const res = (P: number[][], step: number) => { const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const n = Math.max(20, Math.round(L.at(-1)! / step)), o: number[][] = []; let j = 0; for (let i = 0; i <= n; i++) { const d = (L.at(-1)! * i) / n; while (j < L.length - 2 && L[j + 1] < d) j++; const f = (d - L[j]) / (L[j + 1] - L[j] || 1); o.push([0, 1, 2].map(k => P[j][k] + (P[j + 1][k] - P[j][k]) * f)); } return { o, L: L.at(-1)! }; };
     let P = res(line, 8).o; const home = P.map(p => [...p]);
     for (let it = 0; it < 60; it++) { const n = P.length, F = P.map(() => [0, 0]), cross: number[] = [];
       const seg = (p: number[], q: number[], r: number[], t: number[]) => { const o = (a2: number[], b2: number[], c2: number[]) => (b2[0] - a2[0]) * (c2[1] - a2[1]) - (b2[1] - a2[1]) * (c2[0] - a2[0]); return o(p, q, r) * o(p, q, t) < 0 && o(r, t, p) * o(r, t, q) < 0; };
       for (let i = 0; i < n - 1; i++) for (let j = i + 6; j < n - 1; j++) { const dx = P[i][0] - P[j][0], dz = P[i][1] - P[j][1]; if (dx * dx + dz * dz < 256 && seg(P[i], P[i + 1], P[j], P[j + 1])) cross.push(i, j); }
       const nx = new Uint8Array(n); for (const c of cross) for (let k = Math.max(0, c - 4); k <= Math.min(n - 1, c + 4); k++) nx[k] = 1;
+      { const kp = n - 1 - Math.floor(tail / 8); for (let i = 5; i < kp - 1; i++) { const a = P[i], b = P[i + 1]; if (Math.min(a[1], b[1]) < 6 && Math.max(a[1], b[1]) > 6 && a[0] < -46 && a[0] > W0) for (let k = Math.max(5, i - 5); k <= Math.min(kp - 1, i + 6); k++) F[k][0] -= 9 * (1 - Math.abs(k - i - 0.5) / 8); } }
       for (let i = 0; i < n; i++) for (let j = i + 6; j < n; j++) { const dx = P[i][0] - P[j][0]; if (dx > 18 || dx < -18) continue; const dz = P[i][1] - P[j][1], d2 = dx * dx + dz * dz; if (d2 > 324 || (nx[i] && nx[j])) continue; const d = Math.sqrt(d2) || 0.1, f = ((18 - d) / d) * 0.24; F[i][0] += dx * f; F[i][1] += dz * f; F[j][0] -= dx * f; F[j][1] -= dz * f; }
-      for (let i = 0; i < n; i++) { const [x, z] = P[i]; F[i][0] += (home[i][0] - x) * 0.012; F[i][1] += (home[i][1] - z) * 0.012; if (i > 5 && i < n - 5 && inside(x, z)) { const out = [[BOX.x0 - x, 0], [BOX.x1 - x, 0], [0, BOX.z0 - z], [0, BOX.z1 - z]].sort((p, q) => Math.abs(p[0] + p[1]) - Math.abs(q[0] + q[1]))[0]; F[i][0] += out[0] * 0.4; F[i][1] += out[1] * 0.4; } }
-      for (let i = 4; i < n - 4; i++) { const m = Math.hypot(F[i][0], F[i][1]), k = m > 5 ? 5 / m : 1; P[i][0] += F[i][0] * k; P[i][1] += F[i][1] * k; }
-      for (let q = 0; q < 2; q++) { const O = P.map(p => [p[0], p[1]]); for (let i = 3; i < n - 3; i++) for (const k of [0, 1]) P[i][k] = O[i][k] * 0.6 + (O[i - 1][k] + O[i + 1][k]) * 0.2; } }
+      for (let i = 0; i < n; i++) { const [x, z] = P[i]; F[i][0] += (home[i][0] - x) * 0.012; F[i][1] += (home[i][1] - z) * 0.012; if (i > 5 && i < n - 5 && inside(x, z)) { if (i > n - 4 - tail / 8) continue; const out = (x > BOX.x0 ? [[BOX.x0 - x, 0], [BOX.x1 - x, 0], [0, BOX.z0 - z], [0, BOX.z1 - z]] : [[W0 - x, 0], [0, (z < 6 ? -20 : 32) - z]]).sort((p, q) => Math.abs(p[0] + p[1]) - Math.abs(q[0] + q[1]))[0]; F[i][0] += out[0] * 0.4; F[i][1] += out[1] * 0.4; } }
+      const keep = n - 1 - Math.floor(tail / 8); for (let i = 4; i < keep; i++) { const m = Math.hypot(F[i][0], F[i][1]), k = m > 5 ? 5 / m : 1; P[i][0] += F[i][0] * k; P[i][1] += F[i][1] * k; }
+      for (let q = 0; q < 2; q++) { const O = P.map(p => [p[0], p[1]]); for (let i = 3; i < keep; i++) for (const k of [0, 1]) P[i][k] = O[i][k] * 0.6 + (O[i - 1][k] + O[i + 1][k]) * 0.2; } }
     const { L } = res(P, 8); best = { P, L }; if (Math.abs(L - M) < M * 0.006) break; s *= 1 + ((M - L) / L) * 0.95;
   }
   const { P } = best!, N = Math.round(M / 2), X = new Float32Array(N + 1), Z = new Float32Array(N + 1), U = new Float32Array(N + 1), H = new Float32Array(N + 1), L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
@@ -35,7 +40,7 @@ export function trackOf(place: string, M: number): Track | null {
   const cr = (i: number, f: number, k: number) => { const g = (j: number) => P[Math.max(0, Math.min(P.length - 1, j))][k], a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2); return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))); }; for (let i = 0, j = 0; i <= N; i++) { const d = (L.at(-1)! * i) / N; while (j < L.length - 2 && L[j + 1] < d) j++; const f = (d - L[j]) / (L[j + 1] - L[j] || 1); X[i] = cr(j, f, 0); Z[i] = cr(j, f, 1); U[i] = P[j][2] + (P[Math.min(P.length - 1, j + 1)][2] - P[j][2]) * f; }
   // heights from the profile, level at the range
   const sc = M / R.len, e = R.h[K - 1] - R.h[0], hh = (u: number) => { const p = Math.max(0, Math.min(0.99999, u)) * K, i = Math.floor(p), f = p - i, a = R.h[i], b = i + 1 < K ? R.h[i + 1] : R.h[K - 1]; return (a + (b - a) * f - R.h[0] - e * sm((u - 0.8) / 0.2)) * sc; };
-  for (let i = 0; i <= N; i++) { const m = i * 2, lev = sm((m - 42) / Math.min(110, 0.07 * M)) * sm((M - m - 48) / Math.min(120, 0.07 * M)); H[i] = hh(U[i]) * lev; }
+  for (let i = 0; i <= N; i++) { const m = i * 2, lev = sm((m - 42) / Math.min(110, 0.07 * M)) * sm((M - m - RUN * 0.8) / Math.min(120, 0.07 * M)); H[i] = hh(U[i]) * lev; }
   const blur = (n: number) => { for (let q = 0; q < n; q++) { const O = Float32Array.from(H); for (let i = 3; i < N - 3; i++) H[i] = (O[i - 3] + O[i - 2] + O[i - 1] + O[i] + O[i + 1] + O[i + 2] + O[i + 3]) / 7; } }; blur(5);
   // where two ways cross they meet at one height, side by side they cannot lie far above each other; both are led there gently
   const lift = (at: number, d: number, w: number) => { for (let k = Math.max(0, at - w); k <= Math.min(N, at + w); k++) { const c = Math.cos(((k - at) / w) * 1.5708); H[k] += d * c * c; } };
@@ -44,9 +49,11 @@ export function trackOf(place: string, M: number): Track | null {
   for (let it = 0; it < 10; it++) { for (const [i, j] of cross) { const dh = H[i] - H[j]; lift(i, -dh / 2, 48); lift(j, dh / 2, 48); } for (const [i, j, d] of near) { const lim = 0.34 * Math.max(0, d - 6), dh = H[i] - H[j]; if (Math.abs(dh) <= lim) continue; const c = (dh - Math.sign(dh) * lim) * 0.12; lift(i, -c, 14); lift(j, c, 14); } blur(1); }
   for (let it = 0; it < 60; it++) for (let i = 1; i <= N; i++) { const d = H[i] - H[i - 1], x = Math.abs(d) - 0.4; if (x > 0) { const c = (Math.sign(d) * x) / 2; H[i] -= c; H[i - 1] += c; } }
   blur(2);
-  for (let i = 0; i <= N; i++) { const m = i * 2; H[i] *= sm((m - 40) / 30) * sm((M - m - 46) / 30); }
-  const t = { X, Z, H, N }; cache.set(key, t); return t;
+  for (let i = 0; i <= N; i++) { const m = i * 2; H[i] *= sm((m - 40) / 30) * sm((M - m - RUN * 0.75) / 40); }
+  const t = { X, Z, H, U, N }; cache.set(key, t); return t;
 }
+/** The named places of a venue, as parts of a lap of this length. */
+export function spotsOf(place: string, M: number): [string, number][] { const s = DATA[place]?.spots, t = s && trackOf(place, M); return !s || !t ? [] : s.map(([n, u]) => { let i = 0; while (i < t.N && t.U[i] < u) i++; return [n, i / t.N]; }); }
 export interface Info { real: boolean; len: number; /** height difference, total and biggest climb of the traced lap */ hd: number; tc: number; mc: number; /** the hardest hundred metres */ steep: number; turns: number; low: number; high: number }
 const infos = new Map<string, Info>();
 /** What the organisers' map says; for venues without one, numbers of an average World Cup lap. */

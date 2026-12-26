@@ -1,7 +1,7 @@
 // The course of the next race: map, profile, what it asks for, and whom of my team it suits. And the story of a finished race.
 import { Athlete } from './model';
 import { DISC, fmt } from './race';
-import { demands, infoOf, realOf } from './courses';
+import { demands, infoOf, realOf, runIn, spotsOf, trackOf } from './courses';
 import { courseOf } from './timeline';
 import { traits } from './traits';
 import { Done, Game, nextMain, name } from './game';
@@ -11,14 +11,17 @@ import { mineNext } from './tactics';
 export const suits = (g: Game, a: Athlete, place: string) => { const [c, d] = demands(place), z = traits(a, g.season); return -0.0028 * (z.cl * c + z.dn * d); };
 void Seg;
 const slope = (s: number) => (s > 0.05 ? '#ff6b57' : s < -0.05 ? '#59b4ff' : '#e8eef5');
-export function CourseMap({ place, w = 360, h = 230 }: { place: string; w?: number; h?: number }) {
-  const R = realOf(place); if (!R) return null; const big = w > 200, x0 = Math.min(...R.x), x1 = Math.max(...R.x), z0 = Math.min(...R.z), z1 = Math.max(...R.z), m = big ? 52 : 24, k = Math.min((w - m) / (x1 - x0), (h - m) / (z1 - z0)), p = (i: number) => [w / 2 + (R.x[i] - (x0 + x1) / 2) * k, h / 2 + (R.z[i] - (z0 + z1) / 2) * k], n = R.x.length, hm = Math.min(...R.h), hr = Math.max(...R.h) - hm;
-  const all = R.x.map((_, i) => `${i ? 'L' : 'M'}${p(i).map(v => v.toFixed(1)).join(' ')}`).join(' ') + ' Z', th = big ? 3.4 : 2.4, at = p(0), top = p(R.h.indexOf(Math.max(...R.h)));
+export function CourseMap({ place, km = 3.3, w = 360, h = 230 }: { place: string; km?: number; w?: number; h?: number }) {
+  const T = trackOf(place, km * 1000); if (!T) return null; const big = w > 200, st = Math.max(1, Math.round(T.N / 170)), I = Array.from({ length: Math.floor(T.N / st) + 1 }, (_, i) => Math.min(T.N, i * st)); if (I.at(-1) !== T.N) I.push(T.N);
+  const xs = I.map(i => T.X[i]), zs = I.map(i => T.Z[i]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs, -62), z1 = Math.max(...zs), m = big ? 52 : 24, k = Math.min((w - m) / (x1 - x0), (h - m) / (z1 - z0)), pt = (x: number, z: number) => [w / 2 + (x - (x0 + x1) / 2) * k, h / 2 + (z - (z0 + z1) / 2) * k], p = (i: number) => pt(T.X[i], T.Z[i]), hs = I.map(i => T.H[i]), hm = Math.min(...hs), hr = Math.max(1, Math.max(...hs) - hm), info = infoOf(place);
+  const all = I.map((i, j) => `${j ? 'L' : 'M'}${p(i).map(v => v.toFixed(1)).join(' ')}`).join(' ') + ' Z', th = big ? 3.4 : 2.4, top = p(I[hs.indexOf(Math.max(...hs))]), run = runIn(km * 1000), off = Math.max(12, (big ? 7 : 5) / k), a0 = pt(-45 - run + 46, off), a1 = pt(-45, off), join = pt(-45 - run, 0);
   return <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Map of the course in ${place}`}>{big && <g fill="none" strokeLinejoin="round" strokeLinecap="round">{[64, 48, 33, 19].map((r, i) => <path key={r} d={all} stroke={['#16283b', '#1a3046', '#1f3952', '#25435f'][i]} strokeWidth={r} />)}</g>}<path d={all} fill="none" stroke="#050a11" strokeWidth={th + 4} strokeLinejoin="round" opacity=".7" />
-    {R.x.map((_, i) => { const a = p(i), b = p((i + 1) % n); return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={slope((R.h[(i + 1) % n] - R.h[i]) / (R.len / n))} strokeWidth={th + (1.6 * (R.h[i] - hm)) / hr} strokeLinecap="round" />; })}
-    <g transform={`translate(${at[0]} ${at[1] - 32 * k})`}><rect x={-45 * k} y={-28 * k} width={90 * k} height={56 * k} rx="2.5" fill="#f0b429" />{big && [0, 1, 2, 3, 4].map(i => <circle key={i} cx={(i - 2) * 16 * k} r={6 * k} fill="#14100a" />)}</g>
-    {big && <><circle cx={top[0]} cy={top[1]} r="4" fill="#fff" stroke="#0a111b" strokeWidth="2" /><text x={top[0] + (top[0] > w * 0.62 ? -9 : 9)} y={top[1] - 8} textAnchor={top[0] > w * 0.62 ? 'end' : 'start'} fontSize="12" fill="#e8eef5" stroke="#0a111b" strokeWidth="3" paintOrder="stroke">Top, +{Math.round(hr)} m</text></>}
-    {(R.spots ?? []).map(([s, u]) => { const q = p(Math.round(u * n) % n), left = q[0] > w * 0.62; return <text key={s} x={q[0] + (left ? -8 : 8)} y={q[1] - 6} textAnchor={left ? 'end' : 'start'} fontSize="12" fill="#ffe3a0" stroke="#0a111b" strokeWidth="3" paintOrder="stroke">{s}</text>; })}</svg>;
+    {I.slice(1).map((i, j) => { const o = I[j], a = p(o), b = p(i); return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={slope((T.H[i] - T.H[o]) / ((i - o) * 2))} strokeWidth={th + (1.6 * (T.H[o] - hm)) / hr} strokeLinecap="round" />; })}<path d={`M${pt(-45, 0).join(' ')} L${pt(45, 0).join(' ')}`} stroke="#e8eef5" strokeWidth={th} />
+    <path d={`M${join.join(' ')} L${a0.join(' ')} L${a1.join(' ')}`} fill="none" stroke="#0a111b" strokeWidth={th + 4} strokeLinejoin="round" /><path d={`M${join.join(' ')} L${a0.join(' ')} L${a1.join(' ')}`} fill="none" stroke="#ff4d5e" strokeWidth={th + 0.6} strokeLinejoin="round" /><path d={`M${a1[0]} ${a1[1] - 5} v10`} stroke="#fff" strokeWidth="2.4" />
+    {big && <text x={join[0] - 6} y={join[1] + 4} textAnchor="end" fontSize="12" fontWeight="700" fill="#ff9aa4" stroke="#0a111b" strokeWidth="3" paintOrder="stroke">Finish</text>}
+    <g transform={`translate(${pt(0, -34).join(' ')})`}><rect x={-45 * k} y={-28 * k} width={90 * k} height={56 * k} rx="2.5" fill="#f0b429" />{big && [0, 1, 2, 3, 4].map(i => <circle key={i} cx={(i - 2) * 16 * k} r={6 * k} fill="#14100a" />)}</g>
+    {big && <><circle cx={top[0]} cy={top[1]} r="4" fill="#fff" stroke="#0a111b" strokeWidth="2" /><text x={top[0] + (top[0] > w * 0.62 ? -9 : 9)} y={top[1] - 8} textAnchor={top[0] > w * 0.62 ? 'end' : 'start'} fontSize="12" fill="#e8eef5" stroke="#0a111b" strokeWidth="3" paintOrder="stroke">Top, +{Math.round(info.hd)} m</text></>}
+    {spotsOf(place, km * 1000).map(([s, u]) => { const q = p(Math.round(u * T.N)), left = q[0] > w * 0.62; return <text key={s} x={q[0] + (left ? -8 : 8)} y={q[1] - 6} textAnchor={left ? 'end' : 'start'} fontSize="12" fill="#ffe3a0" stroke="#0a111b" strokeWidth="3" paintOrder="stroke">{s}</text>; })}</svg>;
 }
 export function Profile({ place, km = 3.3, w = 640, h = 150 }: { place: string; km?: number; w?: number; h?: number }) {
   const R = realOf(place), c = courseOf(place, km * 1000), N = 160, ax = h > 100 ? 18 : 0, raw = Array.from({ length: N + 1 }, (_, i) => (R ? R.h[Math.min(R.h.length - 1, Math.floor((i / N) * R.h.length))] : c.h(i / N))), ys = raw.map((_, i) => { let s = 0, m = 0; for (let j = -2; j <= 2; j++) if (raw[i + j] != null) { s += raw[i + j]; m++; } return s / m; }), lo = Math.min(...ys), hi = Math.max(...ys), X = (i: number) => (i / N) * w, Y = (y: number) => h - ax - 8 - ((y - lo) / Math.max(20, hi - lo)) * (h - ax - 32), id = 'pf' + place.replace(/\W/g, '') + h;
@@ -30,9 +33,9 @@ export function Profile({ place, km = 3.3, w = 640, h = 150 }: { place: string; 
 export function CourseCard({ g, open }: { g: Game; open: Open }) {
   const d = nextMain(g); if (!d) return null; const i = infoOf(d.place), [c, t] = demands(d.place), D = DISC[d.d], km = D.km[d.g === 'M' ? 'M' : 'W'] / (D.pos.length + 1), word = (x: number, a: string, b: string, m: string) => (x > 0.5 ? a : x < -0.5 ? b : m);
   const xs = mineNext(g).map(a => [a, suits(g, a, d.place)] as const).sort((p, q) => p[1] - q[1]);
-  return <section><h2>The course in {d.place}</h2><div className="course">{i.real && <CourseMap place={d.place} />}<div><Profile place={d.place} km={km} />
+  return <section><h2>The course in {d.place}</h2><div className="course">{i.real && <CourseMap place={d.place} km={km} />}<div><Profile place={d.place} km={km} />
     <p className="cs">{i.real ? <><span><b>{Math.round(i.hd)} m</b> height difference</span><span><b>{Math.round(i.tc)} m</b> of climbing in {(i.len / 1000).toFixed(1)} km</span><span><b>{Math.round(i.mc)} m</b> longest climb</span><span><b>{Math.round(i.steep * 100)}%</b> steepest 100 m</span></> : <span>No map of this venue: an invented course with the climbs of an average one.</span>}</p>
-    <p>{word(c, 'A course for climbers', 'Easier climbs than usual', 'Climbs like most others')}, {word(t, 'with fast descents and many corners', 'with simple descents', 'with ordinary descents')}. {i.real && <span className="dim">Red is uphill, blue is downhill.</span>}</p>
+    <p>{word(c, 'A course for climbers', 'Easier climbs than usual', 'Climbs like most others')}, {word(t, 'with fast descents and many corners', 'with simple descents', 'with ordinary descents')}. {i.real && <span className="dim">Red is uphill, blue is downhill. The bright red line is the finish straight.</span>}</p>
     {xs.length > 0 && <p className="fit">{xs.map(([a, s]) => <button key={a.id} className="lnk" onClick={() => open(a)}>{name(a)} <b className={s < -0.0008 ? 'up' : s > 0.0008 ? 'ill' : ''}>{s < 0 ? '−' : '+'}{Math.abs(s * km * (D.pos.length + 1) * (a.g === 'M' ? 135.5 : 154.8)).toFixed(1)} s</b></button>)}<span className="dim">What this course gives or takes compared with an average one.</span></p>}</div></div></section>;
 }
 /** Three or four sentences on how the race was decided. */
