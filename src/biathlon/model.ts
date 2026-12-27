@@ -21,7 +21,7 @@ export interface Athlete {
   starts: number;         // races this season
   wave?: number;  // good and bad weeks: comes and goes over a month or so
   form?: number;          // today's shape from training (share of the course time, minus = faster)
-  fit?: number; fat?: number; worn?: number;   // training state: fitness and fatigue (staff.ts)
+  fit?: number; fat?: number; worn?: number; used?: number;   // training state: fitness and fatigue (staff.ts)
   car: Career[];
   c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
   /** seasons in which the fans voted him into the World Team Challenge */ stars?: number[];
@@ -60,10 +60,12 @@ export const REAL = {
 export const sigm = (x: number) => 1 / (1 + Math.exp(-x));
 export const logit = (p: number) => Math.log(p / (1 - p));
 export const hitP = (a: Skill, stand: boolean, wind = 0, calm = 0) => Math.min(0.99, sigm(logit(stand ? REAL.hit.stand : REAL.hit.prone) + (stand ? a.stand : a.prone) - wind + calm));
+/** What one step (a standard deviation) of a finer skill is worth, as a share of the time on the course: measured over whole seasons, in points, and turned back into seconds. Health brings races, not seconds. */
+export const WORTH: Record<string, number> = { cl: 0.0028, dn: 0.0028, en: 0.002, fi: 0.0018, wi: 0.0016, co: 0.0014, ne: 0.0006 };
 /** Seconds lost in a sprint against an average top-30 skier with average World Cup shooting: the value of an athlete. */
 export function lost(a: Skill & { g: G; up?: Athlete['up'] }) {
-  const km = a.g === 'M' ? 10 : 7.5, u = a.up;   // what he has learnt of climbing, technique, endurance and the last lap makes him faster, so it counts here too
-  return (a.ski - (u ? 0.0028 * ((u.dn ?? 0) + (u.cl ?? 0)) + 0.002 * (u.en ?? 0) + 0.0011 * (u.fi ?? 0) : 0)) * km * REAL.perKm[a.g] + a.range * 2 * REAL.range[a.g] + REAL.loop[a.g] * 5 * (REAL.hit.prone + REAL.hit.stand - hitP(a, false) - hitP(a, true));
+  const km = a.g === 'M' ? 10 : 7.5, u = a.up;   // what he has learnt brings better results, so it counts here too
+  return (a.ski - (u ? Object.keys(WORTH).reduce((s, k) => s + WORTH[k] * (u[k] ?? 0), 0) : 0)) * km * REAL.perKm[a.g] + a.range * 2 * REAL.range[a.g] + REAL.loop[a.g] * 5 * (REAL.hit.prone + REAL.hit.stand - hitP(a, false) - hitP(a, true));
 }
 const line = (T: [number, number][], x: number) => { let i = 0; while (i < T.length - 2 && x > T[i + 1][0]) i++; const [a, b] = [T[i], T[i + 1]]; return Math.max(35, Math.min(99, Math.round(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])))); };
 export const ovr = (a: Skill & { g: G; up?: Athlete['up'] }) => line([[-34, 98], [0, 91], [42, 82], [88, 74], [160, 62]], lost(a));

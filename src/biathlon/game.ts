@@ -24,7 +24,7 @@ export interface Game {
   /** Teams with a name and colours of their own, by id. */
   own?: Record<string, Brand>; nm?: 2; /** nobody falls ill or gets hurt */ fit?: 1;
   /** shared league: the race before which somebody fell ill on arrival; the draft has been started */ sick?: string; open?: boolean;
-  /** the other managers of a shared league; auto: the computer runs my team for now */ mates?: Record<string, Slice>; auto?: boolean;
+  /** the other managers of a shared league; auto: the computer runs my team for now */ mates?: Record<string, Slice>; auto?: boolean; /** the season in which I joined this league */ since?: number;
   v: 3; season: number; phase: Phase; me: string; rng: [number, number, number, number]; athletes: Record<string, Athlete>;
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number>; t?: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];
@@ -70,7 +70,8 @@ export function newGame(all: Athlete[], me: string, seed: number, fantasy = fals
     if (fantasy) { g.phase = 'fantasy'; const N = order.length; g.draft = Array.from({ length: N * SQUAD * 2 }, (_, i) => { const r = Math.floor(i / N), t = order[r % 2 ? N - 1 - (i % N) : i % N]; return { n: i + 1, round: r + 1, tid: t, orig: t }; }); return; }
     for (const x of GS) {
       const pool = live(g).filter(a => a.g === x).sort((a, b) => value(a, g.season, 'x') - value(b, g.season, 'x')), size = (t: string) => pool.filter(a => a.tid === t).length;
-      for (const a of pool) if (a.redBull && size('RBL') < SQUAD) a.tid = 'RBL';
+      // whoever wears its helmet in reality races for Red Bull, but as one of its picks: the best one, and then nobody who would be a gift
+      for (const a of pool) if (a.redBull && size('RBL') < SQUAD && pool.indexOf(a) >= (size('RBL') ? size('RBL') * TEAMS.length : 5)) a.tid = 'RBL';
       const o = x === 'M' ? order : [...order].reverse();
       for (let r = 0; r < SQUAD; r++) for (const t of r % 2 ? [...o].reverse() : o) if (size(t) <= r) pool.find(a => !a.tid)!.tid = t;
     }
@@ -99,7 +100,7 @@ function newEvent(g: Game, def: RaceDef, rng: Rng) {
   train(g, def.ev, rng);
   const fell: [Athlete, string, number][] = [];
   for (const id of Object.keys(g.out)) if (--g.out[id] <= 0) { delete g.out[id]; delete g.hurt[id]; }
-  if (!g.fit) for (const a of live(g)) if (a.tid && !g.out[a.id] && rng.chance(0.035 * strain(a) * Math.exp(-0.3 * traits(a, g.season).bo - 0.03))) {
+  if (!g.fit) for (const a of live(g)) if (a.tid && !g.out[a.id] && rng.chance(0.035 * strain(a) * Math.exp(-0.42 * traits(a, g.season).bo - 0.06))) {
     const inj = rng.chance(0.25), what = inj ? rng.pick(['a back injury', 'a knee injury', 'a shoulder injury', 'a broken hand', 'an ankle injury']) : rng.pick(['a cold', 'the flu', 'a stomach bug']), n = (g.out[a.id] = inj ? 2 + rng.int(6) : 1);
     g.hurt[a.id] = what; fell.push([a, what, n]);
   }
@@ -113,7 +114,7 @@ const best = (xs: Athlete[]) => [...xs].sort((a, b) => lost(a) - lost(b));
 export function side(xs: Athlete[], d: Disc, g: G | 'X', order?: string[]): Athlete[] | null {
   if (order?.length === 4) { const q = order.map(id => xs.find(a => a.id === id)), want = g === 'X' ? (pairs(d) ? 'WMWM' : 'WWMM') : g.repeat(4); if (q.every((a, i) => a && a.g === want[i]) && new Set(order).size === (pairs(d) ? 2 : 4)) return q as Athlete[]; }
   const m = best(xs.filter(a => a.g === 'M')), w = best(xs.filter(a => a.g === 'W'));
-  if (g !== 'X') { const q = (g === 'M' ? m : w).slice(0, 4); return q.length === 4 ? [q[2], q[1], q[3], q[0]] : null; }
+  if (g !== 'X') { const q = (g === 'M' ? m : w).slice(0, 4); return q.length === 4 ? [q[3], q[1], q[2], q[0]] : null; }
   if (pairs(d)) { const a = w[2] ?? w[0], b = m[2] ?? m[0]; return a && b ? [a, b, a, b] : null; }   // the stars run the mixed relay the same day
   return m.length > 1 && w.length > 1 ? [w[1], w[0], m[1], m[0]] : null;
 }
@@ -190,7 +191,7 @@ export function runNext(g: Game): Done | null {
   return withRng(g, rng => {
     if (!begun(g, def)) { newEvent(g, def, rng); g.at = atOf(g, def); }
     // the others shoot the way that suits them best in this kind of race, most of the time
-    if (def.lvl !== 'IBU') for (const a of live(g)) if (!human(g, a.tid)) { const h = hash(`${a.id}${g.season}${def.n}tempo`), t = h < 0.55 ? (['S', 'N', 'F'] as const).reduce((p, q) => (stageCost(a, def.d, q) < stageCost(a, def.d, p) ? q : p)) : 'N'; if (t === 'N') delete a.tac; else a.tac = t; }
+    if (def.lvl !== 'IBU') for (const a of live(g)) if (!human(g, a.tid)) { const h = hash(`${a.id}${g.season}${def.n}tempo`), t = h < 0.75 ? (['S', 'N', 'F'] as const).reduce((p, q) => (stageCost(a, def.d, q) < stageCost(a, def.d, p) ? q : p)) : 'N'; if (t === 'N') delete a.tac; else a.tac = t; }
     for (const m of people(g)) for (const a of squad(g, m)) { const t = g.tacs?.[def.d + a.id]; if (t) a.tac = t; else delete a.tac; }
     const cond = weather(rng); if (show) { cond.wind *= 0.12; cond.pace = 1; } const venue = { place: def.place, nat: def.nat, season: g.season, big: major(def) }; let rows: Row[];
     const es = show ? [] : entries(g, def), top = show || def.lvl === 'IBU' ? undefined : odds(g, def, es).slice(0, 5).map(o => [o.id, Math.round(o.win * 100)] as [string, number]);

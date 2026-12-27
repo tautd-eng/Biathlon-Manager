@@ -1,6 +1,6 @@
 // Several managers in one league. Everything that belongs to one manager only (offers to him, his relay order, his shortlist) stands in `g` for the one who looks at it, and in g.mates for the others.
 import type { Game } from './game';
-const PRIV = ['offers', 'order', 'log', 'sheets', 'block', 'board', 'auto'] as const;
+const PRIV = ['offers', 'order', 'log', 'sheets', 'block', 'board', 'auto', 'since'] as const;
 export type Slice = Partial<Pick<Game, (typeof PRIV)[number]>>;
 /** Is this team run by a person? */
 export const human = (g: Game, tid: string | null | undefined): tid is string => !!tid && (tid === g.me || !!g.mates?.[tid]);
@@ -19,4 +19,4 @@ export function as<T>(g: Game, tid: string, f: () => T): T { const me = g.me; if
 export const everybody = (g: Game, f: (tid: string) => void) => { for (const t of g.mates ? people(g) : [g.me]) as(g, t, () => f(t)); };
 /** Offers of computer teams end with the event; those of another person stay until they are answered. */
 export const clearOffers = (g: Game) => everybody(g, () => { g.offers = g.offers.filter(o => o.hu); });
-export function addMate(g: Game, tid: string) { if (!human(g, tid)) g.mates = { ...g.mates, [tid]: { offers: [], log: [] } }; }
+export function addMate(g: Game, tid: string) { if (!human(g, tid)) g.mates = { ...g.mates, [tid]: { offers: [], log: [], since: g.season } }; }

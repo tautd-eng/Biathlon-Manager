@@ -8,7 +8,7 @@ import { Done, Game, nextMain, name } from './game';
 import { Open, Rich, Seg, TD } from './ui';
 import { mineNext } from './tactics';
 /** Share of the course time a course gives (minus) or takes from an athlete. */
-export const suits = (g: Game, a: Athlete, place: string) => { const [c, d] = beside(place), z = traits(a, g.season); return -0.0028 * (z.cl * c + z.dn * d); };
+export const suits = (g: Game, a: Athlete, place: string) => { const [c, d] = beside(place, g.season), z = traits(a, g.season); return -0.0028 * (z.cl * c + z.dn * d); };
 void Seg;
 const slope = (s: number) => (s > 0.05 ? '#ff6b57' : s < -0.05 ? '#59b4ff' : '#e8eef5');
 export function CourseMap({ place, km = 3.3, w = 360, h = 230 }: { place: string; km?: number; w?: number; h?: number }) {

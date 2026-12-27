@@ -1,6 +1,7 @@
 // Real courses: shape and height profile traced from the organisers' maps of the 3.0–3.4 km loops (prep/courses/trace.py).
 // Shorter and longer laps use the same loop, shortened or stretched. Venues without a map keep an invented course.
 import raw from '../../data/courses.json';
+import { calendar } from './calendar';
 export interface Real { len: number; x: number[]; z: number[]; h: number[]; /** named places: [name, part of the lap] */ spots?: [string, number][] }
 const DATA = raw as unknown as Record<string, Real>;
 export const realOf = (place: string): Real | undefined => DATA[place];
@@ -81,5 +82,8 @@ export function infoOf(place: string): Info {
 }
 /** How much more than usual a course asks of climbers (first) and of those who are quick downhill and in the corners (second); about −1.5…1.5. */
 /** The same against the average course of the calendar: what a climber gains here he gives back elsewhere, so that the overall rating holds over a season. */
-export const beside = (place: string): [number, number] => { const [c, d] = demands(place); return [c - 0.587, d - 0.543]; };
+export const beside = (place: string, season: number): [number, number] => { const [c, d] = demands(place), [c0, d0] = usual(season); return [c - c0, d - d0]; };
+const USUAL = new Map<number, [number, number]>();
+/** The average course of a World Cup winter: only against it can a course be hilly or flat, so that no skill is a burden over a whole season. */
+function usual(season: number): [number, number] { let v = USUAL.get(season); if (!v) { const xs = calendar(season).filter(d => d.lvl === 'WC').map(d => demands(d.place)); USUAL.set(season, (v = [0, 1].map(k => xs.reduce((s, x) => s + x[k], 0) / xs.length) as [number, number])); } return v; }
 export function demands(place: string): [number, number] { const i = infoOf(place), c = (x: number) => Math.max(-1.6, Math.min(1.6, x)); return [c(((i.tc / i.len) * 1000 - 29) / 6 * 0.6 + (i.steep - 0.12) / 0.03 * 0.5 + (i.mc - 26) / 10 * 0.3), c((i.turns - 0.75) / 0.3)]; }

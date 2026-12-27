@@ -3,7 +3,7 @@
 import { human } from './mates';
 import { calendar } from './calendar';
 import { preview } from './league';
-import { Athlete, Focus, type Legend, REAL, Rng, ageOf, hitP, widen } from './model';
+import { Athlete, Focus, type Legend, REAL, WORTH, Rng, ageOf, hitP, widen } from './model';
 import { TK, traits } from './traits';
 import { backfill, cal, firstClass, hash, live, renamed, tell, withRng } from './game';
 import type { Game } from './game';
@@ -52,7 +52,8 @@ export function weeksOf(g: Game): Week[] {
   const out: Week[] = []; for (const d of cal(g)) if (d.lvl !== 'IBU' && d.lvl !== 'STAR' && out.at(-1)?.ev !== d.ev) out.push({ ev: d.ev, place: d.place, nat: d.nat, lvl: d.lvl, date: d.date, weeks: 0 });
   out.forEach((w, i) => { w.weeks = i ? Math.max(1, Math.round((+new Date(w.date) - +new Date(out[i - 1].date)) / 6048e5)) : 4; }); return out;
 }
-const step = (s: { fit: number; fat: number; worn?: number }, l: Load, weeks: number) => { s.worn = 0; for (let i = 0; i < weeks; i++) { const x = l !== 'P' ? LOAD[l] : i === weeks - 1 ? LOAD.L : LOAD.H; s.fit = s.fit * KEEP + x; s.fat = s.fat * STAY + TIRE * x * x; s.worn = Math.max(s.worn, s.fat); } };
+/** used: the hard weeks of this winter. A body answers best to the first block; every further one brings less. */
+const step = (s: { fit: number; fat: number; worn?: number; used?: number }, l: Load, weeks: number) => { s.worn = 0; for (let i = 0; i < weeks; i++) { const x = l !== 'P' ? LOAD[l] : i === weeks - 1 ? LOAD.L : LOAD.H, u = s.used ?? 0; if (x > 1) s.used = u + 1; s.fit = s.fit * KEEP + (x > 1 ? 1 + (x - 1) / (1 + 0.2 * u) : x); s.fat = s.fat * STAY + TIRE * x * x; s.worn = Math.max(s.worn, s.fat); } };
 /** Share of the course time: a hard week before a race costs about half a percent, a peak gives as much. */
 const effect = (s: { fit: number; fat: number }) => -(s.fit - s.fat - BASE) * 0.0058;
 export const PRESETS: [string, string][] = [['steady', 'Steady'], ['breaks', 'Build in the breaks'], ['big', 'Peak for the championships'], ['end', 'Peak for the last weeks']];
@@ -66,7 +67,7 @@ export function forecast(g: Game, plan: string) { const s = { fit: FIT0, fat: FA
 /** Called when an event begins: the training of the weeks before it. */
 export function train(g: Game, ev: string, rng: Rng) {
   const w = weeksOf(g), i = w.findIndex(x => x.ev === ev); if (i < 0) return; const plans = new Map(TEAMS.map(t => [t.tid, planOf(g, t.tid)]));
-  for (const a of live(g)) { a.wave = i && a.wave != null ? REAL.waveKeep * a.wave + Math.sqrt(1 - REAL.waveKeep ** 2) * REAL.waveSd * rng.normal() : REAL.waveSd * rng.normal(); if (!a.tid) { a.form = a.wave; continue; } const s = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0 }; step(s, plans.get(a.tid)![i] as Load, w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.worn = (s as { worn?: number }).worn; a.form = effect(s) + a.wave; work(g, a, w[i].weeks); }
+  for (const a of live(g)) { a.wave = i && a.wave != null ? REAL.waveKeep * a.wave + Math.sqrt(1 - REAL.waveKeep ** 2) * REAL.waveSd * rng.normal() : REAL.waveSd * rng.normal(); if (!a.tid) { a.form = a.wave; continue; } const s: { fit: number; fat: number; worn?: number; used?: number } = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0, used: a.used }; step(s, plans.get(a.tid)![i] as Load, w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.worn = s.worn; a.used = s.used; a.form = effect(s) + a.wave; work(g, a, w[i].weeks); }
 }
 /** Besides the plan of the team everybody works on one thing of his own. */
 export const FOCUS: [Focus, string][] = [['ski', 'Speed'], ['prone', 'Prone'], ['stand', 'Standing'], ['range', 'Range speed'], ['cl', 'Climbing'], ['dn', 'Downhill and corners'], ['en', 'Endurance'], ['fi', 'Last lap'], ['ne', 'Nerves'], ['wi', 'Shooting in the wind'], ['co', 'Consistency'], ['bo', 'Health']];
@@ -80,9 +81,11 @@ export function gainOf(a: Athlete, k: 'ski' | 'range' | 'prone' | 'stand', age: 
 export function worthOf(g: Game, a: Athlete, f: Focus): number | null {
   const age = ageOf(a, g.season), km = a.g === 'M' ? 10 : 7.5, way = km * REAL.perKm[a.g];
   if (f === 'ski') return -gainOf(a, f, age) * way; if (f === 'range') return -gainOf(a, f, age) * 2 * REAL.range[a.g]; if (f === 'prone' || f === 'stand') return 5 * REAL.loop[a.g] * (hitP({ ...a, [f]: a[f] + gainOf(a, f, age) }, f === 'stand') - hitP(a, f === 'stand'));
-  if (f !== 'dn' && f !== 'cl' && f !== 'en' && f !== 'fi') return null; const s = Math.min(1.5 - (a.up?.[f] ?? 0), stepOf(g, a, f)); return s * way * { dn: 0.0028, cl: 0.0028, en: 0.002, fi: 0.0014 }[f];
+  if (!WORTH[f]) return null; const s = Math.min(1.5 - (a.up?.[f] ?? 0), stepOf(g, a, f)); return s * way * WORTH[f];
 }
-const stepOf = (g: Game, a: Athlete, f: Focus) => { const age = ageOf(a, g.season); return (f === 'cl' ? 0.32 : 0.42) * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35) * (1 + 0.12 * ((f === 'ne' || f === 'wi' ? starsOf(g, a.tid, 'shoot') : starsOf(g, a.tid, 'ski')) - 2.6)); };
+/** How far a year of work goes: the less a step of a skill is worth, the quicker it is learnt, so that nothing is a waste of a winter. */
+const PACE: Partial<Record<Focus, number>> = { cl: 0.42, dn: 0.42, en: 0.52, fi: 0.55, wi: 0.62, co: 0.65, ne: 0.9, bo: 0.75 };
+const stepOf = (g: Game, a: Athlete, f: Focus) => { const age = ageOf(a, g.season); return (PACE[f] ?? 0.42) * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35) * (1 + 0.12 * ((f === 'ne' || f === 'wi' ? starsOf(g, a.tid, 'shoot') : starsOf(g, a.tid, 'ski')) - 2.6)); };
 export function focusOf(g: Game, a: Athlete): Focus {
   if (a.foc) return a.foc; if (ageOf(a, g.season) <= 24) return (['ski', 'prone', 'stand', 'range'] as Focus[]).map(k => [k, worthOf(g, a, k)!] as const).sort((x, y) => y[1] - x[1])[0][0];
   const t = traits(a, g.season); return (['cl', 'dn', 'en', 'co', 'wi', 'fi'] as TK[]).sort((x, y) => t[x] - t[y])[0] as Focus;
@@ -94,7 +97,7 @@ function work(g: Game, a: Athlete, weeks: number) {
 }
 /** Tired athletes fall ill more often. */
 export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ?? FAT0) - FAT0);
-export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (!human(g, t.tid)) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
+export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; delete a.used; } g.plan = {}; for (const t of TEAMS) if (!human(g, t.tid)) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   // historic names come back without Jr., II and the like

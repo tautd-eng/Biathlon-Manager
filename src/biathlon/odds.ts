@@ -8,7 +8,7 @@ export const err = (k: string) => (hash(k + 'a') + hash(k + 'b') + hash(k + 'c')
 /** What the coaches expect. They misjudge everybody a little all season, less once he has raced a lot, and nobody knows who has a good week. */
 export const guess = (g: Game, a: Athlete, d: RaceDef, k = 1) => { const km = DISC[d.d].km[a.g] * REAL.perKm[a.g]; return expected(a, d.d, d.place, g.season, 'N') + k * km * (0.018 * (1.25 - 0.6 * Math.min(1, a.starts / 25)) * err(`eye${g.season}${a.id}`) + 0.02 * err(`week${g.season}${d.ev}${a.id}`)); };
 /** Measured over many seasons: how much of a guessed difference comes true, and how far a result lies from it (s). */
-export const FIT: Partial<Record<Disc, [number, number]>> = { IN: [0.92, 112], SI: [0.9, 70], SP: [0.9, 38], PU: [0.74, 50], MS: [0.64, 47], RL: [0.65, 50], MX: [0.61, 45], SX: [0.43, 28] };
+export const FIT: Partial<Record<Disc, [number, number]>> = { IN: [0.92, 112], SI: [0.9, 70], SP: [0.9, 38], PU: [0.74, 50], MS: [0.64, 47], RL: [0.72, 48], MX: [0.63, 45], SX: [0.43, 28] };
 export interface Odd { id: string; win: number; pod: number }
 export const mean = (g: Game, d: RaceDef, e: Entry, k = 0.5) => e.legs.reduce((s, a) => s + guess(g, a, d, k), 0);
 export function odds(g: Game, d: RaceDef, es: Entry[], N = 700): Odd[] {

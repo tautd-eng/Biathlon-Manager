@@ -15,6 +15,9 @@ const pack = (g: Game) => zip(JSON.stringify(g)), unpack = async (t: string) => 
 // ------------------------------------------------------------------ the two places
 interface Place { list(): Promise<Slot[]>; put(m: Slot, data: string): Promise<void>; get(sid: string): Promise<string>; del(sid: string): Promise<void> }
 export class NotReady extends Error {}
+class Gone extends Error {}
+/** One entry among the saved games is none: it holds what belongs to the account itself, the achievements. */
+const NOTE = 'achievements';
 interface Session { access: string; refresh: string; exp: number; id: string; email: string }
 const SES = 'biathlon-account'; let ses: Session | null = parse<Session | null>(ls.get(SES), null);
 const keep = (s: Session | null) => { ses = s; ls.set(SES, s && JSON.stringify(s)); };
@@ -34,9 +37,9 @@ export async function rpc(f: string, body: object, again = false): Promise<any> 
   if (!r.ok) { if (r.status === 404 || j?.code === 'PGRST202') throw new NotReady('Leagues with friends are not switched on yet on the server.'); throw new Error(j?.message || `The server answered ${r.status}.`); } return j;
 }
 const account: Place = {
-  list: async () => ((await rest('GET', 'select=meta&order=updated_at.desc')) as { meta: Slot }[]).map(x => x.meta),
+  list: async () => ((await rest('GET', 'select=meta&order=updated_at.desc')) as { meta: Slot }[]).map(x => x.meta).filter(m => m.sid !== NOTE),
   put: (m, data) => rest('POST', 'on_conflict=user_id,id', { user_id: ses!.id, id: m.sid, meta: m, data, updated_at: new Date().toISOString() }),
-  get: async sid => { const r = await rest('GET', `select=data&id=eq.${encodeURIComponent(sid)}`); if (!r?.[0]) throw new Error('This game is no longer online.'); return r[0].data; },
+  get: async sid => { const r = await rest('GET', `select=data&id=eq.${encodeURIComponent(sid)}`); if (!r?.[0]) throw new Gone('This game is no longer online.'); return r[0].data; },
   del: sid => rest('DELETE', `id=eq.${encodeURIComponent(sid)}`),
 };
 /** claude.ai: one small document for each game, and its text in parts; the parts are written beside the old ones and take their place at the end. */
@@ -45,9 +48,9 @@ function claude(db: any, uid: string): Place {
   const all = () => db.collection(`data/users/${uid}`), doc = (sid: string) => all().doc(sid), part = (sid: string, side: string, i: number) => doc(sid).collection('parts').doc(`${side}${i}`);
   const slow = async <T,>(f: () => Promise<T>): Promise<T> => { for (let n = 0; ; n++) try { const x = await f(); if ((x as any)?.metadata?.fromCache) throw { code: 'unavailable', message: 'No connection. The game is saved here and goes online later.' }; return x; } catch (e: any) { if (n > 3 || !['resource_exhausted', 'unavailable'].includes(e?.code)) throw new Error(e?.code === 'quota_exceeded' ? 'The online store is full. Delete an old game.' : e?.message ?? 'The online store does not answer.'); await new Promise(r => setTimeout(r, 1500 * 2 ** n)); } };
   return {
-    list: async () => (await slow(() => all().get()) as any).docs.map((d: any) => d.data()?.meta).filter(Boolean).map((m: Slot) => ({ ...m })),
+    list: async () => (await slow(() => all().get()) as any).docs.map((d: any) => d.data()?.meta).filter(Boolean).filter((m: Slot) => m.sid !== NOTE).map((m: Slot) => ({ ...m })),
     put: async (m, data) => { const old = (await slow(() => doc(m.sid).get()) as any).data(), side = old?.side === 'a' ? 'b' : 'a', n = Math.ceil(data.length / PART); for (let i = 0; i < n; i++) await slow(() => part(m.sid, side, i).set({ t: data.slice(i * PART, (i + 1) * PART) })); await slow(() => doc(m.sid).set({ meta: m, side, n, len: data.length })); },
-    get: async sid => { const d = (await slow(() => doc(sid).get()) as any).data(); if (!d) throw new Error('This game is no longer online.'); let s = ''; for (let i = 0; i < d.n; i++) s += (await slow(() => part(sid, d.side, i).get()) as any).data()?.t ?? ''; if (s.length !== d.len) throw new Error('The online copy is not complete. Try again in a moment.'); return s; },
+    get: async sid => { const d = (await slow(() => doc(sid).get()) as any).data(); if (!d) throw new Gone('This game is no longer online.'); let s = ''; for (let i = 0; i < d.n; i++) s += (await slow(() => part(sid, d.side, i).get()) as any).data()?.t ?? ''; if (s.length !== d.len) throw new Error('The online copy is not complete. Try again in a moment.'); return s; },
     del: async sid => { const d = (await slow(() => doc(sid).get()) as any).data(); await slow(() => doc(sid).delete()); for (const x of ['a', 'b']) for (let i = 0; i < (d?.n ?? 0) + 2; i++) await slow(() => part(sid, x, i).delete()); },
   };
 }
@@ -93,5 +96,9 @@ export async function check(sid: string) { await busy; const x = (await online()
 export async function sendAll() { const there = new Map((await online()).map(m => [m.sid, m.at])); if (state.off || !place()) return; for (const s of await slots()) { const at = there.get(s.sid); if (at == null && seen[s.sid]) continue; /* deleted on another device */ if (at != null && (at === s.at || (at !== seen[s.sid] && at !== seen[s.sid + '?']))) continue; const g = await loadGame(s.sid); if (g) { busy = busy.then(() => send(g, s)); await busy; } } }
 export async function signIn(email: string, pw: string, create: boolean) { const j = await auth(create ? 'signup' : 'token?grant_type=password', { email, password: pw }); if (!j.access_token) throw new Error('The account is made. Confirm it with the letter in your inbox, then sign in.'); keep(from(j)); tell({ error: '', off: false, expired: false }); void sendAll(); }
 export function signOut() { keep(null); wait = null; for (const k of Object.keys(seen)) delete seen[k]; ls.set(SEEN, null); tell({ error: '', off: false, newer: null, last: 0, expired: false }); }
+/** Whose account it is; '' while nobody is signed in. */
+export const userId = () => (inClaude ? (own ? 'claude' : '') : ses?.id ?? '');
+export async function noteRead(): Promise<string | null> { await ready; const p = place(); if (!p) throw new Error('Not signed in.'); try { return await p.get(NOTE); } catch (e) { if (e instanceof Gone) return null; throw e; } }
+export async function noteWrite(text: string) { const p = place(); if (!p) throw new Error('Not signed in.'); await p.put({ sid: NOTE, tid: 'RBL', season: 2027, phase: 'season', at: Date.now(), place: '' }, text); }
 export const forgetExpired = () => tell({ expired: false });
 tell();
