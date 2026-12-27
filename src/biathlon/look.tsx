@@ -25,7 +25,7 @@ export function Dash({ g, open, go }: { g: Game; open: Open; go: (t: string) => 
 /** The four skills as small columns. */
 export const Bars = ({ a }: { a: Athlete }) => <span className="bars4">{([['Ski', skiR(a)], ['Prone', shotR(a.prone)], ['Stand', shotR(a.stand)], ['Range', rangeR(a)]] as [string, number][]).map(([l, v]) => <span key={l} title={`${l} ${v}`}><i className={v >= 90 ? 'g' : v >= 80 ? 'b' : v >= 70 ? 'c' : 'd'}><u style={{ height: `${Math.max(6, ((v - 40) / 59) * 100)}%` }} /></i><b>{v}</b><small>{l}</small></span>)}</span>;
 
-const KIND: [RegExp, string, string][] = [[/^Season|^Races/, '#4fb3e8', 'Season'], [/^Breakthrough/, '#f0b429', 'Breakthrough'], [/^Growing|^Race exp/, '#5fd39a', 'Growing up'], [/^Age/, '#ff9a5c', 'Age'], [/^Work/, '#2fc7b5', 'Work and staff'], [/^Luck/, '#c9d3de', 'Luck'], [/field$/, '#a98bff', 'The others'], [/./, '#7f8fa3', 'Earlier seasons']];
+const KIND: [RegExp, string, string][] = [[/^Season|^Races/, '#4fb3e8', 'Season'], [/^Breakthrough/, '#f0b429', 'Breakthrough'], [/^Growing|^Race exp/, '#5fd39a', 'Growing up'], [/^Age/, '#ff9a5c', 'Age'], [/^Own work/, '#2fc7b5', 'Own work'], [/^Luck/, '#c9d3de', 'Luck'], [/field$/, '#a98bff', 'The others'], [/./, '#7f8fa3', 'Earlier seasons']];
 const kind = (l: string) => KIND.find(k => k[0].test(l))!;
 /** Why somebody has changed, as a bar: what helped to the right of the middle, what cost to the left. */
 export function CauseBar({ w, max = 6 }: { w: Why; max?: number }) {

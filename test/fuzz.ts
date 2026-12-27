@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { Rng, parseAthletes, parseLegends } from '../src/biathlon/model';
 import { Game, cal, draftOn, eligible, ill, live, name, newGame, nextSeason, onClock, pick, ready, runNext, setReserve, squad, toDraft } from '../src/biathlon/game';
 import { HARD, MAX, MIN, WAVES, YEARS, Y, ask, expiring, extBlock, extend, fill, floorAsk, openMarket, payroll, pickKey, picksOf, pool, propose, release, resign, runWave, shop, signLate, swapBlock, swapIn, doTrade, aiContracts } from '../src/biathlon/econ';
-import { FOCUS, ROLES, hire, staffCost, weeksOf } from '../src/biathlon/staff';
+import { FOCUS, weeksOf } from '../src/biathlon/prep';
 import { mood } from '../src/biathlon/league';
 import { SQUAD, START, TEAMS } from '../src/biathlon/teams';
 const ALL = readFileSync('data/athletes-2027.csv', 'utf8'), LEG = parseLegends(readFileSync('data/legends.csv', 'utf8')), seen: Record<string, number> = {}, acts: Record<string, number> = {};
@@ -12,7 +12,7 @@ export function check(g: Game, at: string) {
   const T = new Set(TEAMS.map(t => t.tid)), sea = g.phase === 'season';
   for (const a of Object.values(g.athletes)) { if (a.tid && !T.has(a.tid)) bad(g, at, `team of ${name(a)}`); if (a.gone && a.c2) bad(g, at, 'retired with extension'); for (const k of ['ski', 'range', 'prone', 'stand'] as const) if (!Number.isFinite(a[k])) bad(g, at, `NaN ${k}`); if (a.gone) continue; if (!a.tid && (a.c || a.c2 || a.res)) bad(g, at, `free but bound: ${name(a)} ${JSON.stringify([a.c, a.c2, a.res])}`); if (a.tid && !a.c && g.phase !== 'fantasy') bad(g, at, `no contract: ${name(a)} ${a.tid}`); if (a.c && (a.c.sal < MIN - 1e-9 || a.c.sal > MAX + 1e-9 || !Number.isFinite(a.c.exp))) bad(g, at, `salary ${a.c.sal}`); if (a.tid && sea && a.c && a.c.exp < g.season) bad(g, at, `ended contract races: ${name(a)}`); }
   for (const t of TEAMS) for (const x of ['M', 'W'] as const) { const q = squad(g, t.tid, x); if (sea && q.length !== SQUAD) bad(g, at, `${q.length} ${x} in ${t.tid}`); if (sea && q.filter(a => a.res).length !== SQUAD - START) bad(g, at, `${q.filter(a => a.res).length} reserves ${x} in ${t.tid}`); }
-  for (const t of TEAMS) { const p = payroll(g, t.tid); if (sea && p > HARD + 0.001 || !Number.isFinite(p)) bad(g, at, `payroll ${(p * 100).toFixed(1)} of ${t.tid}${t.tid === g.me ? ' (me)' : ''}`); if (staffCost(g, t.tid) > 100) bad(g, at, `staff budget ${t.tid}`); for (const [r] of ROLES) if (sea && g.staff.filter(c => c.tid === t.tid && c.role === r).length !== 1) bad(g, at, `coaches ${r} ${t.tid}`); }
+  for (const t of TEAMS) { const p = payroll(g, t.tid); if (sea && p > HARD + 0.001 || !Number.isFinite(p)) bad(g, at, `payroll ${(p * 100).toFixed(1)} of ${t.tid}${t.tid === g.me ? ' (me)' : ''}`); }
   const K = new Set(g.picks.map(pickKey)); if (K.size !== g.picks.length) bad(g, at, 'double picks'); if (g.picks.some(p => !T.has(p.owner))) bad(g, at, 'pick owner'); for (const id of [...(g.block ?? []), ...Object.keys(g.req ?? {})]) if (!g.athletes[id]) bad(g, at, 'list with a missing athlete');
   for (const o of g.offers) { if (o.wants.some(k => k.startsWith('p:') ? false : g.athletes[k]?.tid !== g.me) || o.gives.some(k => k.startsWith('p:') ? false : g.athletes[k]?.tid !== o.from)) bad(g, at, 'stale offer'); }
 }
@@ -28,7 +28,6 @@ if (import.meta.main) {
         if (r.chance(0.06)) { const o = r.pick(mine()), f = pool(g).filter(a => a.g === o.g); if (f.length) { const a = r.pick(f.slice(0, 40)); did('late signing', !swapBlock(g, a.id, o.id) && swapIn(g, a.id, o.id)); } }
         if (r.chance(0.1)) { const a = r.pick(mine()); setReserve(g, g.me, a.g, a.id); did('reserve', a.res); }
         if (r.chance(0.1)) { const a = r.pick(mine()); if (!extBlock(g, a)) did('extend', extend(g, a.id, r.pick(YEARS))); }
-        if (r.chance(0.05)) { const c = r.pick(g.staff); hire(g, g.me, c.id); did('hire', c.tid === g.me); }
         if (r.chance(0.05)) { g.plan[g.me] = weeksOf(g).map(() => r.pick(['L', 'N', 'H'])).join(''); r.pick(mine()).fo = r.pick(FOCUS)[0] as any; g.block = [r.pick(mine()).id]; did('plan', true); }
         if (r.chance(0.3) && g.offers.length) { const o = g.offers[0]; doTrade(g, o.from, g.me, o.gives, o.wants); did('accept offer', true); }
         const n = g.next; runNext(g); check(g, 'race ' + n); for (const a of mine()) { const m = mood(g, a); if (!Number.isFinite(m.v)) bad(g, 'mood', 'NaN mood'); }

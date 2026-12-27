@@ -17,14 +17,14 @@ import { Lineup, chooses, formWord, willStart } from './lineup';
 import { HowWon } from './recap';
 import { CourseCard, CourseMap, Profile, Story } from './coursecard';
 import { TK, measured, traits } from './traits';
-import { FOCUS, focusOf } from './staff';
+import { FOCUS, focusOf } from './prep';
 import type { Focus } from './model';
 import { Watch } from './watch';
 import { Marks, RaceStats, StatsPage } from './stats';
 import { Training } from './training';
 import { WAYS, guard, planOf } from './office';
 import { DraftDone, DraftRoom, Picks } from './draftroom';
-import { upgrade } from './staff';
+import { upgrade } from './prep';
 import { Slot, closeGame, loadGame, parseGame, saveGame, slots } from './save';
 import { ahead, check, dropBoth, fetchGame, online, sendAll } from './online';
 import { Signings, WhyHere } from './signings';
@@ -40,7 +40,7 @@ import { Asset, Cabinet, DealTable, Deals, Half, type Prize, Trophy } from './lo
 import { Bars, Champions, Dash, DiscMark, Front, Medal3, PayWall, Squad4, Steps3 } from './look';
 import { ledIn, mayMove, move } from './jobs';
 import { graft } from './patch';
-import { attach, change as changeTeam, changed, close as leaveLeague, isStart, league, open as openLeague, setDoing, stepKey } from './shared';
+import { attach, change as changeTeam, changed, close as leaveLeague, forgetNote, isStart, league, open as openLeague, setDoing, stepKey } from './shared';
 import { Door, GuidePage, MainMenu, Page, Prefs, Screen } from './menu';
 import { Grade, LotteryShow, Awards, Compare, Guide, HistoryPages, MoodBox, Rankings, TradeBlock } from './hub';
 import { lotteryNews, power } from './league';
@@ -113,7 +113,7 @@ function Person({ a, g, close, back, trade, act, open }: { a: Athlete; g: Game; 
   return <div className="veil" onClick={close}><div className="sheet" role="dialog" aria-modal="true" aria-label={name(a)} onClick={e => e.stopPropagation()}><button className="x" autoFocus onClick={close} aria-label="Close">✕</button>{back && <button className="x bk" onClick={back}>← Back</button>}
     <div className="ph" style={{ '--c': t?.color ?? '#43536a', '--c2': t?.color2 ?? '#9fb0c0', color: t?.ink ?? '#fff' } as any}><Face a={a} age={ageOf(a, Y(g))} size={112} />{t && <span className="wm"><Emblem tid={t.tid} size={230} /></span>}<div className="pt"><h2><small>{a.first}</small>{a.last}{g.phase === 'season' && !a.gone && a.tid && <BibMark big k={wears(leaders(g, a.g), a.id)} />}</h2><p><Flag nat={a.nat} /> {a.nat} · {a.gone ? `retired in ${a.gone}` : `${ageOf(a, Y(g))} years`}</p>{!a.gone && <p>{t ? <Team tid={a.tid} /> : 'IBU Cup, no team'}{t && g.phase === 'season' ? <span> · {status(g, a)}</span> : ''}{t && g.phase === 'season' && <span> · {formWord(a)}</span>}</p>}<p>{a.c ? `${pct(a.c.sal)} of the cap until ${yr(a.c.exp)}` : ''}</p><Origin a={a} g={g} /></div><div className="dials"><Dial v={ovr(a)} l="Overall" /><Dial v={40 + (potStep(a, Y(g)) / 11) * 59} t={potOf(a, Y(g))} l="Potential" /></div></div>
     <div className="ags">{attrs(a, g).slice(1).map(([h, xs]) => <div key={h} className="ag"><h3>{h}</h3><dl className="rates">{xs.map(([l, v]) => <div key={l} className={foc && WORK[l] === foc ? 'foc' : ''}><dt>{l}{(known.includes(TKEY[l]) || (own && ['Speed', 'Prone', 'Standing', 'Range speed'].includes(l))) && <b className="real" title="From his or her real World Cup results"> ●</b>}</dt><dd>{!!diff(l, v) && <small className={diff(l, v) > 0 ? 'up' : 'down'} title="Since last season">{diff(l, v) > 0 ? '+' : '−'}{Math.abs(diff(l, v))} </small>}{v}</dd><i className="mini"><b style={{ width: `${Math.max(3, (v - 40) / 0.59)}%`, background: tone(v) }} /></i></div>)}</dl>{h === 'Reliability' && <Tip l="What the marks mean"><b className="real">●</b> from real World Cup results, the rest is an estimate. Every skill grows and fades at its own age: the last lap, climbing and health first, endurance and technique late, nerves hardly at all.</Tip>}</div>)}</div>
-    {a.tid === g.me && !a.gone && <label className="work">Works on <select value={a.foc ?? ''} onChange={e => act(() => { a.foc = (e.target.value || undefined) as Focus | undefined; })}><option value="">Coach decides ({FOCUS.find(f => f[0] === focusOf(g, { ...a, foc: undefined }))![1]})</option>{FOCUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
+    {a.tid === g.me && !a.gone && <label className="work">Works on <select value={a.foc ?? ''} onChange={e => act(() => { a.foc = (e.target.value || undefined) as Focus | undefined; })}><option value="">Automatic ({FOCUS.find(f => f[0] === focusOf(g, { ...a, foc: undefined }))![1]})</option>{FOCUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
     <Honours a={a} g={g} />
     <MoodBox a={a} g={g} act={act} />
     <WhyHere a={a} g={g} />
@@ -330,7 +330,7 @@ function NewGame({ go, back, said }: { go: (g: Game) => void; back: () => void; 
     {!ok ? <p className="hint">Your team can be chosen as soon as there are {F.n} in the league.</p> : make ? <Maker start={null} seat={{ tid: mySeat, set: setSeat }} close={() => setMake(false)} done={b => begin(newGame(ALL, mySeat, seed, f === 'F', b, LEGENDS, form()))} /> : <div className="grid"><button className="tcard new" onClick={() => { setMake(true); setTimeout(() => document.querySelector('.maker')?.scrollIntoView({ block: 'start' }), 60); }}><span className="plus" aria-hidden="true">+</span><span><b>Create your own team</b><small>Colours, crest, suit, rifles and skis</small></span></button>{TEAMS.map(t => { const q = squad(g, t.tid); return <button key={t.tid} className="tcard" style={{ '--c': t.color, '--c2': t.color2, color: t.ink } as any} onClick={() => begin(newGame(ALL, t.tid, seed, f === 'F', undefined, LEGENDS, form()))}><Emblem tid={t.tid} size={92} /><span><b>{t.name}</b>{f === 'R' && <span className="faces">{[...q.filter(a => a.g === 'W').slice(0, 2), ...q.filter(a => a.g === 'M').slice(0, 2)].map(a => <Face key={a.id} a={a} age={ageOf(a, 2027)} size={30} />)}</span>}{f === 'R' && <small>{q.slice(0, 2).map(a => a.last).join(', ')}</small>}</span></button>; })}</div>}</Page>;
 }
 function theme(tid: string | null) { const r = document.documentElement.style, t = tid ? TD[tid] : null, c = t ? (lum(t.color) < 0.3 && lum(t.color2) > 0.45 && lum(t.color2) < 0.93 ? t.color2 : t.color) : '#4aa3c7'; let a = c; for (let i = 0; i < 8 && lum(a) < 0.5; i++) a = mix(a, '#ffffff', 0.18); r.setProperty('--acc', a); r.setProperty('--bg', mix('#0b121b', t?.color ?? '#1d3a4d', 0.1)); r.setProperty('--card', mix('#141d28', t?.color ?? '#1d3a4d', 0.09)); r.setProperty('--line', mix('#2a3645', t?.color ?? '#1d3a4d', 0.18)); }
-const MENU: [string, string][] = [['home', 'Overview'], ['race', 'Races'], ['cal', 'Calendar'], ['table', 'Standings'], ['rank', 'Rankings'], ['sum', 'Rise and fall'], ['stats', 'Statistics'], ['teams', 'Teams'], ['train', 'Training and staff'], ['trade', 'Trades'], ['fa', 'Free agents'], ['money', 'Salaries'], ['ibu', 'IBU Cup'], ['hist', 'History'], ['feats', 'Achievements'], ['star', 'Star event'], ['news', 'News'], ['guide', 'Guide']];
+const MENU: [string, string][] = [['home', 'Overview'], ['race', 'Races'], ['cal', 'Calendar'], ['table', 'Standings'], ['rank', 'Rankings'], ['sum', 'Rise and fall'], ['stats', 'Statistics'], ['teams', 'Teams'], ['train', 'Training'], ['trade', 'Trades'], ['fa', 'Free agents'], ['money', 'Salaries'], ['ibu', 'IBU Cup'], ['hist', 'History'], ['feats', 'Achievements'], ['star', 'Star event'], ['news', 'News'], ['guide', 'Guide']];
 const GROUP: Record<string, string> = { home: 'Season', teams: 'Team', trade: 'Market', ibu: 'World' };
 const brandOf = (tid: string): Brand => { const { name, ini, color, color2, em, fr, or, cut, kit } = TD[tid]; return { name, ini, color, color2, em, fr, or, cut, kit }; };
 interface Place { tab: string; tid: string; sel: number | null; who: string | null; y: number; sub: [string, unknown][] }
@@ -370,6 +370,8 @@ function Play({ g, quit, swap, pals, joined }: { g: Game; quit: (to?: Screen) =>
     if (g.season === was.season && g.phase === 'season' && g.sick !== was.sick) { const out = GS.flatMap(x => squad(g, g.me, x)).filter(a => ill(g, a) && !a.res); setSel(null); setSick(out); setWho(null); setTab('home'); setTimeout(() => document.getElementById('lineup')?.scrollIntoView(), 60); }
     else if (g.season === was.season && mains(g).length > was.races) { setSick(null); setSel(null); setWho(null); preset('re.st', 'R'); go('race'); } else if (g.phase !== was.phase || g.season !== was.season || (stepKey(g) !== was.key && g.phase !== 'season') || (onTurn(g) && !was.turn)) { setTab('home'); scrollTo(0, 0); } };
   const take = useRef((_: Game) => {}); take.current = n => { if (live0) { later.current = n; return; } const me = lg?.people.find(m => m.me)?.ready, xs = mains(n); if (me?.live && me.k === stepKey(g) && n.season === g.season && xs.length === mains(g).length + 1) { later.current = n; const c = structuredClone(n); setWho(null); setAsk(false); setAll(false); setLive({ c, r: mains(c).at(-1)!, last: 0 }); setDoing('live'); } else settle(n); };
+  // two managers who fill their squads at the same moment may choose the same athlete: the slower one chooses again by himself
+  const full = useRef(0); useEffect(() => { if (performance.now() < full.current && g.phase === 'market' && g.wave > WAVES && !ready(g) && lg?.note) { forgetNote(); act(() => fill(g, g.me)); } });
   const endLive = () => { setLive(null); if (pals && later.current) { settle(later.current); setDoing(''); } };
   useEffect(() => (pals ? attach(g, n => take.current(n)) : undefined), [g]);
   // another team: here at once, in a league with friends through the server
@@ -391,7 +393,7 @@ function Play({ g, quit, swap, pals, joined }: { g: Game; quit: (to?: Screen) =>
     let ways: Way[] = [{ l: 'Ready' }], more = ''; if (season && nx) { const end = C.filter(d => d.ev === nx.ev && !isBg(d)).at(-1)!.n; ways = [{ l: '✓ Ready, watch live', n: nx.n, live: true }, { l: '✓ Ready, result only', n: nx.n }, ...(end > nx.n ? [{ l: `✓ Ready for all of ${nx.place}`, n: end }] : [])]; }
     else if (g.phase === 'recap') ways = [{ l: '✓ Ready for the summer' }]; else if (g.phase === 'draft' && g.sum) ways = [{ l: g.lot ? '✓ Ready for the lottery' : '✓ Ready for the draft' }]; else if (g.phase === 'draft' || g.phase === 'fantasy') ways = [{ l: '✓ Ready for the draft' }];
     else if (g.phase === 'contracts') { ways = [{ l: g.res ? '✓ Ready for the contracts' : '✓ Ready for free agency' }]; const ex = g.res ? [] : undecided(g); if (ex.length) more = `No deal yet with ${ex.slice(0, 3).map(a => `${name(a)} (${ovr(a)})`).join(', ')}${ex.length > 3 ? ` and ${ex.length - 3} more` : ''}. Every team can bid for them once free agency starts.`; } else if (g.phase === 'market') ways = [{ l: g.wave > WAVES ? '✓ Ready for the season' : `✓ Ready for round ${g.wave}` }];
-    return [<><Gate g={g} ways={ways} more={more} />{g.phase === 'market' && g.wave > WAVES && !ready(g) && <button onClick={() => act(() => fill(g, g.me))}>Choose for me</button>}</>, at];
+    return [<><Gate g={g} ways={ways} more={more} />{g.phase === 'market' && g.wave > WAVES && !ready(g) && <button onClick={() => { full.current = performance.now() + 20000; act(() => fill(g, g.me)); }}>Choose for me</button>}</>, at];
   })(), rest = (t: string, on: boolean) => act(() => as(g, t, () => { if (on) g.auto = true; else delete g.auto; }));
   const openTeam = (t: string) => { if (live0) return; setWho(null); setTid(t); go('teams'); }, openWho = (a: Athlete) => setWho(g.athletes[a.id] ?? null);
   const label = { season: 'Overview', recap: 'Season review', draft: g.sum ? 'Summer' : g.lot ? 'Lottery' : 'Draft', fantasy: 'Fantasy draft', contracts: 'Contracts', market: 'Free agency' }[g.phase], count = (k: string) => (k === 'news' ? g.newsN - read : k === 'trade' ? g.offers.length : 0);

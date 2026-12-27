@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { ageOf, lost, ovr, parseAthletes, parseLegends } from '../src/biathlon/model';
 import { Game, draftOn, live, newGame, nextSeason, potential, runNext, squad, teamTable, toDraft, totals } from '../src/biathlon/game';
 import { WAVES, aiContracts, fill, openMarket, runWave } from '../src/biathlon/econ';
-import { preset } from '../src/biathlon/staff';
+import { preset } from '../src/biathlon/prep';
 import { TEAMS } from '../src/biathlon/teams';
 const csv = readFileSync('data/athletes-2027.csv', 'utf8'), leg = parseLegends(readFileSync('data/legends.csv', 'utf8')), N = +(process.argv[2] ?? 3), S = +(process.argv[3] ?? 12), m = (x: number[]) => x.reduce((a, b) => a + b, 0) / Math.max(1, x.length);
 const summer = (g: Game) => { toDraft(g, leg); draftOn(g, true); aiContracts(g, g.me); openMarket(g); for (let i = 0; i < WAVES; i++) runWave(g, true); fill(g, g.me); nextSeason(g, leg); };

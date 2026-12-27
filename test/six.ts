@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { parseAthletes, parseLegends } from '../src/biathlon/model';
 import { covering, ill, live, newGame, runNext, setReserve, squad, starters, name } from '../src/biathlon/game';
 import { payroll, sixth } from '../src/biathlon/econ';
-import { upgrade } from '../src/biathlon/staff';
+import { upgrade } from '../src/biathlon/prep';
 import { TEAMS } from '../src/biathlon/teams';
 const g = newGame(parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), 'MON', 4); for (let i = 0; i < 12; i++) runNext(g); void parseLegends; void sixth;
 for (const t of TEAMS) for (const x of ['M', 'W'] as const) { const z = squad(g, t.tid, x).at(-1)!; z.tid = null; z.c = undefined; z.res = z.down = false; const q = squad(g, t.tid, x); q.forEach((a, i) => { a.res = a.down = i === 4; }); }

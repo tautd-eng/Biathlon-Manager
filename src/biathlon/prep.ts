@@ -1,4 +1,4 @@
-// Coaches and training. Three people a team: ski coach, shooting coach, head of the wax cabin (1–5 stars).
+// Training of the athletes, and what older games need to go on.
 // Training: every week builds fitness that lasts and fatigue that fades fast, so hard weeks cost now and pay after rest.
 import { human } from './mates';
 import { calendar } from './calendar';
@@ -9,39 +9,6 @@ import { backfill, cal, firstClass, hash, live, renamed, tell, withRng } from '.
 import type { Game } from './game';
 import { FORMER, SQUAD, TEAMS, former, shape, wear } from './teams';
 import { lessPay, morePay, newPay, setEco, sixth } from './econ';
-export type Role = 'ski' | 'shoot' | 'wax';
-export interface Coach { id: string; first: string; last: string; nat: string; g: 'M' | 'W'; role: Role; stars: number; born: number; tid: string | null; exp: number }
-export const ROLES: [Role, string, string][] = [['ski', 'Ski coach', 'Athletes up to 25 gain more speed over the summer.'], ['shoot', 'Shooting coach', 'Athletes up to 30 gain more accuracy over the summer.'], ['wax', 'Head of wax', 'Better skis on race day for the whole team.']];
-/** The staff budget is apart from the salary cap. */
-export const STAFF_BUDGET = 100, PRICE = [0, 7, 15, 27, 42, 60];   // percent of the staff budget
-const FIRST = { M: ['Aksel', 'Birger', 'Matteo', 'Lucien', 'Henrik', 'Jonas', 'Pavel', 'Anton', 'Marius', 'Reto', 'Tomaž', 'Eero', 'Kaspar', 'Bastien', 'Ivo', 'Viktor'], W: ['Ingeborg', 'Klara', 'Elisa', 'Margaux', 'Saana', 'Petra', 'Hedda', 'Anja', 'Lenka', 'Oriane', 'Mirjam', 'Ilze'] };
-const LAST: [string, string][] = [['Haugland', 'NOR'], ['Brekken', 'NOR'], ['Lysgaard', 'NOR'], ['Falkenrath', 'GER'], ['Oberbauer', 'GER'], ['Reisinger', 'AUT'], ['Tannegger', 'AUT'], ['Valcourt', 'FRA'], ['Morestel', 'FRA'], ['Bellavista', 'ITA'], ['Plankner', 'ITA'], ['Sundqvist', 'SWE'], ['Almgren', 'SWE'], ['Korpinen', 'FIN'], ['Lahtela', 'FIN'], ['Zahradil', 'CZE'], ['Novotka', 'CZE'], ['Kranjec-Vidic', 'SLO'], ['Aebischer', 'SUI'], ['Ruppen', 'SUI'], ['Saarepuu', 'EST'], ['Ozolnieks', 'LAT'], ['Halytskyi', 'UKR'], ['Brzeski', 'POL']];
-const coach = (g: Game, role: Role, stars: number, rng: Rng): Coach => { const x = rng.chance(0.4) ? 'W' : 'M', [last, nat] = rng.pick(LAST); return { id: `C${g.nid++}`, first: rng.pick(FIRST[x]), last, nat, g: x, role, stars, born: g.season - 36 - rng.int(22), tid: null, exp: 0 }; };
-const STARS = [1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 2, 3, 1];
-export const staffOf = (g: Game, tid: string, role: Role) => g.staff.find(c => c.tid === tid && c.role === role);
-export const starsOf = (g: Game, tid: string | null, role: Role) => (tid ? staffOf(g, tid, role)?.stars ?? 1 : 2);
-export const staffCost = (g: Game, tid: string) => g.staff.filter(c => c.tid === tid).reduce((s, c) => s + PRICE[c.stars], 0);
-export const summerY = (g: Game) => g.season + (g.phase === 'season' || g.phase === 'recap' || g.phase === 'fantasy' ? 0 : 1);
-export function hire(g: Game, tid: string, id: string) {
-  const c = g.staff.find(z => z.id === id); if (!c || c.tid) return false; const old = staffOf(g, tid, c.role);
-  if (staffCost(g, tid) - (old ? PRICE[old.stars] : 0) + PRICE[c.stars] > STAFF_BUDGET) return false;
-  if (old) old.tid = null; c.tid = tid; c.exp = summerY(g) + 1; return true;
-}
-function fillStaff(g: Game, rng: Rng, skip?: (tid: string) => boolean) {
-  const order = TEAMS.map(t => t.tid); for (let i = order.length - 1; i > 0; i--) { const j = rng.int(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
-  for (const t of order) { if (skip?.(t)) continue; const roles = ROLES.map(r => r[0]).filter(r => !staffOf(g, t, r));
-    while (roles.length) { const r = roles.splice(rng.int(roles.length), 1)[0], left = STAFF_BUDGET - staffCost(g, t) - roles.length * PRICE[1], had = g.staff.filter(z => !z.tid && z.role === r && PRICE[z.stars] <= left).sort((a, b) => b.stars - a.stars + (rng.next() - 0.5))[0], c = had ?? coach(g, r, 1, rng); if (!had) g.staff.push(c); hire(g, t, c.id); } }   // a beginner takes the job when nobody else is free
-}
-export function newStaff(g: Game, rng: Rng) { g.staff = []; for (const [r] of ROLES) for (const s of STARS) g.staff.push(coach(g, r, s, rng)); fillStaff(g, rng); }
-/** Summer: contracts of two seasons end, some coaches stop, new ones appear. The player hires first, the others when the season starts. */
-export function staffSummer(g: Game, rng: Rng) {
-  for (const c of [...g.staff]) if (g.season - c.born > 62 && rng.chance(0.35)) { if (human(g, c.tid)) tell(g, 'retire', `${c.first} ${c.last}, your ${ROLES.find(r => r[0] === c.role)![1].toLowerCase()}, retires.`, { tid: c.tid, big: true }); g.staff.splice(g.staff.indexOf(c), 1); g.staff.push(coach(g, c.role, c.stars, rng)); }
-  for (const c of g.staff) { if (!c.tid && rng.chance(0.25)) c.stars = Math.max(1, Math.min(5, c.stars + (rng.chance(0.5) ? 1 : -1))); if (c.tid && c.exp <= g.season) { if (human(g, c.tid)) tell(g, 'sign', `The contract of ${c.first} ${c.last} (${ROLES.find(r => r[0] === c.role)![1].toLowerCase()}) has ended.`, { tid: c.tid, big: true }); c.tid = null; } }
-  fillStaff(g, rng, t => human(g, t));
-}
-export const staffReady = (g: Game, rng: Rng) => fillStaff(g, rng);
-
-// ------------------------------------------------------------------ training
 /** P: hard weeks and a light last one, so that the shape is there on race day; needs a break of at least two weeks. */
 export type Load = 'L' | 'N' | 'H' | 'P';
 const LOAD = { L: 0.5, N: 1, H: 1.5 }; export const LOADS: [Load, string][] = [['L', 'Light'], ['N', 'Normal'], ['H', 'Hard'], ['P', 'Peak']];
@@ -53,9 +20,9 @@ export function weeksOf(g: Game): Week[] {
   out.forEach((w, i) => { w.weeks = i ? Math.max(1, Math.round((+new Date(w.date) - +new Date(out[i - 1].date)) / 6048e5)) : 4; }); return out;
 }
 /** used: the hard weeks of this winter. A body answers best to the first block; every further one brings less. */
-const step = (s: { fit: number; fat: number; worn?: number; used?: number }, l: Load, weeks: number) => { s.worn = 0; for (let i = 0; i < weeks; i++) { const x = l !== 'P' ? LOAD[l] : i === weeks - 1 ? LOAD.L : LOAD.H, u = s.used ?? 0; if (x > 1) s.used = u + 1; s.fit = s.fit * KEEP + (x > 1 ? 1 + (x - 1) / (1 + 0.2 * u) : x); s.fat = s.fat * STAY + TIRE * x * x; s.worn = Math.max(s.worn, s.fat); } };
+const step = (s: { fit: number; fat: number; worn?: number; used?: number }, l: Load, weeks: number) => { s.worn = 0; for (let i = 0; i < weeks; i++) { const x = l !== 'P' ? LOAD[l] : i === weeks - 1 ? LOAD.L : LOAD.H, u = s.used ?? 0; if (x > 1) s.used = u + 1; s.fit = s.fit * KEEP + (x > 1 ? 1 + (x - 1) / (1 + 0.4 * u) : x); s.fat = s.fat * STAY + TIRE * x * x; s.worn = Math.max(s.worn, s.fat); } };
 /** Share of the course time: a hard week before a race costs about half a percent, a peak gives as much. */
-const effect = (s: { fit: number; fat: number }) => -(s.fit - s.fat - BASE) * 0.0058;
+const effect = (s: { fit: number; fat: number }) => -(s.fit - s.fat - BASE) * 0.0066;
 export const PRESETS: [string, string][] = [['steady', 'Steady'], ['breaks', 'Build in the breaks'], ['big', 'Peak for the championships'], ['end', 'Peak for the last weeks']];
 export function preset(g: Game, k: string): string {
   const w = weeksOf(g), n = w.length, i = k === 'big' ? w.findIndex(x => x.lvl !== 'WC') : n - 2;
@@ -64,6 +31,8 @@ export function preset(g: Game, k: string): string {
 export const planOf = (g: Game, tid: string) => { const n = weeksOf(g).length, p = g.plan[tid] ?? ''; return (p + 'N'.repeat(n)).slice(0, n); };
 /** Expected shape at every event if the plan is kept, as percent faster (+) or slower (−). */
 export function forecast(g: Game, plan: string) { const s = { fit: FIT0, fat: FAT0 }; return weeksOf(g).map((w, i) => { step(s, plan[i] as Load, w.weeks); return -effect(s) * 100; }); }
+/** What the plan means at every event: seconds in a sprint against a steady plan (+ is faster), and how much more often somebody falls ill. */
+export function outlookOf(g: Game, plan: string): { s: number; ill: number }[] { const s: { fit: number; fat: number; worn?: number; used?: number } = { fit: FIT0, fat: FAT0 }, way = 5 * REAL.perKm.M + 3.75 * REAL.perKm.W; return weeksOf(g).map((w, i) => { step(s, plan[i] as Load, w.weeks); return { s: -effect(s) * way, ill: strain({ worn: s.worn } as Athlete) }; }); }
 /** Called when an event begins: the training of the weeks before it. */
 export function train(g: Game, ev: string, rng: Rng) {
   const w = weeksOf(g), i = w.findIndex(x => x.ev === ev); if (i < 0) return; const plans = new Map(TEAMS.map(t => [t.tid, planOf(g, t.tid)]));
@@ -85,7 +54,7 @@ export function worthOf(g: Game, a: Athlete, f: Focus): number | null {
 }
 /** How far a year of work goes: the less a step of a skill is worth, the quicker it is learnt, so that nothing is a waste of a winter. */
 const PACE: Partial<Record<Focus, number>> = { cl: 0.42, dn: 0.42, en: 0.52, fi: 0.55, wi: 0.62, co: 0.65, ne: 0.9, bo: 0.75 };
-const stepOf = (g: Game, a: Athlete, f: Focus) => { const age = ageOf(a, g.season); return (PACE[f] ?? 0.42) * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35) * (1 + 0.12 * ((f === 'ne' || f === 'wi' ? starsOf(g, a.tid, 'shoot') : starsOf(g, a.tid, 'ski')) - 2.6)); };
+const stepOf = (g: Game, a: Athlete, f: Focus) => { const age = ageOf(a, g.season); return (PACE[f] ?? 0.42) * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35); };
 export function focusOf(g: Game, a: Athlete): Focus {
   if (a.foc) return a.foc; if (ageOf(a, g.season) <= 24) return (['ski', 'prone', 'stand', 'range'] as Focus[]).map(k => [k, worthOf(g, a, k)!] as const).sort((x, y) => y[1] - x[1])[0][0];
   const t = traits(a, g.season); return (['cl', 'dn', 'en', 'co', 'wi', 'fi'] as TK[]).sort((x, y) => t[x] - t[y])[0] as Focus;
@@ -98,8 +67,8 @@ function work(g: Game, a: Athlete, weeks: number) {
 /** Tired athletes fall ill more often. */
 export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ?? FAT0) - FAT0);
 export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; delete a.used; } g.plan = {}; for (const t of TEAMS) if (!human(g, t.tid)) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
-/** Games saved before there were coaches and training plans. */
-export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { shape(g.fmt); if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
+/** What a game saved by an older version needs. */
+export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { shape(g.fmt); delete (g as { staff?: unknown }).staff; if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   // historic names come back without Jr., II and the like
   { const SX = / (Jr\.|III|IV|V|VI)$/, had = live(g).concat(Object.values(g.athletes)).filter(a => a.leg != null && SX.test(a.last)); if (had.length) { const m = new Map(had.map(a => [`${a.first} ${a.last}`, `${a.first} ${a.last.replace(SX, '')}`])); for (const a of new Set(had)) { a.tk = a.last; a.last = a.last.replace(SX, ''); } const fix = (t: string) => t.replace(/[^.,;:!?()]*? (?:Jr\.|III|IV|VI|V)(?![\p{L}])/gu, z => { for (const [k, v] of m) if (z.includes(k)) z = z.replace(k, v); return z; }); for (const n of g.news) n.t = fix(n.t); for (const x of g.trades) x.text = fix(x.text); } }
   if (g.nm !== 2) { g.nm = 2; const f = former(g.me); if (f && !g.own?.[g.me]) g.own = { ...g.own, [g.me]: f }; for (const t of TEAMS) if (t.tid !== g.me && FORMER[t.tid] !== t.name) renamed(g, FORMER[t.tid], t.name); }   // the big brands came; the manager's own team keeps its name

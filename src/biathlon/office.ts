@@ -3,9 +3,9 @@ import { type Athlete, ageOf, ovr } from './model';
 import { type Game, name, potential, squad, teamTable, tell } from './game';
 import { FA_CAP, HARD, Y, payroll, picksOf } from './econ';
 import { powerList } from './league';
-import { TEAMS } from './teams';
+import { SQUAD, TEAMS } from './teams';
 export type Way = 'allin' | 'push' | 'retool' | 'rising' | 'tank' | 'capclear';
-export interface Plan { way: Way; core: string[]; rising: string[]; why: string }
+export interface Plan { way: Way; core: string[]; rising: string[]; why: string; /** the payroll when it was made */ pay?: number }
 export const WAYS: Record<Way, [string, string]> = {
   allin: ['All in', 'They hunt for the title now and give picks and talents for it.'],
   push: ['One piece away', 'A good team that looks for one more athlete to catch the best.'],
@@ -25,23 +25,23 @@ export const STYLE: Record<Way, { wait: number; money: number; fa: number; own: 
 function people(g: Game, tid: string) {
   const y = Y(g), q = squad(g, tid).sort((a, b) => ovr(b) - ovr(a)), out = (a: Athlete) => !!g.req?.[a.id];
   const core = q.filter((a, i) => { const o = ovr(a), age = ageOf(a, y); return !out(a) && ((o >= 86 && age <= 33) || (o >= 81 && i < 4 && age <= 31) || (o >= 79 && i < 4 && age <= 25)); }).slice(0, 5);
-  const rising = q.filter(a => !core.includes(a) && !out(a) && ageOf(a, y) <= 24 && (potential(a, y) >= 84 || (!!a.drafted && a.drafted.tid === tid && a.drafted.pick <= 12 && y - a.drafted.s <= 4))).sort((a, b) => potential(b, y) - potential(a, y)).slice(0, 4);
+  const rising = q.filter(a => !core.includes(a) && !out(a) && ageOf(a, y) <= 24 && (potential(a, y) >= 84 || (!!a.drafted && a.drafted.tid === tid && a.drafted.pick <= TEAMS.length / 2 && y - a.drafted.s <= 4))).sort((a, b) => potential(b, y) - potential(a, y)).slice(0, 4);
   return { core, rising };
 }
 /** Every front office takes stock. `loud`: changes of course are news. */
 export function takeStock(g: Game, loud = true) {
   if (g.phase === 'fantasy') return; const y = Y(g), was = g.fo ?? {}, now: Record<string, Plan> = {}, pow = powerList(g).map(x => x[0]), raced = g.phase === 'season' ? g.done.filter(r => r.def.lvl === 'WC').length : 0, wt = Math.min(0.7, raced / 45), tab = raced ? teamTable(g).map(t => t.tid) : pow;
-  const order = TEAMS.map(t => t.tid).sort((a, b) => (1 - wt) * (pow.indexOf(a) - pow.indexOf(b)) + wt * (tab.indexOf(a) - tab.indexOf(b)) || (a < b ? -1 : 1)); let all = 0, tanks = 0; const z = TEAMS.length / 24, of = (n: number) => Math.round(n * z);
+  const order = TEAMS.map(t => t.tid).sort((a, b) => (1 - wt) * (pow.indexOf(a) - pow.indexOf(b)) + wt * (tab.indexOf(a) - tab.indexOf(b)) || (a < b ? -1 : 1)); let all = 0, tanks = 0; const z = TEAMS.length / 24, of = (n: number) => Math.round(n * z), many = SQUAD > 6 ? 3 : 2;   // a large squad always has a talent or two
   order.forEach((tid, i) => {
     const { core, rising } = people(g, tid), old = was[tid]?.way, pay = payroll(g, tid), age = core.length ? core.reduce((s, a) => s + ageOf(a, y), 0) / core.length : 0, first = picksOf(g, tid).some(p => p.round === 1 && p.orig === tid && p.s <= y), n = core.length;
     let way: Way, why: string;
     if (all < of(5) && n >= 2 && (i < of(3) || (i < of(6) && age >= 29) || (old === 'allin' && i < of(7)))) { way = 'allin'; why = age >= 30 ? 'a strong core that is getting older: the time is now' : 'one of the strongest teams with a core to win with'; all++; }
     else if (pay > HARD - 0.1 || (pay > FA_CAP && i > of(9))) { way = 'capclear'; why = 'a payroll they cannot carry with this squad'; }
-    else if (tanks < of(5) && i >= of(18) && first && (rising.length < 2 || old === 'tank') && !(raced > 25 && tab.indexOf(tid) < of(14))) { way = 'tank'; why = n ? 'near the bottom, and their own first pick is worth waiting for' : 'no core to build around, and their own first pick is worth waiting for'; tanks++; }
-    else if (rising.length >= 2 || (rising.length && i >= of(12)) || (n > 0 && age <= 25.5 && i >= of(3))) { way = 'rising'; why = 'young athletes worth building around'; }
+    else if (tanks < of(5) && i >= of(18) && first && (rising.length < many || old === 'tank') && !(raced > 25 && tab.indexOf(tid) < of(14))) { way = 'tank'; why = n ? 'near the bottom, and their own first pick is worth waiting for' : 'no core to build around, and their own first pick is worth waiting for'; tanks++; }
+    else if (rising.length >= many || (rising.length >= many - 1 && i >= of(12)) || (n > 0 && age <= 25.5 && i >= of(3))) { way = 'rising'; why = 'young athletes worth building around'; }
     else if (i < of(11) && n) { way = 'push'; why = 'a good team with a core, still a step behind the best'; }
     else { way = 'retool'; why = n ? 'a core, but not enough around it' : 'nobody to build around yet'; if (!first && i >= of(16)) why += ', and they do not own their next first pick'; }
-    now[tid] = { way, why, core: core.map(a => a.id), rising: rising.map(a => a.id) };
+    now[tid] = { way, why, pay: Math.round(pay * 1000) / 1000, core: core.map(a => a.id), rising: rising.map(a => a.id) };
     if (loud && tid !== g.me && old && old !== way) { const T = TEAMS.find(t => t.tid === tid)!.name; if (way === 'allin') tell(g, 'trade', `${T} go all in: they hunt for the title now, whatever it costs later.`, { tid }); else if (way === 'tank') tell(g, 'trade', `${T} start again: veterans are for sale, picks and talents are wanted.`, { tid }); else if (old === 'allin') tell(g, 'trade', `${T} step back from their push for the title.`, { tid }); }
   });
   g.fo = now;

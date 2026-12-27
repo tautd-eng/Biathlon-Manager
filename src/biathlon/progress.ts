@@ -1,10 +1,10 @@
-// How athletes change over a summer: by their age, by the season they had against what their rating promised, by races, work and staff.
+// How athletes change over a summer: by their age, by the season they had against what their rating promised, by races and work.
 // The ideas come from our basketball game: the signal of a season is result minus expectation, age decides how much it counts, a poor year is paid over three summers,
 // breakthroughs follow good seasons, and what the field as a whole gains is carried by the older ones.
 import { type Athlete, type G, K4, REAL, type Rng, type Skill, ageOf, hitP, lost, offOf, ovr } from './model';
 import { DISC } from './race';
 import { type Game, live, totals } from './game';
-import { focusOf, gainOf, starsOf } from './staff';
+import { focusOf, gainOf } from './prep';
 
 /** The change of one summer by cause, in points of the overall rating. */
 export interface Why { s: number; age: number; from: number; to: number; /** the shown rating before and after */ o0?: number; o1?: number; trend: number; perf: number; race: number; work: number; big: number; luck: number; field: number; place?: number; exp?: number; lvl?: 'WC' | 'IBU'; top?: boolean; free?: boolean; /** rookie or most improved of the season */ prize?: boolean }
@@ -61,8 +61,8 @@ export function summer(g: Game, rng: Rng) {
     a.pq = poor && !free && !S!.top ? [0, 1].map(i => { const z = zero(); for (const k of K4) z[k] = now[k] * SPREAD[i + 1] + (owe[i + 1]?.[k] ?? 0); return z; }) : owe.slice(1); if (!a.pq.length) delete a.pq;
     if (free && S && S.pts < -0.4 && w.perf < 0.15) w.free = true; a.pc = Math.round(((a.pc ?? 0) * 0.75 + w.perf) * 100) / 100;
     if (prize.has(a.id)) { w.prize = true; add('perf', push(a, 1, 0.6), 1); }
-    // 3. work and staff
-    const sk = starsOf(g, a.tid, 'ski') - 2.6, sh = starsOf(g, a.tid, 'shoot') - 2.6, wk = zero(), fo = a.tid ? focusOf(g, a) : undefined; if (age <= 25) wk.ski -= 0.0009 * sk; if (age <= 30) { wk.prone += 0.02 * sh; wk.stand += 0.02 * sh; } for (const k of K4) { if (fo === k) wk[k] += gainOf(a, k, age); if (free && good(k, wk[k]) < 0) wk[k] = 0; } add('work', wk, 1);
+    // 3. his own work
+    const wk = zero(), fo = a.tid ? focusOf(g, a) : undefined; for (const k of K4) { if (fo === k) wk[k] += gainOf(a, k, age); if (free && good(k, wk[k]) < 0) wk[k] = 0; } add('work', wk, 1);
     // 4. a breakthrough: more often after a good season, from 24 on never after a poor one
     const m = S ? S.pts * S.trust : 0, pB = (age >= 30 ? 0 : at(AGE.leap, age)) * (m > 0.6 ? 1.8 : m < -0.4 ? (age >= 24 ? 0 : 0.6) : 1) * (p0 >= 86 ? 0.5 : 1); if (rng.next() < pB) add('big', push(a, p0 >= 86 ? 1.8 + rng.next() : 2.8 + 2 * rng.next(), 0.25 + 0.6 * rng.next()), 1);
     // hidden talent comes out in leaps between 20 and 25: nobody saw it coming
@@ -86,6 +86,6 @@ export const step = (w: Why) => (w.o1 ?? 0) - (w.o0 ?? 0);
 export const carry = (a: Athlete, season: number) => at(AGE.carry, ageOf(a, season));
 /** The change in words, the largest causes first. */
 export function causes(w: Why): [string, number][] {
-  const fits = w.place && w.exp && (Math.abs(w.perf) < 0.15 || (w.perf > 0 ? w.place <= w.exp : w.place >= w.exp)), s = w.prize ? 'Season and its award' : !w.place && !w.free ? 'Earlier seasons' : !fits ? (w.free || w.perf < 0 ? 'Races below the rating' : 'Races better than the rating') : `Season: ${ord(w.place!)} in the ${w.lvl === 'IBU' ? 'IBU' : 'World'} Cup, ${ord(w.exp!)} by rating`, out: [string, number][] = [...(w.age <= FREE ? [['Growing up, races and work', Math.round((w.trend + w.race + w.work) * 10) / 10]] : [[w.age <= 27 ? 'Growing up' : 'Age', w.trend], ['Race experience', w.race], ['Work and staff', w.work]]) as [string, number][], [w.free ? `${s}; costs nothing up to 23` : s, w.perf], ['Breakthrough', w.big], ['Luck', w.luck], [w.field > 0 ? 'Against a weaker field' : 'Against a stronger field', w.field]];
+  const fits = w.place && w.exp && (Math.abs(w.perf) < 0.15 || (w.perf > 0 ? w.place <= w.exp : w.place >= w.exp)), s = w.prize ? 'Season and its award' : !w.place && !w.free ? 'Earlier seasons' : !fits ? (w.free || w.perf < 0 ? 'Races below the rating' : 'Races better than the rating') : `Season: ${ord(w.place!)} in the ${w.lvl === 'IBU' ? 'IBU' : 'World'} Cup, ${ord(w.exp!)} by rating`, out: [string, number][] = [...(w.age <= FREE ? [['Growing up, races and work', Math.round((w.trend + w.race + w.work) * 10) / 10]] : [[w.age <= 27 ? 'Growing up' : 'Age', w.trend], ['Race experience', w.race], ['Own work', w.work]]) as [string, number][], [w.free ? `${s}; costs nothing up to 23` : s, w.perf], ['Breakthrough', w.big], ['Luck', w.luck], [w.field > 0 ? 'Against a weaker field' : 'Against a stronger field', w.field]];
   return out.filter(([l, v]) => Math.abs(v) >= 0.15 || l.includes('costs nothing')).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]));
 }

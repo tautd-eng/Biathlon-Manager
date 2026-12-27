@@ -4,7 +4,7 @@ import { ageOf, lost, parseAthletes, parseLegends, returners } from '../src/biat
 import { type Game, draftOn, live, newGame, nextSeason, runNext, squad, starters, teamTable, toDraft, freeAgents } from '../src/biathlon/game';
 import { HARD, MAX, WAVES, aiContracts, fill, openMarket, payroll, runWave } from '../src/biathlon/econ';
 import { ALL, CLASSIC, FORMS, type Form, SQUAD, START, TEAMS, USUAL, shape } from '../src/biathlon/teams';
-import { upgrade } from '../src/biathlon/staff';
+import { upgrade } from '../src/biathlon/prep';
 import { DISC } from '../src/biathlon/race';
 const csv = readFileSync('data/athletes-2027.csv', 'utf8'), A = () => parseAthletes(csv), leg = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), A()); let bad = 0; const no = (ok: boolean, t: string) => { if (!ok) { bad++; console.log('BAD', t); } };
 const F = (t: string[]): Form => ({ t, start: FORMS[0].start, squad: FORMS[0].squad, top: FORMS[0].top }), last = ALL.slice(8).map(t => t.tid), odd = ALL.filter((_, i) => i % 3).map(t => t.tid);

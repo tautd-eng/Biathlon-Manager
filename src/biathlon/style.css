@@ -91,9 +91,9 @@ td.by{color:var(--gold);font-weight:600}.marks{display:grid;grid-template-column
 .hd1{display:grid;grid-template-columns:64px minmax(0,1fr)}.hd1 strong{font-size:19px}.hd1>b{grid-column:2;margin-top:-10px;line-height:1}.hd1 .face{grid-row:1/3}.stt td,.stt th{padding-inline:5px}
 
 td{vertical-align:middle}td .team-tag,td .who{vertical-align:middle}.ph p{display:flex;flex-wrap:wrap;gap:4px 7px;align-items:center}.deal b{margin-right:7px}.deal b+*{margin:0}.course{margin-top:12px}
-.cards.six{grid-template-columns:repeat(6,minmax(0,1fr))}.cards.staff{grid-template-columns:repeat(3,minmax(0,1fr))}.cards.staff .pc-top{white-space:nowrap}
+.cards.six{grid-template-columns:repeat(6,minmax(0,1fr))}
 .lr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.lr1{display:flex;gap:10px;align-items:center;background:#00000030;border-radius:12px;padding:10px 14px;min-width:0}.lr1 .who{min-width:0}.lr1 .who span{display:grid;min-width:0}.lr1 strong{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr1 small{font-variant-numeric:tabular-nums;font-size:14px}.lr1>small{margin-left:auto}.lrm{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-top:12px;color:var(--ink)}.lrm b{color:var(--gold);margin-left:3px}
-@media(max-width:900px){.cards.six{grid-template-columns:1fr 1fr}.cards.staff,.lr{grid-template-columns:minmax(0,1fr)}.lr{gap:6px}}
+@media(max-width:900px){.cards.six{grid-template-columns:1fr 1fr}.lr{grid-template-columns:minmax(0,1fr)}.lr{gap:6px}}
 .pc-sub{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px 7px}
 @media(max-width:900px){td .fn,td:not(.keep) .tnm,th .tnm{display:none}td .pips{display:grid;grid-template-columns:auto auto;gap:3px 6px;justify-content:start}td .pips b{width:7px;height:7px}td .who{gap:7px}}
 @media(max-width:420px){td .who strong{max-width:116px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}}
@@ -494,3 +494,15 @@ section>h2,section>header.rh h2,section>.rh>h2{position:relative;font-style:ital
 @media(max-width:620px){.shoot.tiny.duo,.shoot.wh.tiny.duo,.shoot.one.tiny.duo,.shoot.rl.tiny.duo,.shoot.one.wh.tiny.duo,.shoot.rl.wh.tiny.duo{width:calc(100% - 16px)}}
 @media(min-width:901px){.shoot:not(.wh):not(.one):not(.rl):not(.tiny){width:400px}}
 @media(max-width:620px){.shoot.tiny.duo .flag{display:none}}
+/* my athletes on the mats, and those of the other managers of a shared league, cannot be missed */
+.shoot li.aimd{overflow:visible;animation:aimrow .8s ease-in-out infinite alternate}.shoot li.mes{--aim:#ffd34d}.shoot li.mates{--aim:#59c3f0;box-shadow:inset 0 0 0 2px #59c3f0}
+.aim{position:absolute;right:100%;margin-right:6px;top:-20%;height:140%;aspect-ratio:1;color:var(--aim);pointer-events:none;z-index:2}.aim svg{display:block;width:100%;height:100%;animation:aim .8s ease-in-out infinite alternate;filter:drop-shadow(0 2px 5px #000)}
+.shoot.duo .aim{right:auto;left:-3px;margin:0}
+@keyframes aim{from{transform:scale(.86)}to{transform:scale(1.14)}}@keyframes aimrow{from{background:#0b0e13e0}to{background:color-mix(in srgb,var(--aim) 34%,#0b0e13)}}
+@media(prefers-reduced-motion:reduce){.shoot li.aimd,.aim svg{animation:none}.shoot li.aimd{background:color-mix(in srgb,var(--aim) 26%,#0b0e13)}}
+@media(min-width:901px){.tvb{width:376px}.tvb.mvs{width:408px}.tvb.rl{width:min(446px,calc(100% - 28px))}}
+@media(min-width:1100px){.shoot.one.wh:not(.tiny):not(.hv){width:544px}.focs .foc label{flex-wrap:nowrap}.focs .foc label>span{flex:1 1 90px}.focs .foc select{flex:0 1 252px;min-width:0;padding-left:10px;text-overflow:ellipsis}}
+/* training: what every choice does now and later */
+.trc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0 12px}.trc>button{display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:left;padding:12px 14px;border-radius:12px;background:var(--sunk);border:2px solid var(--line);font-size:15px;min-height:0}.trc>button[aria-pressed=true]{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--card))}.trc>button:disabled{opacity:.5}.trc strong{font:italic 700 23px/1.1 'Barlow Condensed',sans-serif}.trc .trw{line-height:1.3;color:var(--mut);min-height:2.6em}.trf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;margin-top:auto;border-top:1px solid var(--line);padding-top:7px;font-size:14.5px;line-height:1.3}.trf b{white-space:nowrap}.trp svg{width:100%;height:44px;display:block}.wks b{white-space:nowrap;font-size:13.5px}
+@media(max-width:1000px){.trc{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:620px){.trc{gap:7px}.trc>button{padding:9px 10px;font-size:14px}.trc strong{font-size:20px}.trf{grid-template-columns:1fr;gap:0;font-size:13.5px}.trf b{margin-bottom:4px}.trc .trw{min-height:0}}
+.plan .week>.wks{min-height:0}

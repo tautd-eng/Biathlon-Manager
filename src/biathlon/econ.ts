@@ -263,13 +263,17 @@ export function ctxOf(g: Game): Ctx {
 const patience = (c: Ctx, tid: string) => !human(c.g, tid) ? styleOf(c.g, tid).wait : 0.7 + 0.25 * c.rank.get(tid)! / (TEAMS.length - 1);
 /** What an athlete brings in points, in caps: steeper than the pay (the best of the world bring ten times the points of the fortieth, for three times the money). */
 export const sport = (w: number) => { const z = Math.min(0.5, w); return 0.35 * z + 0.65 * 0.47 * (z / 0.47) ** 1.8; };
+/** A team far below the cap has no reason to give somebody good away only because he is well paid: money begins to hurt from about 70% on, and in full at the cap. */
+const spare = (pay = 1) => 0.45 + 0.55 * Math.min(1, Math.max(0, (pay - 0.7) / 0.3));
 /** Worth of an athlete with his contract: what he is worth each season against what he is paid. */
 export function tradeValue(g: Game, a: Athlete, tid: string, d = 0.85) {
-  const n = ((a.c2 ?? a.c)?.exp ?? 0) - Y(g) + 1, k = (a.c?.exp ?? 0) - Y(g) + 1, money = human(g, tid) ? 0.360 : STYLE[planOf(g, tid)?.way ?? 'retool'].money; let v = 0;
+  const n = ((a.c2 ?? a.c)?.exp ?? 0) - Y(g) + 1, k = (a.c?.exp ?? 0) - Y(g) + 1, p = human(g, tid) ? undefined : planOf(g, tid), money = human(g, tid) ? 0.360 : STYLE[p?.way ?? 'retool'].money * spare(p?.pay); let v = 0;
   for (let i = 0; i < Math.max(1, n); i++) { const w = sport(worthOf(g, a.g, proj(g, a, i, tid))); v += d ** i * (n <= 0 ? 0.25 * w : w - money * (i < k ? a.c! : a.c2!).sal); }
+  // his own team may keep him when the contract ends: a star in his last season is worth more than that season
+  for (let i = Math.max(1, n); n > 0 && i < 3; i++) { const l = proj(g, a, i, tid); v += d ** i * (ageOf(a, Y(g)) + i > 33 ? 0.2 : 0.45) * Math.max(0, sport(worthOf(g, a.g, l)) - money * mkt(g, a.g, l)); }
   return v;
 }
-const pickWorth = (slot: number) => 0.33 * Math.exp(-slot / 6.5) + 0.002;
+const pickWorth = (slot: number) => (0.33 * Math.exp(-slot / 6.5) + 0.002) * part();
 /** What a team sees in the juniors of this summer, one after another, each on the pay of the pick that takes him. */
 function classOf(g: Game, tid: string, d: number, c: Ctx) { const m = (c.cls ??= new Map()); let v = m.get(tid); if (!v) { const el = (c.board ??= g.phase === 'draft' && g.big ? boardNow(g) : eligible(g).map(a => [a, value(a, Y(g), 'x')] as const).sort((p, q) => p[1] - q[1]).slice(0, 40).map(z => z[0])), at = sight(g, tid, el), n0 = g.phase === 'draft' && !g.lot ? (g.draft?.find(z => !z.id)?.n ?? 1) : 1; m.set(tid, (v = el.map((_, k) => asRookie(g, at(k), tid, n0 + k, d)))); } return v; }
 /** A pick is worth what such picks have given over the years, and this summer's one also what the athlete is worth who will be there: a team with a star in reach does not sell him for an average pick.
