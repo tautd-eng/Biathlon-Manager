@@ -49,6 +49,11 @@ const hNorm = (s: string) => Math.sqrt(-2 * Math.log(hash(s) + 1e-9)) * Math.cos
 export const peakGuess = (a: Athlete, season: number, eye: string) => { const age = ageOf(a, season); return age >= 27 ? lost(a) : Math.min(lost(a), lost({ ...a.tal, g: a.g }) + Math.min(26, (27 - age) * 3.6) * hNorm(eye + a.id)); };
 /** Potential on the 0–99 scale, as our own scouts see it. */
 export const potential = (a: Athlete, season: number) => { const x = peakGuess(a, season, 'me'); return Math.max(ovr(a), ovr({ g: a.g, ski: x / (a.g === 'M' ? 1355 : 1161), range: 0, prone: 0, stand: 0 })); };
+/** Scouts think in letters, not in points: the lower ends of the steps from F to A+. */
+export const POT: [string, number][] = [['F', 0], ['D', 50], ['D+', 57], ['C−', 62], ['C', 66], ['C+', 70], ['B−', 74], ['B', 78], ['B+', 82], ['A−', 86], ['A', 90], ['A+', 95]];
+/** The step of the potential, 0 (F) to 11 (A+), and its letter. */
+export const potStep = (a: Athlete, season: number) => { const v = potential(a, season); let i = POT.length - 1; while (i > 0 && v < POT[i][1]) i--; return i; };
+export const potOf = (a: Athlete, season: number) => POT[potStep(a, season)][0];
 /** Value to a team (seconds, lower is better): mostly tomorrow for the young, today for the others. */
 export const value = (a: Athlete, season: number, eye: string) => { const age = ageOf(a, season), w = Math.max(0, Math.min(0.55, (27 - age) * 0.08)); return (1 - w) * lost(a) + w * peakGuess(a, season, eye) + Math.max(0, age - 31) * 3.3; };
 
@@ -322,7 +327,7 @@ export function pick(g: Game, id?: string) {
   if (g.phase === 'draft' && !id && !human(g, p.tid) && withRng(g, rng => moveUp(g, p, rng))) { if (human(g, p.tid)) return; }
   clearOffers(g);
   const a = (id && eligible(g).find(x => x.id === id)) || suggest(g, p.tid);
-  if (a) { if (g.phase === 'draft') { const i = g.big?.indexOf(a.id) ?? -1; p.v = i < 0 ? 120 : i + 1; } p.id = a.id; a.tid = p.tid; a.ex = true; if (g.phase === 'draft') { a.drafted = { s: g.season, pick: p.n, tid: p.tid }; a.c = { sal: rookieSal(p.n), exp: Y(g) + ROOKIE_YEARS - 1, rk: true }; } } else p.id = '-';
+  if (a) { if (g.phase === 'draft') { const i = g.big?.indexOf(a.id) ?? -1; p.v = i < 0 ? 120 : i + 1; } p.id = a.id; a.tid = p.tid; a.ex = true; if (g.phase === 'draft') { a.drafted = { s: g.season, pick: p.n, tid: p.tid }; a.c = { sal: rookieSal(p.n), exp: Y(g) + ROOKIE_YEARS - 1, rk: true }; } else a.fan = { pick: p.n, tid: p.tid }; } else p.id = '-';
   if (onClock(g)) { if (g.phase === 'draft') callThem(g); return; }
   if (g.phase === 'fantasy') return kickOff(g);
   g.past.at(-1)!.draft = g.draft; g.picks = g.picks.filter(q => q.s > g.season); addPicks(g, g.season + 2); g.phase = 'contracts'; g.res = true;

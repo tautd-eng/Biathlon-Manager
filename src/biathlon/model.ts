@@ -16,6 +16,7 @@ export interface Athlete {
   cls?: number;           // the season in which he came to the IBU Cup as a junior
   ex?: boolean;           // has been on a team: a free agent, no longer in the draft
   drafted?: { s: number; pick: number; tid: string };
+  fan?: { pick: number; tid: string };   // where he went in the fantasy draft before the first season
   res?: boolean; down?: boolean;   // a reserve of the team; sent to the IBU Cup
   /** the last summer by cause; what a poor season still costs; how far seasons have moved him already */ dw?: import('./progress').Why; pq?: Skill[]; pc?: number;
   starts: number;         // races this season
