@@ -1,7 +1,7 @@
 // A league with friends. There is one state on the server, with a version number; nobody's device is the host.
 // When all managers are ready, the first device that sees it takes the step (a race, a round, the summer) and sends the new state;
 // the server takes it only if nobody was faster, and the others throw their attempt away and load that one. So a race is run once, for everybody.
-import type { Brand } from './teams';
+import { type Brand, SQUAD, word } from './teams';
 import { type Done, type Game, arrive, cal, draftOn, nextSeason, ready as full, runNext, startDraft, toDraft } from './game';
 import { WAVES, aiContracts, fill, openMarket, runWave } from './econ';
 import type { Legend } from './model';
@@ -12,7 +12,7 @@ import { type Patch, apply, clash, diff } from './patch';
 /** k: what the manager agreed to; n: up to which race; live: he wants to watch it. */
 export interface Ready { k: string; n: number; live?: boolean }
 export interface Mate { me: boolean; tid: string; name: string; ready: Ready | null; doing: string; ago: number }
-export interface Meta { season: number; phase: string; own?: Record<string, Brand>; fit?: 1 }
+export interface Meta { season: number; phase: string; own?: Record<string, Brand>; fit?: 1; /** the teams of the league, when not all are in it */ t?: string[] }
 export interface Row { id: string; code: string; meta: Meta; at: string; people: Mate[] }
 export const leagues = async (): Promise<Row[]> => rpc('bl_list', {});
 export const find = (code: string): Promise<Row> => rpc('bl_find', { p_code: code });
@@ -27,7 +27,7 @@ export function stepKey(g: Game): string {
 }
 export const isReady = (g: Game, m: Mate) => { const k = stepKey(g); return !!k && m.ready?.k === k && (g.phase !== 'season' || m.ready.n >= g.next); };
 /** May this manager say he is ready? Before the season every squad must be complete. */
-export const blocked = (g: Game, tid = g.me): string => (g.phase === 'market' && g.wave > WAVES && !full(g, tid) ? 'Complete your squad first: six women and six men, under the hard cap.' : '');
+export const blocked = (g: Game, tid = g.me): string => (g.phase === 'market' && g.wave > WAVES && !full(g, tid) ? `Complete your squad first: ${word(SQUAD)} women and ${word(SQUAD)} men, under the hard cap.` : '');
 /** Does what everybody agreed to; n: the last race. */
 export function advance(g: Game, n: number, legends: Legend[]) {
   if (g.phase === 'season') {
@@ -56,7 +56,7 @@ export interface League { id: string; code: string; people: Mate[]; error: strin
 export let league: League | null = null;
 let v = 0, base: Game, g0: Game | null = null, dirty = false, whole = false, take: (next: Game) => void = () => {}, legends: Legend[] = [], timer: ReturnType<typeof setTimeout> | undefined, turn: Promise<unknown> = Promise.resolve(), doing = '', me = '';
 const subs = new Set<() => void>(), tell = (p: Partial<League> = {}) => { if (league) league = { ...league, ...p }; subs.forEach(f => f()); }; export const onLeague = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
-const metaOf = (g: Game): Meta => ({ season: g.season, phase: g.phase, ...(g.own ? { own: g.own } : {}), ...(g.fit ? { fit: 1 as const } : {}) });
+const metaOf = (g: Game): Meta => ({ season: g.season, phase: g.phase, ...(g.own ? { own: g.own } : {}), ...(g.fit ? { fit: 1 as const } : {}), ...(g.fmt ? { t: g.fmt.t } : {}) });
 /** The same league as seen by the server: how far the lottery is opened is everybody's own business. */
 const clean = (g: Game): Game => { const c = plain(g); if (c.lot) c.lot = 1; delete c.sid; return c; };
 const seen = (g: Game) => { seat(g, me); return g; };

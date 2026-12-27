@@ -2,12 +2,15 @@
 import { as, clearOffers, everybody, hands, human, people } from './mates';
 import { Athlete, G, Rng, ageOf, lost, offPeak, ovr, shotR, skiR } from './model';
 import type { Game } from './game';
-import { SQUAD, START, TEAMS } from './teams';
+import { MAX, SQUAD, START, TEAMS, word } from './teams';
+export { MAX } from './teams';
 import { Block, blockOf, cares, mood, powerList, wishOf } from './league';
 import { STYLE, WAYS, guard, locked, planOf, restricted, stepien, styleOf } from './office';
 import { boardNow, eligible, hash, sight, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
-/** The highest salary is a quarter of the cap: five athletes on it leave 25% below the hard cap for the other seven. */
-export const MIN = 0.01, MAX = 0.25;
+/** The highest salary (MAX, set with the size of the league) is a quarter of the cap with 24 teams and a fifth with 16: five athletes on it always leave enough below the hard cap for the others. */
+export const MIN = 0.01;
+/** All pay goes with the highest salary. */
+const part = () => MAX / 0.25;
 /** As in the NBA game: free agents of other teams can be signed up to 110% of the cap. Above it, up to the hard cap, only own athletes can be kept, trades made and minimum contracts given. */
 export const FA_CAP = 1.1, HARD = 1.5;
 /** Money is always shown as a share of the salary cap. */
@@ -25,14 +28,14 @@ export function proj(g: Game, a: Athlete, i: number, eye: string) {
 /** What an athlete of this level earns; convex, so one star costs more than two good ones. */
 export const worthOf = (g: Game, x: G, l: number) => MIN + g.eco.k * Math.max(0, g.eco.r[x] - l) ** 1.9;
 /** The measure behind it: flattens out at 17%. */
-const flat = (g: Game, x: G, l: number) => { const w = worthOf(g, x, l); return w / Math.sqrt(1 + (w / 0.1734) ** 2); };
+const flat = (g: Game, x: G, l: number) => { const w = worthOf(g, x, l); return w / Math.sqrt(1 + (w / (0.1734 * part())) ** 2); };
 /** What he is paid: the elite close to the highest salary, then a steep fall: about 18% with a rating of 90, 14% with 85, 7.5% with 80, 3% with 75. */
 export const mkt = (g: Game, x: G, l: number) => { const z = Math.min(1, Math.max(0, g.eco.r[x] - l) / Math.max(1, g.eco.r[x] - g.eco.t![x])), s = (z ** 6 / (z ** 6 + 0.128)) * 1.1280000000000001; return MIN + (MAX - MIN) * Math.min(1, 0.92 * s + 0.08 * z); };
 /** Set every summer: the scale from the last athlete of a squad to the best three. */
 export function setEco(g: Game) {
   const top = Object.fromEntries(GS.map(x => [x, live(g).filter(a => a.g === x).map(lost).sort((p, q) => p - q).slice(0, SQUAD * TEAMS.length)])) as Record<G, number[]>, best = (x: G) => top[x].slice(0, 3).reduce((q, l) => q + l / 3, 0);
   g.eco = { k: 1, r: { M: top.M.at(-1)! + 2, W: top.W.at(-1)! + 2 }, t: { M: best('M'), W: best('W') } };
-  let lo = 0, hi = 0.05; for (let i = 0; i < 50; i++) { g.eco.k = (lo + hi) / 2; const sum = GS.reduce((s, x) => s + top[x].reduce((q, l) => q + flat(g, x, l), 0), 0); if (sum > 0.84 * TEAMS.length) hi = g.eco.k; else lo = g.eco.k; }
+  let lo = 0, hi = 0.05; for (let i = 0; i < 50; i++) { g.eco.k = (lo + hi) / 2; const sum = GS.reduce((s, x) => s + top[x].reduce((q, l) => q + flat(g, x, l), 0), 0); if (sum > 20.16 * part()) hi = g.eco.k; else lo = g.eco.k; }
 }
 /** Older saves paid the middle of the field nearly like the elite: every contract keeps its bargain or its excess, on the new scale. */
 export function newPay(g: Game) {
@@ -68,7 +71,7 @@ const roomFor = (g: Game, tid: string, a: Athlete) => (isOwn(g, a, tid) ? ownRoo
 /** How far a computer team goes to keep an athlete of its own: most for the core, and most of all when it plays for the title. */
 const keepRoom = (g: Game, tid: string, a: Athlete) => { const p = planOf(g, tid), z = STYLE[p?.way ?? 'retool']; return room(g, tid, p?.core.includes(a.id) ? z.core : p?.rising.includes(a.id) ? Math.max(1, z.own) : z.own); };
 export const expiring = (g: Game, tid: string) => squad(g, tid).filter(a => (a.c?.exp ?? 0) < Y(g));
-export const rookieSal = (n: number) => round(0.065 * Math.exp(-(n - 1) / 16) + 0.01);
+export const rookieSal = (n: number) => round(0.065 * part() * Math.exp(-(n - 1) / 16) + 0.01);
 export const ROOKIE_YEARS = 3;
 const put = (g: Game, a: Athlete, tid: string, sal: number, n: number) => { a.tid = tid; a.ex = true; a.c = { sal, exp: Y(g) + n - 1 }; };
 
@@ -155,7 +158,7 @@ const she = (a: Athlete) => (a.g === 'W' ? ['she', 'her', 'her'] : ['he', 'his',
 function because(a: Athlete, of: Choice[], yrs: number): string {
   const [b, c] = of.filter(o => !o.no), [He, his] = [a.g === 'W' ? 'She' : 'He', she(a)[1]]; if (!c) return of.length > 1 ? `The only one of ${of.length} offers that counted.` : 'The only offer.';
   const d = [0, 1, 2, 3, 4].map(i => b.p![i] - c.p![i]), more = b.s - c.s, top = Math.max(...of.filter(o => !o.no).map(o => o.s)), say = [
-    `${tn(b.t)} are the ${nth(b.at!)} strongest team, ${tn(c.t)} the ${nth(c.at!)}`, b.pos! <= START && c.pos! > START ? `${she(a)[0]} would race in the first four there, at ${tn(c.t)} only be a reserve` : `${his} place in the team is better there`, b.p![2] > 0 ? `it is ${his} old team${yrs > 1 ? `, after ${yrs} seasons` : ''}` : '', `${she(a)[0]} finds ${b.own} ${b.own === 1 ? 'teammate' : 'teammates'} from ${his} own country there`, `${she(a)[0]} simply felt better there`], good = [0, 1, 2, 3, 4].filter(i => d[i] > 0.002 && say[i] && !(i === 1 && b.pos! <= START === c.pos! <= START)).sort((p, q) => d[q] - d[p]);
+    `${tn(b.t)} are the ${nth(b.at!)} strongest team, ${tn(c.t)} the ${nth(c.at!)}`, b.pos! <= START && c.pos! > START ? `${she(a)[0]} would race in the first ${word(START)} there, at ${tn(c.t)} only be a reserve` : `${his} place in the team is better there`, b.p![2] > 0 ? `it is ${his} old team${yrs > 1 ? `, after ${yrs} seasons` : ''}` : '', `${she(a)[0]} finds ${b.own} ${b.own === 1 ? 'teammate' : 'teammates'} from ${his} own country there`, `${she(a)[0]} simply felt better there`], good = [0, 1, 2, 3, 4].filter(i => d[i] > 0.002 && say[i] && !(i === 1 && b.pos! <= START === c.pos! <= START)).sort((p, q) => d[q] - d[p]);
   const words = (good.length > 1 ? good.filter(i => i < 4) : good).slice(0, 2).map(i => say[i]).join(', and ');
   if (b.s >= top - 1e-9) return more > 0.0005 ? `The highest of ${of.filter(o => !o.no).length} offers, ${off2(more)} of the cap above ${tn(c.t)}, the next best.${more / b.s < 0.03 && words ? ` Also, ${words}.` : ''}` : `As much money as from ${tn(c.t)}, but ${words || 'it was very close'}.`;
   return `${He} left ${off2(top - b.s)} of the cap on the table: ${words || 'it was very close'}.`;
@@ -170,7 +173,7 @@ export function offerFacts(g: Game, a: Athlete, sal: number, n: number): string[
   const u = signed(g, g.me, a.g).length >= SQUAD ? signed(g, g.me, a.g).sort((p, q) => lost(q) - lost(p))[0]?.id : undefined, z = pull(g, a, g.me, strongest(g), u), pm = (v: number) => `${v >= 0 ? 'counts like' : 'costs you'} ${off2(sal * v)} of the cap${v >= 0 ? ' more' : ''}`;
   out.push(`${she === 'she' ? 'She' : 'He'} cares most about ${wishOf(g, a)}.`);
   out.push(`Your team is the ${nth(at)} strongest of ${TEAMS.length}: ${pm(z.p[0])}.`);
-  out.push(`${z.pos <= START ? `${she === 'she' ? 'She' : 'He'} would be among your first four` : `${she === 'she' ? 'She' : 'He'} would only be a reserve with you`}: ${pm(z.p[1])}.`);
+  out.push(`${z.pos <= START ? `${she === 'she' ? 'She' : 'He'} would be among your first ${word(START)}` : `${she === 'she' ? 'She' : 'He'} would only be a reserve with you`}: ${pm(z.p[1])}.`);
   if (z.own) out.push(`${z.own} of your team ${z.own === 1 ? 'comes' : 'come'} from ${her} country: ${pm(z.p[3])}.`);
   if (old) out.push(old === g.me ? `${she === 'she' ? 'She' : 'He'} knows your team: ${pm(z.p[2])}.` : a.fa!.r ? `Restricted: ${teamName(old)} may match your offer and keep ${a.g === 'W' ? 'her' : 'him'}.` : `${teamName(old)}, ${her} old team, has a small plus.`);
   if (g.wave < WAVES) out.push(`Next round ${she} would ask ${pct(round(ask(g, a, n) * softer(g.wave + 1)))}, if nobody signs ${a.g === 'W' ? 'her' : 'him'} now.`);
@@ -246,7 +249,7 @@ export const picksOf = (g: Game, tid: string) => g.picks.filter(p => p.owner ===
 export interface Ctx { sq: Map<string, Athlete[]>; rank: Map<string, number>; g: Game; /** what this summer's juniors are worth to a team, the best still there first */ cls?: Map<string, number[]>; board?: Athlete[] }
 export function ctxOf(g: Game): Ctx {
   const sq = new Map<string, Athlete[]>(TEAMS.map(t => [t.tid, []])); for (const a of live(g)) if (a.tid) sq.get(a.tid)!.push(a);
-  const s = [...sq].map(([t, q]) => [t, q.map(lost).sort((a, b) => a - b).slice(0, 6).reduce((x, y) => x + y, 0)] as const).sort((a, b) => a[1] - b[1]);
+  const s = [...sq].map(([t, q]) => [t, q.map(lost).sort((a, b) => a - b).slice(0, SQUAD).reduce((x, y) => x + y, 0)] as const).sort((a, b) => a[1] - b[1]);
   return { g, sq, rank: new Map(s.map((x, i) => [x[0], i])) };
 }
 /** Whether a team thinks of this season or of the next ones is in its plan; for the player his place says it. */
@@ -296,7 +299,7 @@ export function illegal(g: Game, a: string, b: string, fromA: string[], fromB: s
   if (!['season', 'draft', 'contracts'].includes(g.phase)) return 'No trades now.';
   for (const [t, out, inn] of [[a, fromA, fromB], [b, fromB, fromA]] as const) {
     const O = out.filter(k => !isPick(k)).map(k => g.athletes[k]), I = inn.filter(k => !isPick(k)).map(k => g.athletes[k]);
-    if (g.phase === 'season') for (const x of GS) if (O.filter(z => z.g === x).length !== I.filter(z => z.g === x).length) return 'During the season a trade must swap as many women and as many men: squads stay at six and six.';
+    if (g.phase === 'season') for (const x of GS) if (O.filter(z => z.g === x).length !== I.filter(z => z.g === x).length) return 'During the season a trade must swap as many women and as many men: squads stay at ' + `${word(SQUAD)} and ${word(SQUAD)}.`;
     const sal = (z: Athlete) => ((z.c?.exp ?? 0) >= Y(g) ? z.c!.sal : 0), after = payroll(g, t) - O.reduce((s, z) => s + sal(z), 0) + I.reduce((s, z) => s + sal(z), 0);
     if (after > HARD + 1e-9 && after > payroll(g, t) + 1e-9) return `${teamName(t)} would be ${pct(after - HARD)} over the hard cap of ${pct(HARD)}.`;
   }
@@ -332,7 +335,7 @@ export function opinion(g: Game, tid: string, mine: string[], theirs: string[]):
   const them = sellTo(g, tid, theirs, mine, c), us = gainOf(g, g.me, mine, theirs, c), ok = them >= EDGE, why: string[] = [], d = patience(c, tid), rk = c.rank.get(tid)!, A = (ks: string[]) => ks.filter(k => !isPick(k)).map(k => g.athletes[k]), get = A(mine), give = A(theirs), stay = c.sq.get(tid)!.filter(a => !theirs.includes(a.id));
   const P0 = planOf(g, tid); void rk; if (P0) why.push(`${WAYS[P0.way][0]}: ${WAYS[P0.way][1]}`); for (const a of give) if (P0?.core.includes(a.id) && guard(g, tid, a.id)) why.push(`${a.last} is part of their core: they want far more than ${a.g === 'W' ? 'she' : 'he'} is worth.`); else if (guard(g, tid, a.id)) why.push(`They are waiting for ${a.last} to grow and hardly want to sell.`);
   for (const a of get) { const v = tradeValue(g, a, tid, d), ahead = stay.filter(z => z.g === a.g && tradeValue(g, z, tid, d) > v).length, now = proj(g, a, 0, tid), later = proj(g, a, 2, tid);
-    if (v < -0.01) why.push(`${a.last} is paid more than they think ${a.g === 'W' ? 'she' : 'he'} is worth.`); else if (ahead >= START) why.push(`${a.last} would not be in their first four.`); else if (later - now > 12) why.push(`${a.last} is getting older: they expect less in two years.`); else if (now - later > 12) why.push(`They expect ${a.last} to get much better.`); else if (ahead <= 1) why.push(`${a.last} would be one of their best ${a.g === 'W' ? 'women' : 'men'}.`); }
+    if (v < -0.01) why.push(`${a.last} is paid more than they think ${a.g === 'W' ? 'she' : 'he'} is worth.`); else if (ahead >= START) why.push(`${a.last} would not be in their first ${word(START)}.`); else if (later - now > 12) why.push(`${a.last} is getting older: they expect less in two years.`); else if (now - later > 12) why.push(`They expect ${a.last} to get much better.`); else if (ahead <= 1) why.push(`${a.last} would be one of their best ${a.g === 'W' ? 'women' : 'men'}.`); }
   for (const a of give) { const v = tradeValue(g, a, tid, d), ahead = stay.filter(z => z.g === a.g && tradeValue(g, z, tid, d) > v).length; if (v < 0) why.push(`They would be glad to be rid of ${a.last}’s salary.`); else if (ahead === 0) why.push(`${a.last} is their most valuable ${a.g === 'W' ? 'woman' : 'man'}.`); else if (ahead >= START) why.push(`${a.last} is only a reserve there.`); }
   const best = (ks: string[], f: (k: string) => number, up: boolean) => ks.map(k => [k, f(k)] as const).filter(x => x[1] >= EDGE).sort((a, b) => (up ? b[1] - a[1] : a[1] - b[1])).map(x => x[0]);
   const add = ok || !theirs.length ? [] : best(picksOf(g, g.me).map(pickKey).filter(k => !mine.includes(k)), k => sellTo(g, tid, theirs, [...mine, k], c), false).slice(0, 3), ask = ok && mine.length ? best(picksOf(g, tid).map(pickKey).filter(k => !theirs.includes(k)), k => sellTo(g, tid, [...theirs, k], mine, c), false).slice(0, 3) : [];

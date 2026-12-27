@@ -12,6 +12,7 @@ export interface Athlete {
   /** what he reaches at his peak (27–28), in the same units; hidden, scouts only guess */
   tal: Skill;
   tk?: string;            // the name his traits were drawn with, in games from before the suffixes went
+  hid?: number; /** of those far better than scouts think: the seconds they really lose at their best */ real?: number;           // seconds of talent the scouts do not see yet: + better than they think, − worse; it comes out between 20 and 25
   leg?: number;           // row in data/legends.csv: a former champion come back as a junior
   cls?: number;           // the season in which he came to the IBU Cup as a junior
   ex?: boolean;           // has been on a team: a free agent, no longer in the draft

@@ -3,13 +3,13 @@ import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offOf, offPeak, ovr, r
 import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
 import { traits } from './traits';
 import { Lvl, RaceDef, calendar } from './calendar';
-import { type Brand, ROUNDS, SQUAD, START, TEAMS, wear } from './teams';
+import { type Brand, CLASSIC, type Form, ROUNDS, SQUAD, START, TEAMS, shape, wear } from './teams';
 import { callMe, moveUp, type Sheet, Signing, lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
 import { Coach, newStaff, staffReady, staffSummer, starsOf, startTraining, strain, train, focusOf, gainOf } from './staff';
 import { group } from './bibs';
 import { odds } from './odds';
 import { pack, season } from './figures';
-import { carry, settle, summer } from './progress';
+import { carry, push, settle, summer } from './progress';
 import { type Plan, styleOf, takeStock } from './office';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
 import { lotteryNews, Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
@@ -22,7 +22,7 @@ export interface Past { s: number; teams: string[]; men: string[]; women: string
 export type Phase = 'fantasy' | 'season' | 'recap' | 'draft' | 'contracts' | 'market';
 export interface Game {
   /** Teams with a name and colours of their own, by id. */
-  own?: Record<string, Brand>; nm?: 2; /** nobody falls ill or gets hurt */ fit?: 1;
+  own?: Record<string, Brand>; /** which teams, and how large; without it all 24 with four and two */ fmt?: Form; nm?: 2; /** nobody falls ill or gets hurt */ fit?: 1;
   /** shared league: the race before which somebody fell ill on arrival; the draft has been started */ sick?: string; open?: boolean;
   /** the other managers of a shared league; auto: the computer runs my team for now */ mates?: Record<string, Slice>; auto?: boolean; /** the season in which I joined this league */ since?: number; /** the teams I ran before (jobs.ts) */ jobs?: { tid: string; to: number }[];
   v: 3; season: number; phase: Phase; me: string; rng: [number, number, number, number]; athletes: Record<string, Athlete>;
@@ -46,7 +46,10 @@ import { hash } from "./courses";
 export { hash };
 const hNorm = (s: string) => Math.sqrt(-2 * Math.log(hash(s) + 1e-9)) * Math.cos(2 * Math.PI * hash(s + '~'));
 /** Seconds lost at his peak as somebody guesses it: the younger the athlete, the wider the miss. */
-export const peakGuess = (a: Athlete, season: number, eye: string) => { const age = ageOf(a, season); return age >= 27 ? lost(a) : Math.min(lost(a), lost({ ...a.tal, g: a.g }) + Math.min(26, (27 - age) * 3.6) * hNorm(eye + a.id)); };
+const HIDE = [1, 0.95, 0.8, 0.6, 0.35, 0.15];   // of the hidden talent at 20, 21, … 25
+export const peakGuess = (a: Athlete, season: number, eye: string) => { const age = ageOf(a, season); if (age >= 27) return lost(a); const t = lost({ ...a.tal, g: a.g }) + (a.hid ?? 0) * (HIDE[Math.max(0, age - 20)] ?? 0);
+  // whoever is not among the best falls behind while the field moves on: about 1 second a year at the top, 7 for somebody a hundred seconds back
+  return Math.min(lost(a), t + 0.0006 * Math.max(0, t) ** 2 * (27 - age) * (age < 24 ? 1 : 0.6) + Math.min(26, (27 - age) * 3.6) * hNorm(eye + a.id)); };
 /** Potential on the 0–99 scale, as our own scouts see it. */
 export const potential = (a: Athlete, season: number) => { const x = peakGuess(a, season, 'me'); return Math.max(ovr(a), ovr({ g: a.g, ski: x / (a.g === 'M' ? 1355 : 1161), range: 0, prone: 0, stand: 0 })); };
 /** Scouts think in letters, not in points: the lower ends of the steps from F to A+. */
@@ -63,10 +66,10 @@ export function fixReserves(g: Game, tid: string, x: G) { const q = squad(g, tid
 /** Without a name the two weakest are the reserves. A starter who is named changes places with the best healthy reserve, a reserve with the weakest starter. */
 export function setReserve(g: Game, tid: string, x: G, id?: string) { const q = squad(g, tid, x), r = q.find(a => a.id === id); if (!r) { q.forEach((a, i) => { a.res = a.down = i >= START; }); return; } fixReserves(g, tid, x);
   const to = !r.res, other = to ? q.find(a => a.res && !ill(g, a)) ?? q.find(a => a.res) : [...q].reverse().find(a => !a.res && ill(g, a)) ?? [...q].reverse().find(a => !a.res); if (other) { r.res = r.down = to; other.res = other.down = !to; } }
-export function newGame(all: Athlete[], me: string, seed: number, fantasy = false, own?: Brand, legends?: Legend[]): Game {
-  wear(own && { [me]: own });
+export function newGame(all: Athlete[], me: string, seed: number, fantasy = false, own?: Brand, legends?: Legend[], form?: Form): Game {
+  shape(form); wear(own && { [me]: own });
   const g: Game = { v: 3, season: 2027, phase: 'season', me, rng: new Rng(seed).s, athletes: {}, done: [], next: 0, out: {}, hurt: {}, past: [], used: {}, nid: 1, news: [], newsN: 0,
-    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 3, sq: SQUAD, wide: 1, fast: 1, tm: 2, nm: 2, ...(own && { own: { [me]: own } }) };
+    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], staff: [], plan: {}, capV: 3, sq: SQUAD, wide: 1, fast: 1, tm: 2, nm: 2, ...(form && form !== CLASSIC ? { fmt: form } : {}), ...(own && { own: { [me]: own } }) };
   for (const s of [2027, 2028]) addPicks(g, s);
   for (const a of all) g.athletes[a.id] = structuredClone(a);
   setEco(g); withRng(g, rng => newStaff(g, rng)); startTraining(g);
@@ -76,7 +79,7 @@ export function newGame(all: Athlete[], me: string, seed: number, fantasy = fals
     for (const x of GS) {
       const pool = live(g).filter(a => a.g === x).sort((a, b) => value(a, g.season, 'x') - value(b, g.season, 'x')), size = (t: string) => pool.filter(a => a.tid === t).length;
       // whoever wears its helmet in reality races for Red Bull, but as one of its picks: the best one, and then nobody who would be a gift
-      for (const a of pool) if (a.redBull && size('RBL') < SQUAD && pool.indexOf(a) >= (size('RBL') ? size('RBL') * TEAMS.length : 5)) a.tid = 'RBL';
+      for (const a of pool) if (a.redBull && TEAMS.some(t => t.tid === 'RBL') && size('RBL') < SQUAD && pool.indexOf(a) >= (size('RBL') ? size('RBL') * TEAMS.length : 5)) a.tid = 'RBL';
       const o = x === 'M' ? order : [...order].reverse();
       for (let r = 0; r < SQUAD; r++) for (const t of r % 2 ? [...o].reverse() : o) if (size(t) <= r) pool.find(a => !a.tid)!.tid = t;
     }
@@ -251,7 +254,7 @@ export function toDraft(g: Game, legends: Legend[]) {
   let order = teamTable(g).reverse().map(t => t.tid);
   withRng(g, rng => {
     for (const a of live(g)) {
-      const age = ageOf(a, g.season), p = a.tid ? stops(a, g.season) : age < 24 ? (age > 21 && lost(a) > 104 ? 0.35 : 0) : (age < 26 ? 0.6 : age < 28 ? 0.7 : 0.85) * (lost(a) < 48 ? 0.4 : 1);
+      const age = ageOf(a, g.season), p = a.tid ? stops(a, g.season) : (a.hid ?? 0) > 20 && age < 26 ? 0 : age < 24 ? (age > 21 && lost(a) > 104 ? 0.35 : 0) : (age < 26 ? 0.6 : age < 28 ? 0.7 : 0.85) * (lost(a) < 48 ? 0.4 : 1);
       if (rng.chance(p)) { a.gone = g.season; delete a.c2; delete g.req?.[a.id]; everybody(g, () => { if (g.block) g.block = g.block.filter(k => k !== a.id); }); induct(g, a); if (human(g, a.tid) || a.car.some(c => c.rank === 1)) tell(g, 'retire', `${name(a)} retires at ${age}.`, { id: a.id, tid: a.tid, big: human(g, a.tid) }); }
     }
     summer(g, rng);
@@ -274,9 +277,11 @@ export function toDraft(g: Game, legends: Legend[]) {
 /** Whoever is on the clock hears who wants his pick. */
 export const startDraft = (g: Game) => { delete g.lot; lotteryNews(g); if (g.phase === 'draft') callThem(g); };
 const callThem = (g: Game) => { const t = onClock(g)?.tid; if (human(g, t)) as(g, t, () => callMe(g)); };
-const CLASS = 42;   // new juniors of each gender every summer: enough for three rounds, every year alike
+/** How many juniors are better, and how many worse, than anybody can see: the late picks who come through, and the early ones who do not. */
+const GEM = [0.11, 0.12];
+const classSize = () => Math.round(TEAMS.length * 1.25) + 12;   // new juniors of each gender every summer: enough for three rounds, every year alike (42 with 24 teams)
 /** Every summer a class of athletes whose careers are over returns as 18–20-year-old juniors; they race the IBU Cup and can be drafted from the age of 20. Nobody repeats the same career exactly: some fall short, some go further. */
-function juniors(g: Game, legends: Legend[], rng: Rng, size = CLASS, from = 18) {
+function juniors(g: Game, legends: Legend[], rng: Rng, size = classSize(), from = 18) {
   for (const x of GS) {
     const here = new Set(live(g).filter(a => a.g === x).map(name)), left = new Map(Object.values(g.athletes).filter(a => a.gone).map(a => [name(a), a.gone!]));
     // drawn by lot from everybody whose career is over, one from every level, so that no class is all stars and none is empty; whoever has been back before has a smaller chance
@@ -290,8 +295,9 @@ function juniors(g: Game, legends: Legend[], rng: Rng, size = CLASS, from = 18) 
       const plain = rng.chance(0.35) ? 0.02 * Math.abs(rng.normal()) : 0;   // a famous name is no promise: without these the field would be too deep
       const both = 0.38 * Math.max(-2, Math.min(2, ((x === 'M' ? -0.004 : -0.012) - L.ski * h) / 0.014));   // the talented are often good at both
       const tal: Skill = { ski: L.ski * h + 0.02 + 0.012 * rng.normal() + plain, range: L.range * h + 0.02 * rng.normal(), prone: L.prone * h - 0.05 + both + 0.2 * rng.normal(), stand: L.stand * h - 0.05 + both + 0.2 * rng.normal() };
+      const luck = rng.next(), far = lost({ ...tal, g: x }), real = 78 * rng.next() ** 1.15 - 4, hid = luck < GEM[0] ? Math.max(0, far - real) : luck > 1 - GEM[1] ? -(8 + 26 * rng.next()) : 0, better = push({ ...tal, g: x }, hid * 0.2, 0.62);
       const id = `J${g.nid++}`;
-      g.athletes[id] = { id, first: L.first, last: L.last, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, cls: g.season, late, starts: 0, car: [], tal,
+      g.athletes[id] = { id, first: L.first, last: L.last, nat: L.nat, g: x, born: g.season + 0.1 - age - rng.next() * 0.95, tid: null, leg: i, cls: g.season, late, starts: 0, car: [], tal: { ski: tal.ski + better.ski, range: tal.range, prone: tal.prone + better.prone, stand: tal.stand + better.stand }, ...(Math.abs(hid) > 5 ? { hid } : {}), ...(hid > 5 ? { real } : {}),
         ski: tal.ski + o.ski + 0.005 * rng.normal(), range: tal.range + o.range, prone: tal.prone + o.prone + 0.08 * rng.normal(), stand: tal.stand + o.stand + 0.08 * rng.normal() };
     }
   }
@@ -299,7 +305,7 @@ function juniors(g: Game, legends: Legend[], rng: Rng, size = CLASS, from = 18) 
   if (top.length === 3) tell(g, 'draft', `${all.length} ${from > 18 ? 'former athletes are back as juniors in' : 'new juniors join'} the IBU Cup, among them ${top[0]}, ${top[1]} and ${top[2]}. ${all.filter(a => ageOf(a, g.season + 1) >= DRAFT_AGE).length} of them are old enough for the next draft.`);
 }
 /** The first class of a new game: some who have stopped are back from the first day, 19 to 21 years old, so that the first draft is worth it. They are not in a fantasy draft. */
-export function firstClass(g: Game, legends: Legend[]) { if (g.season !== 2027 || live(g).some(a => a.leg != null)) return; withRng(g, rng => juniors(g, legends, rng, 34, 19)); for (const a of live(g)) if (a.leg != null) { a.fit ??= 40; a.fat ??= 40; } }
+export function firstClass(g: Game, legends: Legend[]) { if (g.season !== 2027 || live(g).some(a => a.leg != null)) return; withRng(g, rng => juniors(g, legends, rng, classSize() - 8, 19)); for (const a of live(g)) if (a.leg != null) { a.fit ??= 40; a.fat ??= 40; } }
 /** My team for a relay: whom I chose, in my order. All healthy athletes of the squad may race, the reserves as well; only a leg whose athlete is out, or has raced already that day, gets somebody else. also: who races earlier that day. */
 export function mySide(g: Game, d: RaceDef, also: string[] = []): Athlete[] | null {
   const no = busy(g, d); for (const id of also) no.add(id); const ok = GS.flatMap(x => squad(g, g.me, x)).filter(a => !ill(g, a) && !no.has(a.id)), base = side(GS.flatMap(x => starters(g, g.me, x)).filter(a => !no.has(a.id)), d.d, d.g) ?? side(ok, d.d, d.g), o = g.order?.[d.d + d.g]; if (!base || o?.length !== 4) return base;

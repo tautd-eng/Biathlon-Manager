@@ -31,16 +31,16 @@ function people(g: Game, tid: string) {
 /** Every front office takes stock. `loud`: changes of course are news. */
 export function takeStock(g: Game, loud = true) {
   if (g.phase === 'fantasy') return; const y = Y(g), was = g.fo ?? {}, now: Record<string, Plan> = {}, pow = powerList(g).map(x => x[0]), raced = g.phase === 'season' ? g.done.filter(r => r.def.lvl === 'WC').length : 0, wt = Math.min(0.7, raced / 45), tab = raced ? teamTable(g).map(t => t.tid) : pow;
-  const order = TEAMS.map(t => t.tid).sort((a, b) => (1 - wt) * (pow.indexOf(a) - pow.indexOf(b)) + wt * (tab.indexOf(a) - tab.indexOf(b)) || (a < b ? -1 : 1)); let all = 0, tanks = 0;
+  const order = TEAMS.map(t => t.tid).sort((a, b) => (1 - wt) * (pow.indexOf(a) - pow.indexOf(b)) + wt * (tab.indexOf(a) - tab.indexOf(b)) || (a < b ? -1 : 1)); let all = 0, tanks = 0; const z = TEAMS.length / 24, of = (n: number) => Math.round(n * z);
   order.forEach((tid, i) => {
     const { core, rising } = people(g, tid), old = was[tid]?.way, pay = payroll(g, tid), age = core.length ? core.reduce((s, a) => s + ageOf(a, y), 0) / core.length : 0, first = picksOf(g, tid).some(p => p.round === 1 && p.orig === tid && p.s <= y), n = core.length;
     let way: Way, why: string;
-    if (all < 5 && n >= 2 && (i < 3 || (i < 6 && age >= 29) || (old === 'allin' && i < 7))) { way = 'allin'; why = age >= 30 ? 'a strong core that is getting older: the time is now' : 'one of the strongest teams with a core to win with'; all++; }
-    else if (pay > HARD - 0.1 || (pay > FA_CAP && i > 9)) { way = 'capclear'; why = 'a payroll they cannot carry with this squad'; }
-    else if (tanks < 5 && i >= 18 && first && (rising.length < 2 || old === 'tank') && !(raced > 25 && tab.indexOf(tid) < 14)) { way = 'tank'; why = n ? 'near the bottom, and their own first pick is worth waiting for' : 'no core to build around, and their own first pick is worth waiting for'; tanks++; }
-    else if (rising.length >= 2 || (rising.length && i >= 12) || (n > 0 && age <= 25.5 && i >= 3)) { way = 'rising'; why = 'young athletes worth building around'; }
-    else if (i < 11 && n) { way = 'push'; why = 'a good team with a core, still a step behind the best'; }
-    else { way = 'retool'; why = n ? 'a core, but not enough around it' : 'nobody to build around yet'; if (!first && i >= 16) why += ', and they do not own their next first pick'; }
+    if (all < of(5) && n >= 2 && (i < of(3) || (i < of(6) && age >= 29) || (old === 'allin' && i < of(7)))) { way = 'allin'; why = age >= 30 ? 'a strong core that is getting older: the time is now' : 'one of the strongest teams with a core to win with'; all++; }
+    else if (pay > HARD - 0.1 || (pay > FA_CAP && i > of(9))) { way = 'capclear'; why = 'a payroll they cannot carry with this squad'; }
+    else if (tanks < of(5) && i >= of(18) && first && (rising.length < 2 || old === 'tank') && !(raced > 25 && tab.indexOf(tid) < of(14))) { way = 'tank'; why = n ? 'near the bottom, and their own first pick is worth waiting for' : 'no core to build around, and their own first pick is worth waiting for'; tanks++; }
+    else if (rising.length >= 2 || (rising.length && i >= of(12)) || (n > 0 && age <= 25.5 && i >= of(3))) { way = 'rising'; why = 'young athletes worth building around'; }
+    else if (i < of(11) && n) { way = 'push'; why = 'a good team with a core, still a step behind the best'; }
+    else { way = 'retool'; why = n ? 'a core, but not enough around it' : 'nobody to build around yet'; if (!first && i >= of(16)) why += ', and they do not own their next first pick'; }
     now[tid] = { way, why, core: core.map(a => a.id), rising: rising.map(a => a.id) };
     if (loud && tid !== g.me && old && old !== way) { const T = TEAMS.find(t => t.tid === tid)!.name; if (way === 'allin') tell(g, 'trade', `${T} go all in: they hunt for the title now, whatever it costs later.`, { tid }); else if (way === 'tank') tell(g, 'trade', `${T} start again: veterans are for sale, picks and talents are wanted.`, { tid }); else if (old === 'allin') tell(g, 'trade', `${T} step back from their push for the title.`, { tid }); }
   });

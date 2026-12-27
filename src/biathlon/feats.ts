@@ -32,7 +32,7 @@ export const FEATS: Feat[] = [
   { id: 'draft', lv: 1, t: 'Eye for talent', d: 'Draft a junior.', is: c => { const a = live(c.g).find(a => a.drafted?.tid === c.g.me && a.tid === c.g.me && a.drafted.s >= c.from); return a && name(a); } },
   { id: 'own', lv: 1, t: 'My own colours', d: 'Give your team its own name and look.', is: c => c.g.own?.[c.g.me] && c.g.own[c.g.me].name },
   { id: 'season', lv: 1, t: 'Until the last race', d: 'Finish a whole season.', sum: 'seasons', n: 1 },
-  { id: 'half', lv: 1, t: 'The better half', d: 'Finish a season among the first twelve teams.', is: c => { const p = c.past.find(p => { const i = c.table(p).indexOf(c.led(p.s)); return i >= 0 && i < 12; }); return p && `Place ${c.table(p).indexOf(c.led(p.s)) + 1} in ${p.s}`; } },
+  { id: 'half', lv: 1, t: 'The better half', d: 'Finish a season in the better half of the table.', is: c => { const p = c.past.find(p => { const i = c.table(p).indexOf(c.led(p.s)); return i >= 0 && i < c.table(p).length / 2; }); return p && `Place ${c.table(p).indexOf(c.led(p.s)) + 1} in ${p.s}`; } },
 
   { id: 'teampod', lv: 2, t: 'Among the best three', d: 'Finish a season among the first three teams.', is: c => { const p = c.past.find(p => p.teams.includes(c.led(p.s))); return p && `Place ${p.teams.indexOf(c.led(p.s)) + 1} in ${p.s}`; } },
   { id: 'two', lv: 2, t: 'Shared flowers', d: 'Two of your athletes on the same podium.', is: c => best(c, r => c.mine(r).filter(x => x.rank <= 3).length >= 2) },

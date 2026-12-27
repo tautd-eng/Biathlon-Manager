@@ -26,7 +26,7 @@ export const AGE = {
 };
 const SPREAD = [0.55, 0.28, 0.17], PULL = 1.35, FREE = 23;
 /** A step of so many points, on the course and at the range. */
-function push(a: Skill & { g: G }, pts: number, ski: number): Skill { const way = (a.g === 'M' ? 10 : 7.5) * REAL.perKm[a.g], sec = pts / 0.2, p = hitP(a, false), q = hitP(a, true); return { ski: (-sec * ski) / way, range: 0, prone: (sec * (1 - ski)) / 2 / (5 * REAL.loop[a.g] * Math.max(0.05, p * (1 - p))), stand: (sec * (1 - ski)) / 2 / (5 * REAL.loop[a.g] * Math.max(0.05, q * (1 - q))) }; }
+export function push(a: Skill & { g: G }, pts: number, ski: number): Skill { const way = (a.g === 'M' ? 10 : 7.5) * REAL.perKm[a.g], sec = pts / 0.2, p = hitP(a, false), q = hitP(a, true); return { ski: (-sec * ski) / way, range: 0, prone: (sec * (1 - ski)) / 2 / (5 * REAL.loop[a.g] * Math.max(0.05, p * (1 - p))), stand: (sec * (1 - ski)) / 2 / (5 * REAL.loop[a.g] * Math.max(0.05, q * (1 - q))) }; }
 const plus = <T extends Skill>(a: T, d: Skill, k = 1): T => ({ ...a, ski: a.ski + d.ski * k, range: a.range + d.range * k, prone: a.prone + d.prone * k, stand: a.stand + d.stand * k });
 
 /** Every athlete's season so far against what the ratings promised, race by race against the same field. Relays do not count: nobody races them alone. */
@@ -65,6 +65,8 @@ export function summer(g: Game, rng: Rng) {
     const sk = starsOf(g, a.tid, 'ski') - 2.6, sh = starsOf(g, a.tid, 'shoot') - 2.6, wk = zero(), fo = a.tid ? focusOf(g, a) : undefined; if (age <= 25) wk.ski -= 0.0009 * sk; if (age <= 30) { wk.prone += 0.02 * sh; wk.stand += 0.02 * sh; } for (const k of K4) { if (fo === k) wk[k] += gainOf(a, k, age); if (free && good(k, wk[k]) < 0) wk[k] = 0; } add('work', wk, 1);
     // 4. a breakthrough: more often after a good season, from 24 on never after a poor one
     const m = S ? S.pts * S.trust : 0, pB = (age >= 30 ? 0 : at(AGE.leap, age)) * (m > 0.6 ? 1.8 : m < -0.4 ? (age >= 24 ? 0 : 0.6) : 1) * (p0 >= 86 ? 0.5 : 1); if (rng.next() < pB) add('big', push(a, p0 >= 86 ? 1.8 + rng.next() : 2.8 + 2 * rng.next(), 0.25 + 0.6 * rng.next()), 1);
+    // hidden talent comes out in leaps between 20 and 25: nobody saw it coming
+    if (a.hid) { if (a.hid > 0 && age >= 19 && age <= 26) { const off = lost({ ...a.tal, g: a.g }) - (a.real ?? 1e9); if (off > 0) { const d = push({ ...a.tal, g: a.g }, off * 0.2, 0.62); for (const k of K4) a.tal[k] += d[k]; } const gap = zero(); for (const k of K4) gap[k] = a[k] - a.tal[k] - n[k]; const open = raw(plus(a, gap, -1)) - raw(a); if (open > 1.5 && rng.next() < (age < 21 ? 0.3 : 0.5) + (m > 0.6 ? 0.2 : 0)) { const f = Math.min(0.75, Math.max(0.4 + 0.3 * rng.next(), 3 / open)), d = zero(); for (const k of K4) d[k] = -gap[k] * f; add('big', d, 0); a.hid *= 1 - f; } } if (age >= 26) { delete a.hid; delete a.real; } }
     // 5. a little luck
     const l = push(a, (free ? 0.25 : 0.5) * rng.normal(), 0.5 + 0.2 * rng.normal()); l.range = 0.01 * rng.normal(); if (free) for (const k of K4) if (good(k, l[k]) < 0) l[k] = 0; add('luck', l, 0.6);
     a.dw = w; void was;

@@ -17,14 +17,28 @@ const light = (x: string) => { const n = parseInt(x.slice(1), 16); return (0.299
 /** Dark or white letters on this colour. */
 export const inkOn = (c: string) => (light(c) > 0.56 ? '#111111' : '#ffffff');
 const base = (i: number): TeamDef => { const [tid, name, , ini, color, color2] = LIST[i]; return { tid, name, ini, color, color2, em: CREST[i][0], fr: CREST[i][1], or: ORN[i], cut: (i * 7 + (i >> 2)) % 10, kit: usual(i), ink: inkOn(color) }; };
-export const TEAMS: TeamDef[] = LIST.map((_, i) => base(i));
+/** All the teams there are. */
+export const ALL: TeamDef[] = LIST.map((_, i) => base(i));
+/** The teams of the league that is open now; which ones, and how many athletes they have, is decided when a game is made. */
+export const TEAMS: TeamDef[] = [...ALL];
+/** How a league is made: who is in it, how many women and men start for a team in a race, and how many it may have of each. */
+export interface Form { t: string[]; start: number; squad: number; /** the highest salary: a quarter of the cap with 24 teams, less when the same stars are spread over fewer */ top?: number }
+/** The leagues one can choose: always 96 at the start. The first one is the usual one; games from before there was a choice have the second. */
+export const FORMS = [{ n: 16, start: 6, squad: 8, top: 0.2 }, { n: 24, start: 4, squad: 6, top: 0.25 }];
+export const CLASSIC: Form = { t: ALL.map(t => t.tid), start: 4, squad: 6 };
+/** Sixteen to begin with. */
+export const USUAL = ['RBL', 'MON', 'SAL', 'FIS', 'SWX', 'VIE', 'AUD', 'GAR', 'SUU', 'HEL', 'MIL', 'LID', 'HUS', 'ADI', 'CRA', 'LEK'];
+/** Men and women each: so many race, the others are the reserves. */
+export let SQUAD = 6, START = 4, MAX = 0.25;
+/** Sets everything to the league of this game. */
+export function shape(f: Form = CLASSIC) { if (SQUAD === f.squad && START === f.start && MAX === (f.top ?? 0.25) && TEAMS.length === f.t.length && TEAMS.every(t => f.t.includes(t.tid))) return; SQUAD = f.squad; START = f.start; MAX = f.top ?? 0.25; TEAMS.splice(0, TEAMS.length, ...ALL.filter(t => f.t.includes(t.tid))); }
+/** Small numbers in words. */
+export const word = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] ?? String(n), Word = (n: number) => word(n)[0].toUpperCase() + word(n).slice(1);
 /** Names the teams had before the big brands came, by id. */
 export const FORMER: Record<string, string> = Object.fromEntries(LIST.map(l => [l[0], l[2]]));
 const FORMER_COL: Record<string, [string, string]> = { SAL: ['#c8102e', '#ffffff'], FIS: ['#e0b400', '#1a1a1a'], ROS: ['#d9552b', '#1d2f6f'], MAD: ['#0f7d8c', '#d8f3f0'], ATO: ['#a3182f', '#f4d9d0'], SWX: ['#2456a6', '#e63946'], VIE: ['#e8501e', '#3a3f45'], GAR: ['#1583c7', '#0b1d2b'], SUU: ['#3b4a57', '#ff5a36'], HEL: ['#8f1d2c', '#f3f3f3'], HUS: ['#24407a', '#ff9f1c'], CRA: ['#b3541e', '#1f2a37'], ODL: ['#a02070', '#ffd1ea'], LEK: ['#c23b22', '#2a2d34'], HOR: ['#17508a', '#ffcc00'], VOL: ['#44576d', '#c9d4df'], POL: ['#7d1f2f', '#ffffff'] };
 /** What a team looked like in an older game. */
 export const former = (tid: string): Brand | null => { const c = FORMER_COL[tid], t = base(LIST.findIndex(l => l[0] === tid)); return c ? { name: FORMER[tid], ini: FORMER[tid].split(' ').map(w => w[0]).join('').padEnd(2, FORMER[tid][1]).slice(0, 2).toUpperCase(), color: c[0], color2: c[1], em: t.em, fr: t.fr, or: t.or, cut: t.cut } : null; };
 /** The teams as this game knows them: the usual ones, and the ones somebody has made his own. Everything on the screen reads these objects. */
-export function wear(own?: Record<string, Brand>) { TEAMS.forEach((t, i) => { Object.assign(t, base(i), own?.[t.tid] ?? {}); t.ink = inkOn(t.color); }); }
-export const SQUAD = 6;    // men and women each: four race, two are the reserves
-export const START = 4;
+export function wear(own?: Record<string, Brand>) { ALL.forEach((t, i) => { Object.assign(t, base(i), own?.[t.tid] ?? {}); t.ink = inkOn(t.color); }); }
 export const ROUNDS = 3;   // of the draft, men and women in one pool

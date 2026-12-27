@@ -5,14 +5,14 @@ import { ageOf, ovr, parseAthletes, parseLegends, returners } from '../src/biath
 import { MIN, WAVES, Y, aiContracts, fill, findDeals, doTrade, openMarket, payroll, picksOf, runWave } from '../src/biathlon/econ';
 import { DISC, pointsFor, relayPoints } from '../src/biathlon/race';
 import { liveOf, courseOf } from '../src/biathlon/timeline';
-import { TEAMS } from '../src/biathlon/teams';
+import { SQUAD, START, TEAMS } from '../src/biathlon/teams';
 const NG = +(process.argv[2] ?? 2), NS = +(process.argv[3] ?? 12), A = parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')), LG = returners(parseLegends(readFileSync('data/legends.csv', 'utf8')), parseAthletes(readFileSync('data/athletes-2027.csv', 'utf8')));
 const bad = new Map<string, [number, string]>(), no = (k: string, x: string) => { const b = bad.get(k); if (b) b[0]++; else bad.set(k, [1, x]); };
 const fin = (o: any, path: string, depth = 0): void => { if (depth > 6) return; if (typeof o === 'number') { if (!Number.isFinite(o)) no('number that is none', path); } else if (typeof o === 'string') { if (/undefined|NaN|\[object|null/.test(o)) no('broken text', path + ': ' + o.slice(0, 90)); } else if (o && typeof o === 'object') for (const k in o) fin(o[k], path.length < 60 ? path + '.' + k : path, depth + 1); };
 function rules(g: Game, at: string) {
   const y = Y(g), seen = new Set<string>();
   for (const t of TEAMS) { const q = squad(g, t.tid); for (const a of q) { if (seen.has(a.id)) no('two teams', a.id); seen.add(a.id); if (!a.c && g.phase === 'season') no('no contract', at + name(a)); if (a.c && (a.c.sal < MIN - 1e-9 || a.c.sal > 0.251)) no('salary out of bounds', `${name(a)} ${a.c.sal}`); if (ageOf(a, g.season) < 17 || ageOf(a, g.season) > 46) no('age', `${name(a)} ${ageOf(a, g.season)}`); }
-    if (g.phase === 'season') for (const x of ['M', 'W'] as const) { const n = squad(g, t.tid, x); if (n.length !== 6) no('squad size', `${at} ${t.name} ${x} ${n.length}`); if (n.filter(a => a.res).length !== 2) no('reserves', `${at} ${t.name} ${x} ${n.filter(a => a.res).length}`); const s = starters(g, t.tid, x); if (s.length !== 4 || new Set(s).size !== 4) no('starters', `${at} ${t.name} ${x} ${s.length}`); }
+    if (g.phase === 'season') for (const x of ['M', 'W'] as const) { const n = squad(g, t.tid, x); if (n.length !== SQUAD) no('squad size', `${at} ${t.name} ${x} ${n.length}`); if (n.filter(a => a.res).length !== SQUAD - START) no('reserves', `${at} ${t.name} ${x} ${n.filter(a => a.res).length}`); const s = starters(g, t.tid, x); if (s.length !== START || new Set(s).size !== START) no('starters', `${at} ${t.name} ${x} ${s.length}`); }
     if (g.phase === 'season' && payroll(g, t.tid) > 1.565) no('over the cap', `${at} ${t.name} ${payroll(g, t.tid).toFixed(3)}`); }
   const key = new Set<string>(); for (const p of g.picks) { const k = `${p.s}|${p.round}|${p.orig}`; if (key.has(k)) no('pick twice', k); key.add(k); if (!TEAMS.some(t => t.tid === p.owner)) no('pick without owner', k); }
   void y;

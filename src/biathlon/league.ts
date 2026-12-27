@@ -15,7 +15,7 @@ export interface Rec { id: string; v: number; s: number; w: string }
 export interface Fame { id: string; s: number; pts: number }
 export interface Preview { s: number; t: string[]; W: string[]; M: string[] }
 /** How much a team should score: the best count for more than the rest (fits the final standings of simulated seasons best). */
-export const power = (g: Game, tid: string) => GS.reduce((s, x) => s + squad(g, tid, x).map(lost).sort((a, b) => a - b).slice(0, 4).reduce((q, v) => q + Math.exp(-v / 40), 0), 0);
+export const power = (g: Game, tid: string) => GS.reduce((s, x) => s + squad(g, tid, x).map(lost).sort((a, b) => a - b).slice(0, START).reduce((q, v) => q + Math.exp(-v / 40), 0), 0);
 export const powerList = (g: Game) => TEAMS.map(t => [t.tid, power(g, t.tid)] as const).sort((a, b) => b[1] - a[1]);
 /** What everybody expects before the first race; kept, so that it can be held against the season. */
 export function preview(g: Game) { const top = (x: G) => live(g).filter(a => a.g === x && a.tid).sort((p, q) => lost(p) - lost(q)).slice(0, 8).map(a => a.id); g.pre = { s: g.season, t: powerList(g).map(x => x[0]), W: top('W'), M: top('M') }; }
@@ -116,12 +116,14 @@ export function blockOf(g: Game, tid: string, rank = powerList(g).findIndex(x =>
 }
 
 // ------------------------------------------------------------------ draft lottery
-/** The eleven weakest teams draw for the first four picks; the rest follow the table from the bottom. */
-export const ODDS = [15, 14, 13, 12, 11, 9.5, 8, 6.5, 5, 3.5, 2.5];
+/** The weakest teams draw for the first four picks; the rest follow the table from the bottom. */
+const ODDS = [15, 14, 13, 12, 11, 9.5, 8, 6.5, 5, 3.5, 2.5];
+/** The chances of the teams that draw: eleven of 24, seven of 16. */
+export const odds = () => ODDS.slice(0, Math.max(5, Math.round(TEAMS.length / 2) - 1));
 export function lottery(g: Game, order: string[], rng: Rng) {
-  const left = order.slice(0, ODDS.length), won: string[] = [];
-  for (let k = 0; k < 4; k++) { const w = left.map(t => ODDS[order.indexOf(t)]), sum = w.reduce((s, v) => s + v, 0); let x = rng.next() * sum, i = 0; while (i < w.length - 1 && (x -= w[i]) > 0) i++; won.push(left.splice(i, 1)[0]); }
-  const res = [...won, ...left, ...order.slice(ODDS.length)]; g.lott = { s: g.season, was: order.slice(0, ODDS.length), now: res.slice(0, ODDS.length) }; return res;
+  const O = odds(), left = order.slice(0, O.length), won: string[] = [];
+  for (let k = 0; k < 4; k++) { const w = left.map(t => O[order.indexOf(t)]), sum = w.reduce((s, v) => s + v, 0); let x = rng.next() * sum, i = 0; while (i < w.length - 1 && (x -= w[i]) > 0) i++; won.push(left.splice(i, 1)[0]); }
+  const res = [...won, ...left, ...order.slice(O.length)]; g.lott = { s: g.season, was: order.slice(0, O.length), now: res.slice(0, O.length) }; return res;
 }
 /** Told only when the draw has been shown. */
 export function lotteryNews(g: Game) { const L = g.lott; if (!L || L.s !== g.season) return; everybody(g, () => { const mine = L.now.indexOf(g.me), was = L.was.indexOf(g.me), n = TEAMS.find(t => t.tid === g.me)!.name; if (mine !== was && mine >= 0) tell(g, 'draft', mine < was ? `Luck in the lottery: ${n} move up from ${was + 1} to ${mine + 1}.` : `${n} fall from ${was + 1} to ${mine + 1} in the lottery.`, { tid: g.me, big: true }); }); }
