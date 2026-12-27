@@ -1,5 +1,6 @@
 // Coaches and training. Three people a team: ski coach, shooting coach, head of the wax cabin (1–5 stars).
 // Training: every week builds fitness that lasts and fatigue that fades fast, so hard weeks cost now and pay after rest.
+import { human } from './mates';
 import { calendar } from './calendar';
 import { preview } from './league';
 import { Athlete, Focus, type Legend, REAL, Rng, ageOf, hitP, widen } from './model';
@@ -26,17 +27,17 @@ export function hire(g: Game, tid: string, id: string) {
   if (staffCost(g, tid) - (old ? PRICE[old.stars] : 0) + PRICE[c.stars] > STAFF_BUDGET) return false;
   if (old) old.tid = null; c.tid = tid; c.exp = summerY(g) + 1; return true;
 }
-function fillStaff(g: Game, rng: Rng, skip?: string) {
+function fillStaff(g: Game, rng: Rng, skip?: (tid: string) => boolean) {
   const order = TEAMS.map(t => t.tid); for (let i = order.length - 1; i > 0; i--) { const j = rng.int(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
-  for (const t of order) { if (t === skip) continue; const roles = ROLES.map(r => r[0]).filter(r => !staffOf(g, t, r));
+  for (const t of order) { if (skip?.(t)) continue; const roles = ROLES.map(r => r[0]).filter(r => !staffOf(g, t, r));
     while (roles.length) { const r = roles.splice(rng.int(roles.length), 1)[0], left = STAFF_BUDGET - staffCost(g, t) - roles.length * PRICE[1], had = g.staff.filter(z => !z.tid && z.role === r && PRICE[z.stars] <= left).sort((a, b) => b.stars - a.stars + (rng.next() - 0.5))[0], c = had ?? coach(g, r, 1, rng); if (!had) g.staff.push(c); hire(g, t, c.id); } }   // a beginner takes the job when nobody else is free
 }
 export function newStaff(g: Game, rng: Rng) { g.staff = []; for (const [r] of ROLES) for (const s of STARS) g.staff.push(coach(g, r, s, rng)); fillStaff(g, rng); }
 /** Summer: contracts of two seasons end, some coaches stop, new ones appear. The player hires first, the others when the season starts. */
 export function staffSummer(g: Game, rng: Rng) {
-  for (const c of [...g.staff]) if (g.season - c.born > 62 && rng.chance(0.35)) { if (c.tid === g.me) tell(g, 'retire', `${c.first} ${c.last}, your ${ROLES.find(r => r[0] === c.role)![1].toLowerCase()}, retires.`, { tid: g.me, big: true }); g.staff.splice(g.staff.indexOf(c), 1); g.staff.push(coach(g, c.role, c.stars, rng)); }
-  for (const c of g.staff) { if (!c.tid && rng.chance(0.25)) c.stars = Math.max(1, Math.min(5, c.stars + (rng.chance(0.5) ? 1 : -1))); if (c.tid && c.exp <= g.season) { if (c.tid === g.me) tell(g, 'sign', `The contract of ${c.first} ${c.last} (${ROLES.find(r => r[0] === c.role)![1].toLowerCase()}) has ended.`, { tid: g.me, big: true }); c.tid = null; } }
-  fillStaff(g, rng, g.me);
+  for (const c of [...g.staff]) if (g.season - c.born > 62 && rng.chance(0.35)) { if (human(g, c.tid)) tell(g, 'retire', `${c.first} ${c.last}, your ${ROLES.find(r => r[0] === c.role)![1].toLowerCase()}, retires.`, { tid: c.tid, big: true }); g.staff.splice(g.staff.indexOf(c), 1); g.staff.push(coach(g, c.role, c.stars, rng)); }
+  for (const c of g.staff) { if (!c.tid && rng.chance(0.25)) c.stars = Math.max(1, Math.min(5, c.stars + (rng.chance(0.5) ? 1 : -1))); if (c.tid && c.exp <= g.season) { if (human(g, c.tid)) tell(g, 'sign', `The contract of ${c.first} ${c.last} (${ROLES.find(r => r[0] === c.role)![1].toLowerCase()}) has ended.`, { tid: c.tid, big: true }); c.tid = null; } }
+  fillStaff(g, rng, t => human(g, t));
 }
 export const staffReady = (g: Game, rng: Rng) => fillStaff(g, rng);
 
@@ -93,7 +94,7 @@ function work(g: Game, a: Athlete, weeks: number) {
 }
 /** Tired athletes fall ill more often. */
 export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ?? FAT0) - FAT0);
-export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
+export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (!human(g, t.tid)) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   // historic names come back without Jr., II and the like

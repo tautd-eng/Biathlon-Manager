@@ -8,8 +8,9 @@ const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch
 const parse = <T,>(s: string | null, d: T): T => { try { return s ? (JSON.parse(s) as T) : d; } catch { return d; } };
 
 // ------------------------------------------------------------------ a game as text
-const pack = async (g: Game) => { const b = new Uint8Array(await new Response(new Blob([JSON.stringify(g)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-const unpack = async (t: string): Promise<Game> => { const x = atob(t), b = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) b[i] = x.charCodeAt(i); return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text()) as Game; };
+export const zip = async (text: string) => { const b = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+export const unzip = async (t: string): Promise<string> => { const x = atob(t), b = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) b[i] = x.charCodeAt(i); return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); };
+const pack = (g: Game) => zip(JSON.stringify(g)), unpack = async (t: string) => JSON.parse(await unzip(t)) as Game;
 
 // ------------------------------------------------------------------ the two places
 interface Place { list(): Promise<Slot[]>; put(m: Slot, data: string): Promise<void>; get(sid: string): Promise<string>; del(sid: string): Promise<void> }
@@ -25,6 +26,12 @@ async function rest(method: string, query: string, body?: object, again = false)
   const r = await fetch(`${URL0}/rest/v1/${TABLE}?${query}`, { method, headers: { apikey: KEY0, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json', ...(method === 'POST' ? { Prefer: 'resolution=merge-duplicates,return=minimal' } : {}) }, body: body && JSON.stringify(body) }), t = await r.text(), j = t ? parse<any>(t, null) : null;
   if (r.status === 401 && !again) { await token(true); return rest(method, query, body, true); }   // the clock of this device may be wrong: a fresh sign-in, once
   if (!r.ok) { if (r.status === 404 || /PGRST205|42P01/.test(j?.code ?? '')) throw new NotReady('Online saves are not switched on yet on the server.'); throw new Error(j?.message || `The server answered ${r.status}.`); } return j;
+}
+/** Calls a function of the server as the player who is signed in. */
+export async function rpc(f: string, body: object, again = false): Promise<any> {
+  const r = await fetch(`${URL0}/rest/v1/rpc/${f}`, { method: 'POST', headers: { apikey: KEY0, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), t = await r.text(), j = t ? parse<any>(t, null) : null;
+  if (r.status === 401 && !again) { await token(true); return rpc(f, body, true); }
+  if (!r.ok) { if (r.status === 404 || j?.code === 'PGRST202') throw new NotReady('Leagues with friends are not switched on yet on the server.'); throw new Error(j?.message || `The server answered ${r.status}.`); } return j;
 }
 const account: Place = {
   list: async () => ((await rest('GET', 'select=meta&order=updated_at.desc')) as { meta: Slot }[]).map(x => x.meta),

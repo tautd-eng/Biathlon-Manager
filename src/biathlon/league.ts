@@ -1,4 +1,5 @@
 // What surrounds the racing, as in the NBA game: awards, records, the Hall of Fame, the season preview, how content athletes are, the draft lottery.
+import { everybody, human } from './mates';
 import { Athlete, G, Rng, ageOf, lost, ovr } from './model';
 import { DISC, pointsFor } from './race';
 import { SQUAD, START, TEAMS } from './teams';
@@ -68,14 +69,14 @@ function book(g: Game) {
 /** After the last race: awards, the final table and the records are written down. */
 export function seal(g: Game) {
   const p = g.past.at(-1)!; p.awards = awards(g); p.table = teamTable(g); p.pre = g.pre?.s === g.season ? g.pre.t : undefined; book(g);
-  for (const a of p.awards) if (a.id && g.athletes[a.id]?.tid === g.me && ['aoty', 'roty', 'mip', 'shot', 'sub', 'small', 'u23', 'o33', 'ibu'].includes(a.k)) tell(g, 'award', `${name(g.athletes[a.id])}: ${a.l}.`, { id: a.id, tid: g.me, big: a.k === 'aoty' || a.k === 'roty' });
+  for (const a of p.awards) if (a.id && human(g, g.athletes[a.id]?.tid) && ['aoty', 'roty', 'mip', 'shot', 'sub', 'small', 'u23', 'o33', 'ibu'].includes(a.k)) tell(g, 'award', `${name(g.athletes[a.id])}: ${a.l}.`, { id: a.id, tid: g.athletes[a.id].tid, big: a.k === 'aoty' || a.k === 'roty' });
 }
 /** All-time list: careers seen in this game. */
 export const career = (a: Athlete) => ({ a, w: a.car.reduce((s, c) => s + c.wins, 0), p: a.car.reduce((s, c) => s + c.pod, 0), pts: a.car.reduce((s, c) => s + c.pts, 0), t: a.car.filter(c => c.rank === 1).length, s: a.car.reduce((s, c) => s + (c.ti ?? []).filter(z => ['SP', 'PU', 'IN', 'MS'].includes(z)).length, 0), d: (k: string) => a.car.reduce((s, c) => s + (c.ds?.[k]?.[0] ?? 0), 0), g: a.car.reduce((s, c) => s + c.medals.filter(z => z[0] === 'G').length, 0), m: a.car.reduce((s, c) => s + c.medals.length, 0), top: Math.min(...a.car.map(c => c.rank || 999), 999) });
 export const fameOf = (a: Athlete) => { const c = career(a); return Math.round(c.w * 2.5 + c.p * 0.8 + c.t * 15 + c.s * 4 + c.g * 6 + (c.m - c.g) * 2 + a.car.filter(z => z.rank > 1 && z.rank <= 5).length * 3); };
 export const FAME = 85;
 /** Retired greats are voted in the summer they stop. */
-export function induct(g: Game, a: Athlete) { const pts = fameOf(a); if (pts < FAME) return; (g.hof ??= []).unshift({ id: a.id, s: g.season, pts }); tell(g, 'award', `${name(a)} enters the Hall of Fame.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); }
+export function induct(g: Game, a: Athlete) { const pts = fameOf(a); if (pts < FAME) return; (g.hof ??= []).unshift({ id: a.id, s: g.season, pts }); tell(g, 'award', `${name(a)} enters the Hall of Fame.`, { id: a.id, tid: a.tid, big: human(g, a.tid) }); }
 
 // ------------------------------------------------------------------ how content athletes are
 export interface Mood { v: number; why: [string, number][]; wish: string }
@@ -100,8 +101,8 @@ export const moodWord = (v: number) => (v >= 80 ? 'Very happy' : v >= 64 ? 'Happ
 /** Before each event some of the unhappy ones ask to be traded; those who feel better again take it back. */
 export function requests(g: Game, rng: Rng, next?: { date: string }) {
   const req = (g.req ??= {}), pl = powerList(g).map(x => x[0]); if (next && next.date.slice(5) >= '01-25' && next.date.slice(5) < '07-01') return;
-  for (const id of Object.keys(req)) { const a = g.athletes[id]; if (!a?.tid || a.gone) { delete req[id]; continue; } if (mood(g, a, pl.indexOf(a.tid) / 23).v > 52) { delete req[id]; if (a.tid === g.me) tell(g, 'trade', `${name(a)} no longer wants to leave.`, { id, tid: a.tid, big: true }); } }
-  for (const a of live(g)) { if (!a.tid || req[a.id] || ill(g, a) || ovr(a) < 72 || a.c2) continue; const m = mood(g, a, pl.indexOf(a.tid) / 23).v; if (m < 40 && rng.chance(0.13)) { req[a.id] = g.season; if (a.tid === g.me || ovr(a) >= 88) tell(g, 'trade', `${name(a)} asks ${TEAMS.find(t => t.tid === a.tid)!.name} for a trade.`, { id: a.id, tid: a.tid, big: a.tid === g.me }); } }
+  for (const id of Object.keys(req)) { const a = g.athletes[id]; if (!a?.tid || a.gone) { delete req[id]; continue; } if (mood(g, a, pl.indexOf(a.tid) / 23).v > 52) { delete req[id]; if (human(g, a.tid)) tell(g, 'trade', `${name(a)} no longer wants to leave.`, { id, tid: a.tid, big: true }); } }
+  for (const a of live(g)) { if (!a.tid || req[a.id] || ill(g, a) || ovr(a) < 72 || a.c2) continue; const m = mood(g, a, pl.indexOf(a.tid) / 23).v; if (m < 40 && rng.chance(0.13)) { req[a.id] = g.season; if (human(g, a.tid) || ovr(a) >= 88) tell(g, 'trade', `${name(a)} asks ${TEAMS.find(t => t.tid === a.tid)!.name} for a trade.`, { id: a.id, tid: a.tid, big: human(g, a.tid) }); } }
 }
 
 // ------------------------------------------------------------------ trade block
@@ -123,7 +124,7 @@ export function lottery(g: Game, order: string[], rng: Rng) {
   const res = [...won, ...left, ...order.slice(ODDS.length)]; g.lott = { s: g.season, was: order.slice(0, ODDS.length), now: res.slice(0, ODDS.length) }; return res;
 }
 /** Told only when the draw has been shown. */
-export function lotteryNews(g: Game) { const L = g.lott; if (!L || L.s !== g.season) return; const mine = L.now.indexOf(g.me), was = L.was.indexOf(g.me), n = TEAMS.find(t => t.tid === g.me)!.name; if (mine !== was && mine >= 0) tell(g, 'draft', mine < was ? `Luck in the lottery: ${n} move up from ${was + 1} to ${mine + 1}.` : `${n} fall from ${was + 1} to ${mine + 1} in the lottery.`, { tid: g.me, big: true }); }
+export function lotteryNews(g: Game) { const L = g.lott; if (!L || L.s !== g.season) return; everybody(g, () => { const mine = L.now.indexOf(g.me), was = L.was.indexOf(g.me), n = TEAMS.find(t => t.tid === g.me)!.name; if (mine !== was && mine >= 0) tell(g, 'draft', mine < was ? `Luck in the lottery: ${n} move up from ${was + 1} to ${mine + 1}.` : `${n} fall from ${was + 1} to ${mine + 1} in the lottery.`, { tid: g.me, big: true }); }); }
 /** A pick against his place on our scouts’ board before the draft: taken later than that is a steal. */
 export const gradeOf = (p: { n: number; v?: number }) => { if (p.v == null) return ''; const d = (p.n - p.v) / Math.sqrt(p.n + 3); return d >= 1.5 ? 'A+' : d >= 0.5 ? 'A' : d >= -0.25 ? 'B+' : d >= -1.2 ? 'B' : d >= -2.8 ? 'C' : 'D'; };
 export { pointsFor, SQUAD, cal };
