@@ -61,12 +61,12 @@ export const sigm = (x: number) => 1 / (1 + Math.exp(-x));
 export const logit = (p: number) => Math.log(p / (1 - p));
 export const hitP = (a: Skill, stand: boolean, wind = 0, calm = 0) => Math.min(0.99, sigm(logit(stand ? REAL.hit.stand : REAL.hit.prone) + (stand ? a.stand : a.prone) - wind + calm));
 /** Seconds lost in a sprint against an average top-30 skier with average World Cup shooting: the value of an athlete. */
-export function lost(a: Skill & { g: G }) {
-  const km = a.g === 'M' ? 10 : 7.5;
-  return a.ski * km * REAL.perKm[a.g] + a.range * 2 * REAL.range[a.g] + REAL.loop[a.g] * 5 * (REAL.hit.prone + REAL.hit.stand - hitP(a, false) - hitP(a, true));
+export function lost(a: Skill & { g: G; up?: Athlete['up'] }) {
+  const km = a.g === 'M' ? 10 : 7.5, u = a.up;   // what he has learnt of climbing, technique, endurance and the last lap makes him faster, so it counts here too
+  return (a.ski - (u ? 0.0028 * ((u.dn ?? 0) + (u.cl ?? 0)) + 0.002 * (u.en ?? 0) + 0.0011 * (u.fi ?? 0) : 0)) * km * REAL.perKm[a.g] + a.range * 2 * REAL.range[a.g] + REAL.loop[a.g] * 5 * (REAL.hit.prone + REAL.hit.stand - hitP(a, false) - hitP(a, true));
 }
 const line = (T: [number, number][], x: number) => { let i = 0; while (i < T.length - 2 && x > T[i + 1][0]) i++; const [a, b] = [T[i], T[i + 1]]; return Math.max(35, Math.min(99, Math.round(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])))); };
-export const ovr = (a: Skill & { g: G }) => line([[-34, 98], [0, 91], [42, 82], [88, 74], [160, 62]], lost(a));
+export const ovr = (a: Skill & { g: G; up?: Athlete['up'] }) => line([[-34, 98], [0, 91], [42, 82], [88, 74], [160, 62]], lost(a));
 export const skiR = (a: Athlete) => line([[-0.028, 99], [0, 90], [0.026, 82], [0.07, 70], [0.125, 55]], a.ski);
 export const rangeR = (a: Athlete) => line([[-0.085, 98], [0, 88], [0.12, 74], [0.24, 60]], a.range);
 export const shotR = (x: number) => line([[-1.15, 45], [0, 74], [0.7, 92], [1.15, 99]], x);

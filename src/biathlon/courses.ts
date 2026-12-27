@@ -80,4 +80,6 @@ export function infoOf(place: string): Info {
   infos.set(place, o); return o;
 }
 /** How much more than usual a course asks of climbers (first) and of those who are quick downhill and in the corners (second); about −1.5…1.5. */
+/** The same against the average course of the calendar: what a climber gains here he gives back elsewhere, so that the overall rating holds over a season. */
+export const beside = (place: string): [number, number] => { const [c, d] = demands(place); return [c - 0.587, d - 0.543]; };
 export function demands(place: string): [number, number] { const i = infoOf(place), c = (x: number) => Math.max(-1.6, Math.min(1.6, x)); return [c(((i.tc / i.len) * 1000 - 29) / 6 * 0.6 + (i.steep - 0.12) / 0.03 * 0.5 + (i.mc - 26) / 10 * 0.3), c((i.turns - 0.75) / 0.3)]; }

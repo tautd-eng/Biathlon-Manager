@@ -1,7 +1,7 @@
 // The pages of the online saves: sign in, what has gone online, and the question when another device has played on.
 import { useEffect, useReducer, useState } from 'react';
 import type { Game } from './game';
-import { inClaude, keepMine, onState, sendNow, signIn, signOut, state } from './online';
+import { forgetExpired, inClaude, keepMine, onState, sendNow, signIn, signOut, state } from './online';
 
 export function useOnline() { const [, f] = useReducer(x => x + 1, 0); useEffect(() => onState(f), []); return state; }
 const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -27,6 +27,8 @@ export function Account({ g, done }: { g?: Game; done: () => void }) {
     <label>E-mail<input type="email" autoComplete="email" required value={mail} onChange={e => setMail(e.target.value)} /></label><label>Password<input type="password" autoComplete={make ? 'new-password' : 'current-password'} required minLength={6} value={pw} onChange={e => setPw(e.target.value)} /></label>{msg && <p className="bad" role="alert">{msg}</p>}
     <div className="cloudg"><button className="go" disabled={busy}>{busy ? 'One moment…' : make ? 'Create account' : 'Sign in'}</button><button type="button" onClick={() => { setMake(!make); setMsg(''); }}>{make ? 'I have an account' : 'Create an account'}</button><button type="button" onClick={() => setOpen(false)}>Not now</button></div></form>;
 }
+/** The sign-in has run out: said on every page, for from now on nothing goes online. */
+export function Expired({ go }: { go: () => void }) { const s = useOnline(); return s.expired && !s.on ? <div className="cloudn" role="alert"><div><b>Your sign-in has expired</b><span>Games are now saved only on this device. Sign in again and they go online.</span></div><button className="go" onClick={go}>Sign in</button><button onClick={forgetExpired}>Not now</button></div> : null; }
 /** Another device has played this game further. */
 export function Newer({ g, pick, open }: { g: Game; pick: (sid: string) => Promise<string>; open: (x: { season: number; phase: string }) => string }) {
   const s = useOnline(), n = s.newer, [msg, setMsg] = useState(''), [busy, setBusy] = useState(false); if (!n || n.sid !== g.sid) return null;
