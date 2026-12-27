@@ -68,7 +68,7 @@ export function train(g: Game, ev: string, rng: Rng) {
   for (const a of live(g)) { a.wave = i && a.wave != null ? REAL.waveKeep * a.wave + Math.sqrt(1 - REAL.waveKeep ** 2) * REAL.waveSd * rng.normal() : REAL.waveSd * rng.normal(); if (!a.tid) { a.form = a.wave; continue; } const s = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0 }; step(s, plans.get(a.tid)![i] as Load, w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.worn = (s as { worn?: number }).worn; a.form = effect(s) + a.wave; work(g, a, w[i].weeks); }
 }
 /** Besides the plan of the team everybody works on one thing of his own. */
-export const FOCUS: [Focus, string][] = [['ski', 'Speed'], ['prone', 'Prone'], ['stand', 'Standing'], ['range', 'Range speed'], ['dn', 'Downhill and corners'], ['en', 'Endurance'], ['fi', 'Last lap'], ['ne', 'Nerves'], ['wi', 'Shooting in the wind'], ['co', 'Consistency']];
+export const FOCUS: [Focus, string][] = [['ski', 'Speed'], ['prone', 'Prone'], ['stand', 'Standing'], ['range', 'Range speed'], ['cl', 'Climbing'], ['dn', 'Downhill and corners'], ['en', 'Endurance'], ['fi', 'Last lap'], ['ne', 'Nerves'], ['wi', 'Shooting in the wind'], ['co', 'Consistency'], ['bo', 'Health']];
 const AVG = { ski: [0.056, 0.036], range: [0.097, 0.062], prone: [-0.19, -0.47], stand: [-0.19, -0.4] } as const;
 /** The four big skills over a summer: the weaker somebody is at a thing, the more there is to win by working on it. */
 export function gainOf(a: Athlete, k: 'ski' | 'range' | 'prone' | 'stand', age: number): number {
@@ -79,12 +79,12 @@ export function gainOf(a: Athlete, k: 'ski' | 'range' | 'prone' | 'stand', age: 
 export function worthOf(g: Game, a: Athlete, f: Focus): number | null {
   const age = ageOf(a, g.season), km = a.g === 'M' ? 10 : 7.5, way = km * REAL.perKm[a.g];
   if (f === 'ski') return -gainOf(a, f, age) * way; if (f === 'range') return -gainOf(a, f, age) * 2 * REAL.range[a.g]; if (f === 'prone' || f === 'stand') return 5 * REAL.loop[a.g] * (hitP({ ...a, [f]: a[f] + gainOf(a, f, age) }, f === 'stand') - hitP(a, f === 'stand'));
-  if (f !== 'dn' && f !== 'en' && f !== 'fi') return null; const s = Math.min(1.5 - (a.up?.[f] ?? 0), stepOf(g, a, f)); return s * way * { dn: 0.0028, en: 0.002, fi: 0.0014 }[f];
+  if (f !== 'dn' && f !== 'cl' && f !== 'en' && f !== 'fi') return null; const s = Math.min(1.5 - (a.up?.[f] ?? 0), stepOf(g, a, f)); return s * way * { dn: 0.0028, cl: 0.0028, en: 0.002, fi: 0.0014 }[f];
 }
-const stepOf = (g: Game, a: Athlete, f: Focus) => { const age = ageOf(a, g.season); return 0.42 * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35) * (1 + 0.12 * ((f === 'ne' || f === 'wi' ? starsOf(g, a.tid, 'shoot') : starsOf(g, a.tid, 'ski')) - 2.6)); };
+const stepOf = (g: Game, a: Athlete, f: Focus) => { const age = ageOf(a, g.season); return (f === 'cl' ? 0.32 : 0.42) * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35) * (1 + 0.12 * ((f === 'ne' || f === 'wi' ? starsOf(g, a.tid, 'shoot') : starsOf(g, a.tid, 'ski')) - 2.6)); };
 export function focusOf(g: Game, a: Athlete): Focus {
   if (a.foc) return a.foc; if (ageOf(a, g.season) <= 24) return (['ski', 'prone', 'stand', 'range'] as Focus[]).map(k => [k, worthOf(g, a, k)!] as const).sort((x, y) => y[1] - x[1])[0][0];
-  const t = traits(a, g.season); return (['dn', 'en', 'co', 'wi', 'fi'] as TK[]).sort((x, y) => t[x] - t[y])[0] as Focus;
+  const t = traits(a, g.season); return (['cl', 'dn', 'en', 'co', 'wi', 'fi'] as TK[]).sort((x, y) => t[x] - t[y])[0] as Focus;
 }
 /** The finer traits move a little every week of the winter, less with age. */
 function work(g: Game, a: Athlete, weeks: number) {
@@ -93,7 +93,7 @@ function work(g: Game, a: Athlete, weeks: number) {
 }
 /** Tired athletes fall ill more often. */
 export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ?? FAT0) - FAT0);
-export function startTraining(g: Game) { for (const a of live(g)) { if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
+export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; } g.plan = {}; for (const t of TEAMS) if (t.tid !== g.me) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
 /** Games saved before there were coaches and training plans. */
 export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { if (!g.staff) withRng(g, rng => newStaff(g, rng)); if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   // historic names come back without Jr., II and the like

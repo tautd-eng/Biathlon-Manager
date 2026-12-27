@@ -10,7 +10,10 @@ const sm = (x: number) => { const v = Math.max(0, Math.min(1, x)); return v * v 
 /** The last metres before the stadium run dead straight, the finish straight beside them: every stadium has that. */
 export const runIn = (M: number) => (M < 1300 ? 60 : M < 1800 ? 110 : 160);
 const BOX = { x0: -78, x1: 92, z0: -84, z1: 46 };
-export interface Track { /** every two metres */ X: Float32Array; Z: Float32Array; H: Float32Array; /** the same place on the traced map, as a part of its lap */ U: Float32Array; N: number }
+export interface Track { /** every two metres */ X: Float32Array; Z: Float32Array; H: Float32Array; /** the same place on the traced map, as a part of its lap */ U: Float32Array; N: number; /** where one way goes over another: samples of the upper and of the lower one, sine of the angle between them */ over: Bridge[] }
+export interface Bridge { hi: number; lo: number; sin: number; x: number; z: number }
+/** What stands in the stadium: the grandstand with its roof, the butts behind the targets. Nobody skis through it. */
+export const SOLID = [[-64, 8, 23.5, 38], [-72, 88, -72, -56]];
 const cache = new Map<string, Track>();
 /** The lap of a venue with a map, fitted to a lap length: starts at the range exit (45, 0), ends at its entry (−45, 0). */
 export function trackOf(place: string, M: number): Track | null {
@@ -32,7 +35,8 @@ export function trackOf(place: string, M: number): Track | null {
       for (let i = 0; i < n; i++) for (let j = i + 6; j < n; j++) { const dx = P[i][0] - P[j][0]; if (dx > 18 || dx < -18) continue; const dz = P[i][1] - P[j][1], d2 = dx * dx + dz * dz; if (d2 > 324 || (nx[i] && nx[j])) continue; const d = Math.sqrt(d2) || 0.1, f = ((18 - d) / d) * 0.24; F[i][0] += dx * f; F[i][1] += dz * f; F[j][0] -= dx * f; F[j][1] -= dz * f; }
       for (let i = 0; i < n; i++) { const [x, z] = P[i]; F[i][0] += (home[i][0] - x) * 0.012; F[i][1] += (home[i][1] - z) * 0.012; if (i > 5 && i < n - 5 && inside(x, z)) { if (i > n - 4 - tail / 8) continue; const out = (x > BOX.x0 ? [[BOX.x0 - x, 0], [BOX.x1 - x, 0], [0, BOX.z0 - z], [0, BOX.z1 - z]] : [[W0 - x, 0], [0, (z < 6 ? -20 : 32) - z]]).sort((p, q) => Math.abs(p[0] + p[1]) - Math.abs(q[0] + q[1]))[0]; F[i][0] += out[0] * 0.4; F[i][1] += out[1] * 0.4; } }
       const keep = n - 1 - Math.floor(tail / 8); for (let i = 4; i < keep; i++) { const m = Math.hypot(F[i][0], F[i][1]), k = m > 5 ? 5 / m : 1; P[i][0] += F[i][0] * k; P[i][1] += F[i][1] * k; }
-      for (let q = 0; q < 2; q++) { const O = P.map(p => [p[0], p[1]]); for (let i = 3; i < keep; i++) for (const k of [0, 1]) P[i][k] = O[i][k] * 0.6 + (O[i - 1][k] + O[i + 1][k]) * 0.2; } }
+      for (let q = 0; q < 2; q++) { const O = P.map(p => [p[0], p[1]]); for (let i = 3; i < keep; i++) for (const k of [0, 1]) P[i][k] = O[i][k] * 0.6 + (O[i - 1][k] + O[i + 1][k]) * 0.2; }
+      for (let i = 4; i < keep; i++) for (const [a, b, c, d] of SOLID) { const [x, z] = P[i], g = 8; if (x < a - g || x > b + g || z < c - g || z > d + g) continue; const o = [[a - g - x, 0], [b + g - x, 0], [0, d < 0 ? c - g - z : 1e3], [0, d < 0 ? 1e3 : d + g - z]].sort((p, q) => Math.abs(p[0] + p[1]) - Math.abs(q[0] + q[1]))[0], k = it > 45 ? 1 : 0.5; P[i][0] += o[0] * k; P[i][1] += o[1] * k; } }
     const { L } = res(P, 8); best = { P, L }; if (Math.abs(L - M) < M * 0.006) break; s *= 1 + ((M - L) / L) * 0.95;
   }
   const { P } = best!, N = Math.round(M / 2), X = new Float32Array(N + 1), Z = new Float32Array(N + 1), U = new Float32Array(N + 1), H = new Float32Array(N + 1), L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
@@ -44,13 +48,24 @@ export function trackOf(place: string, M: number): Track | null {
   const blur = (n: number) => { for (let q = 0; q < n; q++) { const O = Float32Array.from(H); for (let i = 3; i < N - 3; i++) H[i] = (O[i - 3] + O[i - 2] + O[i - 1] + O[i] + O[i + 1] + O[i + 2] + O[i + 3]) / 7; } }; blur(5);
   // where two ways cross they meet at one height, side by side they cannot lie far above each other; both are led there gently
   const lift = (at: number, d: number, w: number) => { for (let k = Math.max(0, at - w); k <= Math.min(N, at + w); k++) { const c = Math.cos(((k - at) / w) * 1.5708); H[k] += d * c * c; } };
-  const near: [number, number, number][] = []; for (let i = 0; i <= N; i += 4) for (let j = i + 24; j <= N; j += 4) { const dx = X[i] - X[j]; if (dx > 32 || dx < -32) continue; const d = Math.hypot(dx, Z[i] - Z[j]); if (d < 32) near.push([i, j, d]); }
-  const cross: [number, number][] = []; for (const [i, j, d] of near) if (d < 7 && !cross.some(c => Math.abs(c[0] - i) < 30 && Math.abs(c[1] - j) < 30)) cross.push([i, j]);
-  for (let it = 0; it < 10; it++) { for (const [i, j] of cross) { const dh = H[i] - H[j]; lift(i, -dh / 2, 48); lift(j, dh / 2, 48); } for (const [i, j, d] of near) { const lim = 0.34 * Math.max(0, d - 6), dh = H[i] - H[j]; if (Math.abs(dh) <= lim) continue; const c = (dh - Math.sign(dh) * lim) * 0.12; lift(i, -c, 14); lift(j, c, 14); } blur(1); }
+  const over: Bridge[] = [], near: [number, number, number][] = [];
+  // where the ways really cross, one goes over the other: the one that lies higher there anyway, unless it has no room to climb
+  { const ab = (i: number) => Math.min(i, N - (RUN + 40) / 2 - i), room = (i: number) => sm((Math.min(i - 22, N - RUN / 2 - 30 - i)) / 38); void ab;
+    for (let i = 0; i < N; i++) for (let j = i + 20; j < N; j++) { const ax = X[i], az = Z[i], cx2 = X[j], cz2 = Z[j]; if (Math.abs(ax - cx2) > 4.5 || Math.abs(az - cz2) > 4.5) continue; const ux = X[i + 1] - ax, uz = Z[i + 1] - az, vx = X[j + 1] - cx2, vz = Z[j + 1] - cz2, D = ux * vz - uz * vx; if (Math.abs(D) < 1e-6) continue; const s1 = ((cx2 - ax) * vz - (cz2 - az) * vx) / D, s2 = ((cx2 - ax) * uz - (cz2 - az) * ux) / D; if (s1 < 0 || s1 >= 1 || s2 < 0 || s2 >= 1) continue; const sin = Math.abs(D) / Math.hypot(ux, uz) / Math.hypot(vx, vz), ri = room(i), rj = room(j); if (sin < 0.42 || Math.max(ri, rj) < 0.98 || Math.min(i, j) < 46) continue; const up = Math.abs(ri - rj) > 0.3 ? ri > rj : H[i] >= H[j]; over.push({ hi: up ? i : j, lo: up ? j : i, sin, x: ax + ux * s1, z: az + uz * s1 }); }
+    // a way cannot be over one and under another within a few metres
+    for (let a = over.length - 1; a > 0; a--) for (let b = 0; b < a; b++) if ([over[a].hi, over[a].lo].some(p => [over[b].hi, over[b].lo].some(q => Math.abs(p - q) < 26))) { over.splice(a, 1); break; } }
+  const spare = (i: number, j: number) => over.some(o => (Math.abs(o.hi - i) < 40 && Math.abs(o.lo - j) < 40) || (Math.abs(o.hi - j) < 40 && Math.abs(o.lo - i) < 40));
+  const DECK = 5.3, part = (o: Bridge) => { const f = (i: number) => sm((Math.min(i - 22, N - RUN / 2 - 30 - i)) / 38); const a = f(o.hi), b = f(o.lo); return a / (a + b); }; for (let i = 0; i <= N; i += 4) for (let j = i + 24; j <= N; j += 4) { const dx = X[i] - X[j]; if (dx > 32 || dx < -32) continue; const d = Math.hypot(dx, Z[i] - Z[j]); if (d < 32) near.push([i, j, d]); }
+  const cross: [number, number][] = []; for (const [i, j, d] of near) if (d < 7 && !spare(i, j) && !cross.some(c => Math.abs(c[0] - i) < 30 && Math.abs(c[1] - j) < 30)) cross.push([i, j]);
+  for (let it = 0; it < 10; it++) { for (const [i, j] of cross) { const dh = H[i] - H[j]; lift(i, -dh / 2, 48); lift(j, dh / 2, 48); } for (const o of over) { const c = DECK + 0.35 - (H[o.hi] - H[o.lo]); if (c > 0 || c < -0.8) { const w = Math.min(46, (0.028 * M) / 2), q = part(o); lift(o.hi, c * q, Math.round(w)); lift(o.lo, -c * (1 - q), Math.round(w)); } } for (const [i, j, d] of near) { if (spare(i, j)) continue; const lim = 0.34 * Math.max(0, d - 6), dh = H[i] - H[j]; if (Math.abs(dh) <= lim) continue; const c = (dh - Math.sign(dh) * lim) * 0.12; lift(i, -c, 14); lift(j, c, 14); } blur(1); }
   for (let it = 0; it < 60; it++) for (let i = 1; i <= N; i++) { const d = H[i] - H[i - 1], x = Math.abs(d) - 0.4; if (x > 0) { const c = (Math.sign(d) * x) / 2; H[i] -= c; H[i - 1] += c; } }
   blur(2);
   for (let i = 0; i <= N; i++) { const m = i * 2; H[i] *= sm((m - 40) / 30) * sm((M - m - RUN * 0.75) / 40); }
-  const t = { X, Z, H, U, N }; cache.set(key, t); return t;
+  // who still has no room to pass stays on one level with the other
+  for (let k = over.length - 1; k >= 0; k--) { const o = over[k], dh = H[o.hi] - H[o.lo]; if (dh >= DECK - 0.5) continue; over.splice(k, 1); for (let it = 0; it < 4; it++) { const e = H[o.hi] - H[o.lo], q = part(o); lift(o.hi, -e * q, 30); lift(o.lo, e * (1 - q), 30); } }
+  for (let it = 0; it < 40; it++) for (let i = 1; i <= N; i++) { const d = H[i] - H[i - 1], x = Math.abs(d) - 0.44; if (x > 0) { const c = (Math.sign(d) * x) / 2; H[i] -= c; H[i - 1] += c; } }
+  blur(1); { const h0 = H[0]; for (let i = 0; i < 24; i++) H[i] -= h0 * (1 - i / 24); H[N] = 0; }
+  const t = { X, Z, H, U, N, over }; cache.set(key, t); return t;
 }
 /** The named places of a venue, as parts of a lap of this length. */
 export function spotsOf(place: string, M: number): [string, number][] { const s = DATA[place]?.spots, t = s && trackOf(place, M); return !s || !t ? [] : s.map(([n, u]) => { let i = 0; while (i < t.N && t.U[i] < u) i++; return [n, i / t.N]; }); }

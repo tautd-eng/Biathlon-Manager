@@ -35,7 +35,7 @@ export function stageCost(a: Athlete, d: Disc, t: Tempo): number {
   return s;
 }
 /** The finer traits only shift strength between courses and laps, for the ratings are measured over all of them. What is learnt in training comes on top: it never makes anybody slower. */
-const learnt = (a: Athlete, laps: number) => (a.up ? 0.0028 * (a.up.dn ?? 0) + 0.0022 * 0.9 * (a.up.en ?? 0) + (0.0042 / laps) * (a.up.fi ?? 0) : 0);
+const learnt = (a: Athlete, laps: number) => (a.up ? 0.0028 * ((a.up.dn ?? 0) + (a.up.cl ?? 0)) + 0.0022 * 0.9 * (a.up.en ?? 0) + (0.0042 / laps) * (a.up.fi ?? 0) : 0);
 /** What a race should take this athlete, luck aside: skiing on this course in today's form, and the range. Only differences mean something. */
 export function expected(a: Athlete, d: Disc, place: string, season: number, t: Tempo): number {
   const z = traits(a, season), [C, T2] = demands(place), D = DISC[d]; return D.km[a.g] * REAL.perKm[a.g] * (1 + a.ski + (a.form ?? 0) - 0.0028 * (z.cl * C + z.dn * T2) - 0.0022 * z.en * LONG[d] - learnt(a, D.pos.length + 1)) + stageCost(a, d, t);
@@ -68,7 +68,7 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
       // whoever is out of it saves himself for the next race
       if (!rel && l && (bunch || chase(disc))) s *= 1 + 0.02 * Math.max(0, Math.min(1, (x.t - first - 45) / 120));
       const was = x.t; x.t += s; x.ski += s; if (bunch || chase(disc)) lap.push([x, was, s]); else x.d.l.push(r1(s)); }
-    if (lap.length) draft(lap, last ? 0.3 : disc === 'MS' ? 0.6 : 0.35);
+    if (lap.length) draft(lap, last ? 0.46 : disc === 'MS' ? 0.6 : 0.35);
     if (last) { for (const x of runs) if (rel || q === L - 1) x.split.push(x.t); continue; }
     const order = [...runs].sort((p, k) => p.t - k.t), stand = D.pos[l] === 'S', final = l === laps - 2 && q === L - 1, st = q * (laps - 1) + l;
     order.forEach((x, place) => { const a = x.legs[q], z = x.tr[q], T = TEMPO[a.tac ?? 'N'], hot = z.ne > -99 ? Math.max(0, 1 - 0.15 * z.ne) : 1;

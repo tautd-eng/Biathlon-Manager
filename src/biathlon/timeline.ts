@@ -38,8 +38,9 @@ const tAt = (s: Seg, u: number, c: Course) => tAt0(s, u, c) + (s.kick ? lag(s, u
 /** Two who come home together: the one in front at the line has often been behind when the straight began. The times stay as they are. */
 function sprints(L: Live, c: Course) {
   if (L.interval) return; const q = [...L.racers].sort((a, b) => a.end - b.end), u = 1 - LINE / c.len, home = (r: Racer) => r.segs.at(-1)!, ok = (r: Racer) => home(r).k === 'ski' && !home(r).inc;
-  for (let i = 0; i < q.length - 1; i++) { const a = q[i], b = q[i + 1], gap = b.end - a.end; if (gap > 1 || !ok(a) || !ok(b)) continue; const h = hash(a.x.id + b.x.id + L.r.def.n + L.r.def.place); if (h > 0.62 - 0.32 * gap) continue;
-    const back = 0.22 + 0.4 * ((h * 97) % 1) * (1 - 0.5 * gap), need = tAt(home(b), u, c) + back - tAt0(home(a), u, c); if (need <= 0.05 || need > 1.5) continue; home(a).kick = need; i++; }
+  // from the back to the front, so that in a group of three the winner can come past both
+  for (let i = q.length - 2; i >= 0; i--) { const a = q[i], b = q[i + 1], gap = b.end - a.end; if (gap > 2 || !ok(a) || !ok(b)) continue; const h = hash(a.x.id + b.x.id + L.r.def.n + L.r.def.place); if (h > 0.9 - 0.3 * gap) continue;
+    const back = 0.2 + 0.4 * ((h * 97) % 1) * (1 - 0.35 * gap), need = tAt(home(b), u, c) + back - tAt0(home(a), u, c); if (need <= 0.05 || need > 2.7) continue; home(a).kick = need; }
 }
 /** Seconds since he stopped, while he is down or without a pole. */
 export const stopped = (s: Seg | undefined, t: number, c: Course) => { const x = s?.inc; if (!x || !s || s.k !== 'ski' || (x.k !== 'fall' && x.k !== 'pole')) return -1; const R = s.t1 - s.t0 - x.s, e = t - s.t0 - R * c.f(R, s.mid, x.at); return e >= 0 && e <= x.s ? e : -1; };
