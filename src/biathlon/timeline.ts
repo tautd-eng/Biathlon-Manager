@@ -87,6 +87,18 @@ export function where(q: Racer, t: number, c: Course): Where {
   let s = q.segs[0]; for (const z of q.segs) if (t >= z.t0) s = z; else break; const f = Math.min(1, (t - s.t0) / (s.t1 - s.t0));
   return { k: s.k, seg: s, f, u: s.k === 'ski' ? uAt(s, t, c) : s.k === 'range' ? 1 : 0 };
 }
+/** Single starts: the clock and the race time of somebody at a moment of a shooting. ph: 0 = into the range, 1 to 5 = that shot, one more = away; fractions lie between.
+ *  A miss counts at once, with its loop or its minute, so at the end this is exactly the time of the checkpoint after the shooting. */
+const phase = (q: Racer, s: Seg, j: number, ph: number) => {
+  const S = shotsOf(q, s.stage), n = S.length, k = Math.min(n, Math.floor(ph)), p = (i: number) => (i <= 0 ? s.t0 : i > n ? s.t1 : shotTime(s, i - 1, n)), t = ph >= n + 1 ? s.t1 : p(k) + (ph - k) * (p(k + 1) - p(k)), plus = j > 0 ? q.cp[j - 1] - q.at[j - 1] : -q.start;
+  let m = 0; for (let i = 0; i < k; i++) if (S[i] === '0') m++; return { t, v: t + plus + (s.n ? (m * (q.cp[j] - s.t1 - plus)) / s.n : 0) };
+};
+/** Place and gap while he is still shooting: against everybody who is through with it, each at the same shot. The gap is to the first, or for the first to the second. */
+export function onMat(L: Live, q: Racer, s: Seg, T: number): { pos: number; gap: number | null; to?: Racer; done: boolean } {
+  const j = L.checks.findIndex(c => c.shoot === s.stage), n = shotsOf(q, s.stage).length; let ph = n + 1; if (T < s.t1) { let k = 0; while (k < n && shotTime(s, k, n) <= T) k++; const a = k ? shotTime(s, k - 1, n) : s.t0, b = k < n ? shotTime(s, k, n) : s.t1; ph = k + Math.max(0, Math.min(1, (T - a) / (b - a))); }
+  const me = phase(q, s, j, ph).v, look = (all: boolean) => { let pos = 1, best = Infinity, to: Racer | undefined; for (const z of L.racers) { if (z === q || (!all && z.at[j] > T)) continue; const y = z.segs.find(c => c.k === 'range' && c.stage === s.stage); if (!y || y.t0 > T) continue; const w = phase(z, y, j, ph); if (all && w.t > T) continue; if (w.v < me) pos++; if (w.v < best) { best = w.v; to = z; } } return { pos, to, best }; };
+  let o = look(false); if (!o.to) o = look(true); return { pos: o.pos, to: o.to, gap: o.to ? Math.round((me - o.best) * 10) / 10 : null, done: q.at[j] <= T };
+}
 /** How many checkpoints are behind him. */
 export const passed = (q: Racer, t: number) => { let n = 0; while (n < q.at.length && q.at[n] <= t) n++; return n; };
 /** Standings at a checkpoint with the times known at this moment. */

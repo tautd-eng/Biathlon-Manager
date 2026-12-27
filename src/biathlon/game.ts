@@ -24,7 +24,7 @@ export interface Game {
   /** Teams with a name and colours of their own, by id. */
   own?: Record<string, Brand>; nm?: 2; /** nobody falls ill or gets hurt */ fit?: 1;
   /** shared league: the race before which somebody fell ill on arrival; the draft has been started */ sick?: string; open?: boolean;
-  /** the other managers of a shared league; auto: the computer runs my team for now */ mates?: Record<string, Slice>; auto?: boolean; /** the season in which I joined this league */ since?: number;
+  /** the other managers of a shared league; auto: the computer runs my team for now */ mates?: Record<string, Slice>; auto?: boolean; /** the season in which I joined this league */ since?: number; /** the teams I ran before (jobs.ts) */ jobs?: { tid: string; to: number }[];
   v: 3; season: number; phase: Phase; me: string; rng: [number, number, number, number]; athletes: Record<string, Athlete>;
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number>; t?: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean }[]; offers: Offer[];

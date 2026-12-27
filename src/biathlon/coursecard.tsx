@@ -1,5 +1,6 @@
 // The course of the next race: map, profile, what it asks for, and whom of my team it suits. And the story of a finished race.
-import { Athlete } from './model';
+import { Athlete, ageOf } from './model';
+import { Emblem, Face, Ridge, skyOf } from './art';
 import { DISC, fmt } from './race';
 import { beside, demands, infoOf, realOf, runIn, spotsOf, trackOf } from './courses';
 import { courseOf } from './timeline';
@@ -49,4 +50,6 @@ export function story(r: Done, g: Game): string[] {
     if (q.k === 'wall') out.push(`${s} hit the wall and lost ${Math.round(q.s)} s on a single lap.`); if (q.k === 'fall') out.push(`${s} fell and lost ${Math.round(q.s)} s.`); if (q.k === 'pole' && q.s > 8) out.push(`${s} broke a pole.`); if (q.k === 'gun') out.push(`${s} had trouble with the rifle, ${Math.round(q.s)} s gone.`); if (q.k === 'cross') out.push(`${s} shot at the wrong targets: five misses.`); if (q.k === 'nerve' && !out.some(t => t.startsWith(s))) out.push(`${s} was ${['', 'first', 'second', 'third'][q.u] ?? 'close behind'} at the last shooting and missed ${x.miss[q.i]}.`); }
   return [...new Set(out)];
 }
-export const Story = ({ r, g }: { r: Done; g: Game }) => { const s = story(r, g); return s.length ? <ul className="story">{s.map((t, i) => <li key={i}><Rich g={g} text={t} /></li>)}</ul> : null; };
+const MARK: [RegExp, string, string][] = [[/fell and/, '#ff8f85', 'M4 18L20 6M6 6l12 12'], [/pole/, '#ff8f85', 'M6 20L13 9M15 6l3-4M10 12l4 2'], [/the wall/, '#ff9a5c', 'M3 6h18v12H3zM3 12h18M9 6v6M15 12v6'], [/rifle|wrong targets/, '#ff8f85', 'M2 9h15l3-2M8 9l2 6M17 9v3'], [/missed/, '#ffd27a', 'M12 4a8 8 0 1 0 .01 0M12 9a3 3 0 1 0 .01 0'], [/./, '#f0b429', 'M7 4h10v5a5 5 0 0 1-10 0zM12 14v4M8 20h8']];
+/** How the race was decided: whom it was about, and what happened. */
+export const Story = ({ r, g }: { r: Done; g: Game }) => { const s = story(r, g), rel = !!DISC[r.def.d].rel, W = r.rows.map(x => [rel ? TD[x.id].name : g.athletes[x.id] ? name(g.athletes[x.id]) : '—', x] as const); return s.length ? <ul className="story">{s.map((t, i) => { const x = W.find(w => t.startsWith(w[0]))?.[1], a = x && g.athletes[x.id], m = MARK.find(q => q[0].test(t))!, T = TD[x?.tid ?? x?.id ?? '']; return <li key={i} className={i ? '' : 'main'} style={{ '--c': T?.color ?? '#33475c', '--k': m[1] } as any}><span className="stp">{a ? <Face a={a} age={ageOf(a, g.season)} size={i ? 50 : 64} /> : x ? <Emblem tid={x.id} size={i ? 46 : 58} /> : null}<i><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={m[2]} /></svg></i></span><p><Rich g={g} text={t} /></p></li>; })}</ul> : null; };

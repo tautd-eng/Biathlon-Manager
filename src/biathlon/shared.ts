@@ -89,6 +89,11 @@ if (typeof document !== 'undefined') { document.addEventListener('visibilitychan
 /** A new league from a game; the one who starts it keeps his team. */
 export async function create(g: Game, who: string): Promise<string> { const c = clean(g); delete c.auto; delete c.mates; return (await rpc('bl_create', { p_data: await zip(JSON.stringify(c)), p_meta: metaOf(c), p_tid: c.me, p_name: who })).id; }
 export const enter = (code: string, tid: string, who: string): Promise<string> => rpc('bl_join', { p_code: code, p_tid: tid, p_name: who });
+/** Another team in the same league, when the season is over. The place at the table is given up and taken again, so somebody else has to be at it. */
+export async function change(tid: string, LG: Legend[], sound: (g: Game) => Game | null): Promise<Game> {
+  const L = league!, mine = L.people.find(m => m.me)!, was = me; if (L.people.length < 2) throw new Error('You are alone in this league, and an empty league is deleted. Wait until your friend has joined.'); if (L.people.some(m => m.tid === tid)) throw new Error('This team has a manager.');
+  await line(async () => { await push(); await rpc('bl_leave', { p_id: L.id }); try { await enter(L.code, tid, mine.name); } catch (e) { await enter(L.code, was, mine.name); throw e; } }); return open(L.id, LG, sound);
+}
 export const leave = async (id: string) => { await turn; await rpc('bl_leave', { p_id: id }); if (league?.id === id) close(); };
 /** Opens the league and stays in touch with it until close(). */
 export async function open(id: string, LG: Legend[], sound: (g: Game) => Game | null): Promise<Game> {
