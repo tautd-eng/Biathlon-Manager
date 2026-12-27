@@ -24,7 +24,7 @@ export const TEAMS: TeamDef[] = [...ALL];
 /** How a league is made: who is in it, how many women and men start for a team in a race, and how many it may have of each. */
 export interface Form { t: string[]; start: number; squad: number; /** the highest salary: a quarter of the cap with 24 teams, less when the same stars are spread over fewer */ top?: number }
 /** The leagues one can choose: always 96 at the start. The first one is the usual one; games from before there was a choice have the second. */
-export const FORMS = [{ n: 16, start: 6, squad: 8, top: 0.2 }, { n: 24, start: 4, squad: 6, top: 0.25 }];
+export const FORMS = [{ n: 16, start: 6, squad: 8, top: 0.18 }, { n: 24, start: 4, squad: 6, top: 0.25 }];
 export const CLASSIC: Form = { t: ALL.map(t => t.tid), start: 4, squad: 6 };
 /** Sixteen to begin with. */
 export const USUAL = ['RBL', 'MON', 'SAL', 'FIS', 'SWX', 'VIE', 'AUD', 'GAR', 'SUU', 'HEL', 'MIL', 'LID', 'HUS', 'ADI', 'CRA', 'LEK'];

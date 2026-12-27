@@ -2,12 +2,12 @@
 import { as, clearOffers, everybody, hands, human, people } from './mates';
 import { Athlete, G, Rng, ageOf, lost, offPeak, ovr, shotR, skiR } from './model';
 import type { Game } from './game';
-import { MAX, SQUAD, START, TEAMS, word } from './teams';
+import { MAX, SQUAD, START, TEAMS, shape, word } from './teams';
 export { MAX } from './teams';
 import { Block, blockOf, cares, mood, powerList, wishOf } from './league';
 import { STYLE, WAYS, guard, locked, planOf, restricted, stepien, styleOf } from './office';
 import { boardNow, eligible, hash, sight, live, name, potential, tell, peakGuess, fixReserves, squad, value, withRng } from './game';
-/** The highest salary (MAX, set with the size of the league) is a quarter of the cap with 24 teams and a fifth with 16: five athletes on it always leave enough below the hard cap for the others. */
+/** The highest salary (MAX, set with the size of the league) is a quarter of the cap with 24 teams, so that five athletes on it leave enough below the hard cap for the other seven, and 18% with 16, so that six leave enough for the other ten. */
 export const MIN = 0.01;
 /** All pay goes with the highest salary. */
 const part = () => MAX / 0.25;
@@ -50,6 +50,13 @@ export function morePay(g: Game) {
   for (const a of live(g)) { if (a.c && !rk(a) && a.c.sal > MIN) { a.c.sal = up(a.c.sal); any = true; } if (a.c2) a.c2.sal = up(a.c2.sal); }
   for (const d of g.dead) d.sal = up(d.sal); for (const s of g.sheets ?? []) s.sal = up(s.sal); g.bids = [];
   if (any) tell(g, 'sign', `Salaries go up by a quarter for everybody. The highest is ${pct(MAX)} of the cap now, and the hard cap stands at ${pct(HARD)}.`, { tid: g.me, big: true });
+}
+/** The first leagues of sixteen had a highest salary of a fifth of the cap; now six of them fit beside ten others. Everybody goes down by a tenth, so every contract keeps its worth. */
+export function lessPay(g: Game) {
+  g.fmt!.top = 0.18; shape(g.fmt); setEco(g); const dn = (x: number) => round(x * 0.9);
+  for (const a of live(g)) { if (a.c) a.c.sal = dn(a.c.sal); if (a.c2) a.c2.sal = dn(a.c2.sal); }
+  for (const d of g.dead) d.sal = dn(d.sal); for (const s of g.sheets ?? []) s.sal = dn(s.sal); for (const b of g.bids) b.sal = dn(b.sal);
+  if (g.phase !== 'fantasy') tell(g, 'sign', `Salaries go down by a tenth for everybody. The highest is ${pct(MAX)} of the cap now, so six top contracts fit into a squad of sixteen.`, { tid: g.me, big: true });
 }
 export const YEARS = [1, 2, 3, 4];
 /** The salary he asks for a contract of n seasons. */
