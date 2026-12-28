@@ -4,6 +4,7 @@ import { DISC, pairs, Tempo, stageCost } from './race';
 import { Game, mySide, nextMain, squad, starters, totals, ill, name, qualified } from './game';
 import { invited } from './star';
 import { err } from './odds';
+import { fxOf } from './tree';
 import { Face } from './art';
 import { Tip, GS, Open, Nm } from './ui';
 type Act = (f?: () => void) => void;
@@ -15,7 +16,7 @@ export function mineNext(g: Game): Athlete[] {
   return xs;
 }
 export function legsOf(g: Game): string[] { const d = nextMain(g); if (!d) return []; if (d.lvl === 'STAR') { const p = invited(g).find(z => z.tid === g.me); return p ? [p.w.id, p.m.id, p.w.id, p.m.id] : []; } return mySide(g, d)?.map(a => a.id) ?? []; }
-const costs = (g: Game, a: Athlete) => { const d = nextMain(g)!; return T.map(([t]) => stageCost(a, d.d, t) + 2.2 * err(`tempo${g.season}${d.d}${t}${a.id}`)); };
+const costs = (g: Game, a: Athlete) => { const d = nextMain(g)!; return T.map(([t]) => stageCost(a, d.d, t, fxOf(g, g.me)) + 2.2 * err(`tempo${g.season}${d.d}${t}${a.id}`)); };
 /** How many of my athletes would gain three seconds or more with another way of shooting. */
 export const tipsFor = (g: Game) => { const d = nextMain(g); return d ? mineNext(g).filter(a => { const c = costs(g, a); return c[T.findIndex(t => t[0] === (g.tacs?.[d.d + a.id] ?? 'N'))] - Math.min(...c) >= 2.5; }).length : 0; };
 export function Tactics({ g, open, act }: { g: Game; open: Open; act: Act }) {

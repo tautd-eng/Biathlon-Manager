@@ -3,6 +3,8 @@ import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offOf, offPeak, ovr, r
 import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
 import { traits } from './traits';
 import { GLIDE, dayOf, prepOf, type Prep } from './skis';
+import { type Picks, fxOf, newTree, spendAll } from './tree';
+import { beside } from './courses';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { type Brand, CLASSIC, type Form, ROUNDS, SQUAD, START, TEAMS, shape, wear } from './teams';
 import { callMe, moveUp, type Sheet, Signing, lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
@@ -30,7 +32,7 @@ export interface Game {
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number>; t?: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean; /** the season it counted for, and who traded */ y?: number; w?: [string, string] }[]; offers: Offer[];
   /** a race that has been started to be watched: until it is over nothing can be changed any more */ on?: number;
-  bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; /** the skis for the next race, by team, where a manager has chosen them */ skis?: Record<string, Prep>; plan: Record<string, string>;
+  bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; /** the skis for the next race, by team, where a manager has chosen them */ skis?: Record<string, Prep>; /** the season points of the managers, by team; those of the computer teams follow from their taste */ tree?: Record<string, Picks>; plan: Record<string, string>;
   /** the plans of the front offices */ fo?: Record<string, Plan>; /** offers of others to my restricted athletes */ sheets?: Sheet[]; /** the signings of the last free agency, and why */ signs?: Signing[]; /** the page with the changes of the summer has not been read yet */ sum?: boolean; /** the lottery still has to be shown: one more than the places opened so far */ lot?: number; /** the draft is over, its result has not been read yet */ res?: boolean;
   /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; fast?: number; tm?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
 }
@@ -71,7 +73,7 @@ export function setReserve(g: Game, tid: string, x: G, id?: string) { const q = 
 export function newGame(all: Athlete[], me: string, seed: number, fantasy = false, own?: Brand, legends?: Legend[], form?: Form): Game {
   shape(form); wear(own && { [me]: own });
   const g: Game = { v: 3, season: 2027, phase: 'season', me, rng: new Rng(seed).s, athletes: {}, done: [], next: 0, out: {}, hurt: {}, past: [], used: {}, nid: 1, news: [], newsN: 0,
-    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], plan: {}, skis: {}, capV: 3, sq: SQUAD, wide: 1, fast: 1, tm: 2, nm: 2, ...(form && form !== CLASSIC ? { fmt: form } : {}), ...(own && { own: { [me]: own } }) };
+    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], plan: {}, skis: {}, tree: {}, capV: 3, sq: SQUAD, wide: 1, fast: 1, tm: 2, nm: 2, ...(form && form !== CLASSIC ? { fmt: form } : {}), ...(own && { own: { [me]: own } }) };
   for (const s of [2027, 2028]) addPicks(g, s);
   for (const a of all) g.athletes[a.id] = structuredClone(a);
   setEco(g); startTraining(g);
@@ -110,7 +112,7 @@ function newEvent(g: Game, def: RaceDef, rng: Rng) {
   train(g, def.ev, rng);
   const fell: [Athlete, string, number][] = [];
   for (const id of Object.keys(g.out)) if (--g.out[id] <= 0) { delete g.out[id]; delete g.hurt[id]; }
-  if (!g.fit) for (const a of live(g)) if (a.tid && !g.out[a.id] && rng.chance(0.035 * strain(a) * Math.exp(-0.42 * traits(a, g.season).bo - 0.06))) {
+  if (!g.fit) for (const a of live(g)) if (a.tid && !g.out[a.id] && rng.chance(0.035 * (1 - fxOf(g, a.tid).ill) * strain(a) * Math.exp(-0.42 * traits(a, g.season).bo - 0.06))) {
     const inj = rng.chance(0.25), what = inj ? rng.pick(['a back injury', 'a knee injury', 'a shoulder injury', 'a broken hand', 'an ankle injury']) : rng.pick(['a cold', 'the flu', 'a stomach bug']), n = (g.out[a.id] = inj ? 2 + rng.int(6) : 1);
     g.hurt[a.id] = what; fell.push([a, what, n]);
   }
@@ -200,14 +202,15 @@ export function runNext(g: Game): Done | null {
   const show = def.lvl === 'STAR'; if (def.d === 'TM') shootOut(g);
   return withRng(g, rng => {
     if (!begun(g, def)) { newEvent(g, def, rng); g.at = atOf(g, def); }
+    if (def.lvl !== 'IBU') spendAll(g, people(g)); const fx = Object.fromEntries(TEAMS.map(t => [t.tid, fxOf(g, t.tid)])), again = g.done.some(r => r.def.ev === def.ev && r.def.lvl === def.lvl);
     // the others shoot the way that suits them best in this kind of race, most of the time
-    if (def.lvl !== 'IBU') for (const a of live(g)) if (!human(g, a.tid)) { const h = hash(`${a.id}${g.season}${def.n}tempo`), t = h < 0.75 ? (['S', 'N', 'F'] as const).reduce((p, q) => (stageCost(a, def.d, q) < stageCost(a, def.d, p) ? q : p)) : 'N'; if (t === 'N') delete a.tac; else a.tac = t; }
+    if (def.lvl !== 'IBU') for (const a of live(g)) if (!human(g, a.tid)) { const h = hash(`${a.id}${g.season}${def.n}tempo`), t = h < 0.75 ? (['S', 'N', 'F'] as const).reduce((p, q) => (stageCost(a, def.d, q, fxOf(g, a.tid)) < stageCost(a, def.d, p, fxOf(g, a.tid)) ? q : p)) : 'N'; if (t === 'N') delete a.tac; else a.tac = t; }
     for (const m of people(g)) for (const a of squad(g, m)) { const t = g.tacs?.[def.d + a.id]; if (t) a.tac = t; else delete a.tac; }
-    const cond: Cond = weather(rng); if (def.lvl !== 'IBU' && !show) Object.assign(cond, dayOf(g, def, rng.next(), rng.normal())); if (show) { cond.wind *= 0.12; cond.pace = 1; } const venue = { place: def.place, nat: def.nat, season: g.season, big: major(def) }; let rows: Row[];
+    const cond: Cond = weather(rng); if (def.lvl !== 'IBU' && !show) Object.assign(cond, dayOf(g, def, rng.next(), rng.normal())); if (show) { cond.wind *= 0.12; cond.pace = 1; } const venue = { place: def.place, nat: def.nat, season: g.season, big: major(def), ...(def.lvl !== 'IBU' && !show && { fx }) }; let rows: Row[];
     const es = show ? [] : entries(g, def), top = show || def.lvl === 'IBU' ? undefined : odds(g, def, es).slice(0, 5).map(o => [o.id, Math.round(o.win * 100)] as [string, number]);
     // the wax cabins do not hit it equally well every day
-    const sk = cond.s ? Object.fromEntries(TEAMS.map(t => [t.tid, prepOf(g, t.tid, def)])) : undefined, wax = new Map(TEAMS.map(t => [t.tid, 0.001 * rng.normal() + (sk ? GLIDE[sk[t.tid]][cond.s!] : 0)])), base = new Map<Athlete, number>();
-    if (def.lvl !== 'IBU' && !show) for (const a of live(g)) if (a.tid) { base.set(a, a.form ?? 0); a.form = (a.form ?? 0) + wax.get(a.tid)!; }
+    const sk = cond.s ? Object.fromEntries(TEAMS.map(t => [t.tid, prepOf(g, t.tid, def)])) : undefined, wax = new Map(TEAMS.map(t => [t.tid, 0.001 * rng.normal() + (sk ? (x => x * (x < 0 ? 1 + fx[t.tid].right : 1 - fx[t.tid].right))(GLIDE[sk[t.tid]][cond.s!]) : 0)])), up1 = Math.max(0, 1 + beside(def.place, g.season)[0]), base = new Map<Athlete, number>();
+    if (def.lvl !== 'IBU' && !show) for (const a of live(g)) if (a.tid) { const o = a.form ?? 0, f = fx[a.tid]; base.set(a, o); a.form = o * (o < 0 ? 1 + f.good : 1 - f.bad) + wax.get(a.tid)! - f.ski - f.climb * up1 - (again ? f.day2 : 0); }
     if (show) { const first = def.d === 'TP' ? races(g)[0] : undefined, g0 = first && Object.fromEntries(first.rows.map(r => [r.id, Math.min(45, +(r.t - first.rows[0].t).toFixed(1))])); rows = relay(pairLegs(g), def.d, rng, cond, venue, g0); }   // whoever is further behind starts together after 45 seconds
     else if (DISC[def.d].rel) {
       const at = new Map(TEAMS.map((t, i) => [t.tid, i])), sides = es.map(e => ({ tid: e.id, legs: e.legs })).sort((x, y) => at.get(x.tid)! - at.get(y.tid)!);
@@ -354,7 +357,7 @@ export function nextSeason(g: Game, legends: Legend[]) {
   // only now: the pages of the past season still show them all summer; the winners of the IBU Cup stay in the history
   const kept = new Set(g.past.flatMap(p => [...p.ibu, ...p.men, ...p.women])); for (const a of Object.values(g.athletes)) if (a.gone && !a.car.some(c => c.tid || c.rank) && !kept.has(a.id)) delete g.athletes[a.id];
   for (const a of live(g)) a.starts = 0;
-  startTraining(g);
+  startTraining(g); g.next = 0; newTree(g);
   g.done = []; g.next = 0; g.out = {}; g.hurt = {}; g.draft = undefined; g.log = []; g.bids = []; g.offers = [];
   for (const t of TEAMS) for (const x of GS) setReserve(g, t.tid, x);
   g.board = []; g.lott = undefined; g.star = g.season; g.sheets = []; preview(g); takeStock(g);

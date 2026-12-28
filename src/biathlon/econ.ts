@@ -1,4 +1,5 @@
 // Money and trades: salary cap, contracts, the summer market, trade values. Salaries are shares of the cap.
+import { fxOf } from './tree';
 import { as, clearOffers, everybody, hands, human, people } from './mates';
 import { Athlete, G, Rng, ageOf, lost, offPeak, ovr, shotR, skiR } from './model';
 import type { Game } from './game';
@@ -66,7 +67,7 @@ export const YEARS = [1, 2, 3, 4];
 const average = (g: Game, a: Athlete, n: number, from: number) => { const v = Array.from({ length: n }, (_, i) => mkt(g, a.g, proj(g, a, i + from, 'ask'))), m = v.reduce((s, x) => s + x, 0) / n; return m < v[0] ? v[0] - 0.3 * (v[0] - m) : m; };
 /** The salary he asks for a contract of n seasons. */
 export function ask(g: Game, a: Athlete, n: number) {
-  return round(Math.max(MIN, average(g, a, n, 0) * (0.95 + 0.12 * hash(`ask${Y(g)}${a.id}`)) * [1.05, 1, 1, 1.04][n - 1]));
+  return round(Math.max(MIN, average(g, a, n, 0) * (0.95 + 0.12 * hash(`ask${Y(g)}${a.id}`)) * [1.05, 1, 1, 1.04][n - 1] * (g.phase === 'contracts' ? 1 - fxOf(g, a.tid).ask : 1)));
 }
 const round = (x: number) => Math.max(MIN, Math.min(MAX, Math.round(x * 200) / 200));   // steps of half a percent
 export const payroll = (g: Game, tid: string) => squad(g, tid).filter(a => (a.c?.exp ?? 0) >= Y(g)).reduce((s, a) => s + a.c!.sal, 0) + dead(g, tid);
@@ -111,7 +112,7 @@ export function resign(g: Game, id: string, n: number, sal?: number) { const a =
 /** What the team is already committed to for the next season. */
 export const nextPay = (g: Game, tid: string) => squad(g, tid).reduce((s, a) => s + (a.c2 ? a.c2.sal : a.c && a.c.exp > g.season ? a.c.sal : 0), 0) + g.dead.filter(d => d.tid === tid && d.s === g.season + 1).reduce((s, d) => s + d.sal, 0);
 /** What he asks to stay after this season. Those who like it here ask for less. */
-export function extAsk(g: Game, a: Athlete, n: number) { return round(average(g, a, n, 1) * (0.97 + 0.12 * hash(`ask${g.season + 1}${a.id}`)) * [1.05, 1, 1, 1.04][n - 1] * (1 + (50 - mood(g, a).v) * 0.0022)); }
+export function extAsk(g: Game, a: Athlete, n: number) { return round(average(g, a, n, 1) * (0.97 + 0.12 * hash(`ask${g.season + 1}${a.id}`)) * [1.05, 1, 1, 1.04][n - 1] * (1 + (50 - mood(g, a).v) * 0.0022) * (1 - fxOf(g, a.tid).ask)); }
 export function extBlock(g: Game, a: Athlete): string | null { return g.phase !== 'season' || a.tid !== g.me || a.c2 || !a.c || a.c.exp !== g.season ? 'No talks now.' : looksAround(g, a, g.season + 1) ? (g.req?.[a.id] ? 'Wants to leave and will not talk.' : crowd(g, a).v > 0.3 ? `Wants to hear other offers in the summer first: as one of the two best ${a.g === 'W' ? 'women' : 'men'} of a team ${a.g === 'W' ? 'she' : 'he'} would race every mixed relay.` : 'Wants to hear other offers in the summer first.') : null; }
 export function extend(g: Game, id: string, n: number, sal?: number) { const a = g.athletes[id], s = sal ?? extAsk(g, a, n); if (extBlock(g, a) || nextPay(g, g.me) + s > HARD + 1e-9) return false; a.c2 = { sal: s, exp: g.season + n }; tell(g, 'sign', `${name(a)} stays with ${teamName(g.me)} until ${a.c2.exp}: ${pct(s)} of the cap.`, { id, tid: g.me }); return true; }
 /** First contracts of a new game, spread over the next four seasons and scaled into the cap. */

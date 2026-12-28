@@ -9,6 +9,7 @@ import { backfill, cal, firstClass, hash, live, renamed, tell, withRng } from '.
 import type { Game } from './game';
 import { FORMER, SQUAD, TEAMS, former, shape, wear } from './teams';
 import { lessPay, morePay, newPay, setEco, sixth } from './econ';
+import { type Fx, NO, fxOf } from './tree';
 /** P: hard weeks and a light last one, so that the shape is there on race day; needs a break of at least two weeks. */
 export type Load = 'L' | 'N' | 'H' | 'P';
 const LOAD = { L: 0.5, N: 1, H: 1.5 }; export const LOADS: [Load, string][] = [['L', 'Light'], ['N', 'Normal'], ['H', 'Hard'], ['P', 'Peak']];
@@ -22,7 +23,7 @@ export function weeksOf(g: Game): Week[] {
 /** used: the hard weeks of this winter. A body answers best to the first block; every further one brings less. */
 const step = (s: { fit: number; fat: number; worn?: number; used?: number }, l: Load, weeks: number) => { s.worn = 0; for (let i = 0; i < weeks; i++) { const x = l !== 'P' ? LOAD[l] : i === weeks - 1 ? LOAD.L : LOAD.H, u = s.used ?? 0; if (x > 1) s.used = u + 1; s.fit = s.fit * KEEP + (x > 1 ? 1 + (x - 1) / (1 + 0.4 * u) : x); s.fat = s.fat * STAY + TIRE * x * x; s.worn = Math.max(s.worn, s.fat); } };
 /** Share of the course time: a hard week before a race costs about half a percent, a peak gives as much. */
-const effect = (s: { fit: number; fat: number }) => -(s.fit - s.fat - BASE) * 0.0066;
+const effect = (s: { fit: number; fat: number }, f: Fx = NO) => { const e = -(s.fit - s.fat - BASE) * 0.0066; return e * (e > 0 ? 1 - f.hard : 1 + f.hard); };
 export const PRESETS: [string, string][] = [['steady', 'Steady'], ['breaks', 'Build in the breaks'], ['big', 'Peak for the championships'], ['end', 'Peak for the last weeks']];
 export function preset(g: Game, k: string): string {
   const w = weeksOf(g), n = w.length, i = k === 'big' ? w.findIndex(x => x.lvl !== 'WC') : n - 2;
@@ -30,13 +31,13 @@ export function preset(g: Game, k: string): string {
 }
 export const planOf = (g: Game, tid: string) => { const n = weeksOf(g).length, p = g.plan[tid] ?? ''; return (p + 'N'.repeat(n)).slice(0, n); };
 /** Expected shape at every event if the plan is kept, as percent faster (+) or slower (−). */
-export function forecast(g: Game, plan: string) { const s = { fit: FIT0, fat: FAT0 }; return weeksOf(g).map((w, i) => { step(s, plan[i] as Load, w.weeks); return -effect(s) * 100; }); }
+export function forecast(g: Game, plan: string) { const s = { fit: FIT0, fat: FAT0 }, f = fxOf(g, g.me); return weeksOf(g).map((w, i) => { step(s, plan[i] as Load, w.weeks); return -effect(s, f) * 100; }); }
 /** What the plan means at every event: seconds in a sprint against a steady plan (+ is faster), and how much more often somebody falls ill. */
-export function outlookOf(g: Game, plan: string): { s: number; ill: number }[] { const s: { fit: number; fat: number; worn?: number; used?: number } = { fit: FIT0, fat: FAT0 }, way = 5 * REAL.perKm.M + 3.75 * REAL.perKm.W; return weeksOf(g).map((w, i) => { step(s, plan[i] as Load, w.weeks); return { s: -effect(s) * way, ill: strain({ worn: s.worn } as Athlete) }; }); }
+export function outlookOf(g: Game, plan: string): { s: number; ill: number }[] { const s: { fit: number; fat: number; worn?: number; used?: number } = { fit: FIT0, fat: FAT0 }, way = 5 * REAL.perKm.M + 3.75 * REAL.perKm.W, f = fxOf(g, g.me); return weeksOf(g).map((w, i) => { step(s, plan[i] as Load, w.weeks); return { s: -effect(s, f) * way, ill: strain({ worn: s.worn } as Athlete) }; }); }
 /** Called when an event begins: the training of the weeks before it. */
 export function train(g: Game, ev: string, rng: Rng) {
   const w = weeksOf(g), i = w.findIndex(x => x.ev === ev); if (i < 0) return; const plans = new Map(TEAMS.map(t => [t.tid, planOf(g, t.tid)]));
-  for (const a of live(g)) { a.wave = i && a.wave != null ? REAL.waveKeep * a.wave + Math.sqrt(1 - REAL.waveKeep ** 2) * REAL.waveSd * rng.normal() : REAL.waveSd * rng.normal(); if (!a.tid) { a.form = a.wave; continue; } const s: { fit: number; fat: number; worn?: number; used?: number } = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0, used: a.used }; step(s, plans.get(a.tid)![i] as Load, w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.worn = s.worn; a.used = s.used; a.form = effect(s) + a.wave; work(g, a, w[i].weeks); }
+  for (const a of live(g)) { a.wave = i && a.wave != null ? REAL.waveKeep * a.wave + Math.sqrt(1 - REAL.waveKeep ** 2) * REAL.waveSd * rng.normal() : REAL.waveSd * rng.normal(); if (!a.tid) { a.form = a.wave; continue; } const s: { fit: number; fat: number; worn?: number; used?: number } = { fit: a.fit ?? FIT0, fat: a.fat ?? FAT0, used: a.used }; step(s, plans.get(a.tid)![i] as Load, w[i].weeks); a.fit = s.fit; a.fat = s.fat; a.worn = s.worn; a.used = s.used; const f = fxOf(g, a.tid); a.form = effect(s, f) + a.wave; work(g, a, w[i].weeks, f); }
 }
 /** Besides the plan of the team everybody works on one thing of his own. */
 export const FOCUS: [Focus, string][] = [['ski', 'Speed'], ['prone', 'Prone'], ['stand', 'Standing'], ['range', 'Range speed'], ['cl', 'Climbing'], ['dn', 'Downhill and corners'], ['en', 'Endurance'], ['fi', 'Last lap'], ['ne', 'Nerves'], ['wi', 'Shooting in the wind'], ['co', 'Consistency'], ['bo', 'Health']];
@@ -64,15 +65,15 @@ export function focusOf(g: Game, a: Athlete): Focus {
 /** Which part of the winter went into this skill: whoever changes the work halfway gets half of it. */
 export const partOf = (a: Athlete, k: string) => { const t = Object.values(a.fw ?? {}).reduce((s: number, v) => s + (v ?? 0), 0); return t ? (a.fw![k] ?? 0) / t : null; };
 /** The finer traits move a little every week of the winter, less with age. */
-function work(g: Game, a: Athlete, weeks: number) {
+function work(g: Game, a: Athlete, weeks: number, fx: Fx) {
   const f = focusOf(g, a), fw = (a.fw ??= {}); fw[f] = (fw[f] ?? 0) + weeks; if (f === 'ski' || f === 'range' || f === 'prone' || f === 'stand') return; const up = (a.up ??= {}), s = stepOf(g, a, f);
-  up[f] = Math.min(1.5, (up[f] ?? 0) + (s * weeks) / 20);
+  up[f] = Math.min(1.5, (up[f] ?? 0) + (s * (1 + fx.work) * weeks) / 20);
 }
 /** Tired athletes fall ill more often. */
 export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ?? FAT0) - FAT0);
 export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; delete a.used; delete a.fw; } g.plan = {}; for (const t of TEAMS) if (!human(g, t.tid)) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
 /** What a game saved by an older version needs. */
-export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { shape(g.fmt); g.skis ??= {}; delete (g as { staff?: unknown }).staff; if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
+export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { shape(g.fmt); g.skis ??= {}; g.tree ??= {}; delete (g as { staff?: unknown }).staff; if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   // historic names come back without Jr., II and the like
   { const SX = / (Jr\.|III|IV|V|VI)$/, had = live(g).concat(Object.values(g.athletes)).filter(a => a.leg != null && SX.test(a.last)); if (had.length) { const m = new Map(had.map(a => [`${a.first} ${a.last}`, `${a.first} ${a.last.replace(SX, '')}`])); for (const a of new Set(had)) { a.tk = a.last; a.last = a.last.replace(SX, ''); } const fix = (t: string) => t.replace(/[^.,;:!?()]*? (?:Jr\.|III|IV|VI|V)(?![\p{L}])/gu, z => { for (const [k, v] of m) if (z.includes(k)) z = z.replace(k, v); return z; }); for (const n of g.news) n.t = fix(n.t); for (const x of g.trades) x.text = fix(x.text); } }
   if (g.nm !== 2) { g.nm = 2; const f = former(g.me); if (f && !g.own?.[g.me]) g.own = { ...g.own, [g.me]: f }; for (const t of TEAMS) if (t.tid !== g.me && FORMER[t.tid] !== t.name) renamed(g, FORMER[t.tid], t.name); }   // the big brands came; the manager's own team keeps its name

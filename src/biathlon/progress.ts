@@ -5,6 +5,7 @@ import { type Athlete, type G, K4, REAL, type Rng, type Skill, ageOf, hitP, lost
 import { DISC } from './race';
 import { type Game, live, totals } from './game';
 import { focusOf, gainOf, partOf } from './prep';
+import { fxOf } from './tree';
 
 /** The change of one summer by cause, in points of the overall rating. */
 export interface Why { s: number; age: number; from: number; to: number; /** the shown rating before and after */ o0?: number; o1?: number; trend: number; perf: number; race: number; work: number; big: number; luck: number; field: number; place?: number; exp?: number; lvl?: 'WC' | 'IBU'; top?: boolean; free?: boolean; /** rookie or most improved of the season */ prize?: boolean }
@@ -49,12 +50,13 @@ export function shown(g: Game, x: G): Map<string, Shown> {
 export function summer(g: Game, rng: Rng) {
   const seen = { M: shown(g, 'M'), W: shown(g, 'W') }, prize = new Set((g.past.at(-1)?.awards ?? []).filter(a => (a.k === 'roty' || a.k === 'mip') && a.id).map(a => a.id!));
   for (const a of live(g)) {
-    const age = ageOf(a, g.season), p0 = raw(a), was = { ski: a.ski, range: a.range, prone: a.prone, stand: a.stand }, free = age <= FREE, S = seen[a.g].get(a.id), w: Why = { s: g.season, o0: ovr(a), age, from: p0, to: 0, trend: 0, perf: 0, race: 0, work: 0, big: 0, luck: 0, field: 0, ...(S ? { place: S.place, exp: S.exp, lvl: S.lvl, top: S.top } : {}) };
+    const F = fxOf(g, a.tid), age = ageOf(a, g.season), p0 = raw(a), was = { ski: a.ski, range: a.range, prone: a.prone, stand: a.stand }, free = age <= FREE, S = seen[a.g].get(a.id), w: Why = { s: g.season, o0: ovr(a), age, from: p0, to: 0, trend: 0, perf: 0, race: 0, work: 0, big: 0, luck: 0, field: 0, ...(S ? { place: S.place, exp: S.exp, lvl: S.lvl, top: S.top } : {}) };
     const add = (k: 'trend' | 'perf' | 'race' | 'work' | 'big' | 'luck', d: Skill, keep: number) => { const q = raw(a); for (const z of K4) { a[z] += d[z]; a.tal[z] += d[z] * keep; } w[k] += raw(a) - q; }, zero = (): Skill => ({ ski: 0, range: 0, prone: 0, stand: 0 }), good = (k: keyof Skill, v: number) => (k === 'ski' || k === 'range' ? -v : v);
     // 1. age: everybody by his own clock; up to 23 nobody gets worse, before 28 nobody only because he is a year older
     const o = offOf(a, age), n = offOf(a, age + 1), t = zero(), r = zero(), raced = Math.min(1, a.starts / 14); for (const k of K4) { const step = n[k] - o[k], dev = a[k] - a.tal[k] - o[k]; let v = step + (free ? 0 : -0.2 * dev); if (age < 27 && good(k, v) < 0) v = free ? 0 : v * 0.4; if (age <= 25) { a.tal[k] -= 0.15 * step; v *= 0.85; r[k] = step * 0.22 * raced; } t[k] = v; }
     // who still performs at 28 and later loses less, who no longer does loses more
     if (age >= 27 && S) { const m = S.pts * S.trust, f = m > 0.4 || S.top ? 1 - Math.min(0.45, 0.15 + 0.12 * Math.max(0, m)) : m < -0.4 ? 1 + Math.min(0.35, -0.12 * m) : 1; for (const k of K4) { const ch = t[k] * (f - 1); t[k] += ch; a.tal[k] += good(k, t[k]) < 0 ? ch : 0; } }
+    if (F.old && age >= 29) for (const k of K4) if (good(k, t[k]) < 0) { a.tal[k] -= t[k] * F.old; t[k] *= 1 - F.old; }
     add('trend', t, 0); add('trend', push(a, -at(AGE.due, age), 0.6), 1); if (age <= 25) add('race', r, 1);
     // 2. the season: result against expectation
     let owe = (a.pq ?? []).map(q => ({ ...q })); const now = zero();
@@ -64,13 +66,13 @@ export function summer(g: Game, rng: Rng) {
     if (free && S && S.pts < -0.4 && w.perf < 0.15) w.free = true; a.pc = Math.round(((a.pc ?? 0) * 0.75 + w.perf) * 100) / 100;
     if (prize.has(a.id)) { w.prize = true; add('perf', push(a, 1, 0.6), 1); }
     // 3. his own work
-    const wk = zero(), fo = a.tid ? focusOf(g, a) : undefined; for (const k of K4) { if (a.tid) wk[k] += gainOf(a, k, age) * (partOf(a, k) ?? +(fo === k)); if (free && good(k, wk[k]) < 0) wk[k] = 0; } add('work', wk, 1);
+    const wk = zero(), fo = a.tid ? focusOf(g, a) : undefined; for (const k of K4) { if (a.tid) wk[k] += gainOf(a, k, age) * (1 + F.work) * (partOf(a, k) ?? +(fo === k)); if (free && good(k, wk[k]) < 0) wk[k] = 0; } add('work', wk, 1); if (free && F.young) add('work', push(a, F.young, 0.6), 1);
     // 4. a breakthrough: more often after a good season, from 24 on never after a poor one
     const m = S ? S.pts * S.trust : 0, pB = (age >= 30 ? 0 : at(AGE.leap, age)) * (m > 0.6 ? 1.8 : m < -0.4 ? (age >= 24 ? 0 : 0.6) : 1) * (p0 >= 86 ? 0.5 : 1); if (rng.next() < pB) add('big', push(a, p0 >= 86 ? 1.8 + rng.next() : 2.8 + 2 * rng.next(), 0.25 + 0.6 * rng.next()), 1);
     // hidden talent comes out in leaps between 20 and 25: nobody saw it coming
     if (a.hid) { if (a.hid > 0 && age >= 19 && age <= 26) { const off = lost({ ...a.tal, g: a.g }) - (a.real ?? 1e9); if (off > 0) { const d = push({ ...a.tal, g: a.g }, off * 0.2, 0.62); for (const k of K4) a.tal[k] += d[k]; } const gap = zero(); for (const k of K4) gap[k] = a[k] - a.tal[k] - n[k]; const open = raw(plus(a, gap, -1)) - raw(a); if (open > 1.5 && rng.next() < (age < 21 ? 0.3 : 0.5) + (m > 0.6 ? 0.2 : 0)) { const f = Math.min(0.75, Math.max(0.4 + 0.3 * rng.next(), 3 / open)), d = zero(); for (const k of K4) d[k] = -gap[k] * f; add('big', d, 0); a.hid *= 1 - f; } } if (age >= 26) { delete a.hid; delete a.real; } }
     // 5. luck: a little for the young, and only half as much of the bad kind until 25; a body past its best is a lottery every summer
-    const z = rng.normal(), l = push(a, at(AGE.luck, age) * (age <= 25 && z < 0 ? 0.5 : 1) * z, 0.5 + 0.2 * rng.normal()); l.range = 0.01 * rng.normal(); if (free) for (const k of K4) if (good(k, l[k]) < 0) l[k] = 0; add('luck', l, 0.6);
+    const z = rng.normal(), l = push(a, at(AGE.luck, age) * (age <= 25 && z < 0 ? 0.5 : 1) * (z < 0 ? 1 - F.luck : 1) * z, 0.5 + 0.2 * rng.normal()); l.range = 0.01 * rng.normal(); if (free) for (const k of K4) if (good(k, l[k]) < 0) l[k] = 0; add('luck', l, 0.6);
     a.dw = w; void was;
   }
 }
