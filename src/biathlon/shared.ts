@@ -8,6 +8,8 @@ import type { Legend } from './model';
 import { addMate, hands, human, people, resting, seat } from './mates';
 import { rpc, unzip, zip } from './online';
 import { type Patch, apply, clash, diff } from './patch';
+import { TooNew, ahead, behind } from './prep';
+import { outdated, setOutdated } from './fresh';
 
 /** k: what the manager agreed to; n: up to which race; live: he wants to watch it. */
 export interface Ready { k: string; n: number; live?: boolean }
@@ -54,7 +56,7 @@ export function join(base: Game, mine: Game, theirs: Game): Game | null {
 // ------------------------------------------------------------------ the open league
 export interface League { id: string; code: string; people: Mate[]; error: string; busy: boolean; note: string; /** is a step being taken now */ going: boolean }
 export let league: League | null = null;
-let v = 0, base: Game, g0: Game | null = null, dirty = false, whole = false, take: (next: Game) => void = () => {}, legends: Legend[] = [], timer: ReturnType<typeof setTimeout> | undefined, turn: Promise<unknown> = Promise.resolve(), doing = '', me = '';
+let v = 0, base: Game, g0: Game | null = null, dirty = false, whole = false, take: (next: Game) => boolean | void = () => {}, repair: (g: Game) => Game | null = g => g, legends: Legend[] = [], timer: ReturnType<typeof setTimeout> | undefined, turn: Promise<unknown> = Promise.resolve(), doing = '', me = '';
 const subs = new Set<() => void>(), tell = (p: Partial<League> = {}) => { if (league) league = { ...league, ...p }; subs.forEach(f => f()); }; export const onLeague = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 const metaOf = (g: Game): Meta => ({ season: g.season, phase: g.phase, ...(g.own ? { own: g.own } : {}), ...(g.fit ? { fit: 1 as const } : {}), ...(g.fmt ? { t: g.fmt.t } : {}) });
 /** The same league as seen by the server: how far the lottery is opened is everybody's own business. */
@@ -72,9 +74,13 @@ async function sync() {
   if (r.v === v) return; let next: Game | null = null;
   // only the changes came: they are made as the sender sees the league, so the old state is turned to his chair first
   if (r.patch) { try { const { p, from, len } = JSON.parse(await unzip(r.patch)), was = plain(base); seat(was, from); const t = plain(apply(was, p)) as Game; if (JSON.stringify(t).length === len) next = t; } catch { /* the whole state then */ } if (!next) { const all = await rpc('bl_sync', { p_id: L.id, p_v: -1, p_doing: doing }); r.v = all.v; next = JSON.parse(await unzip(all.data)); } } else next = JSON.parse(await unzip(r.data));
-  if (league?.id !== L.id) return; const theirs = plain(seen(next!)); let show = theirs;
+  if (league?.id !== L.id) return; if (ahead(next!)) { setOutdated(); dirty = false; tell({ error: new TooNew().message }); return; }   // a friend plays the newer version already: from here this page only looks on
+  const theirs = plain(seen(next!)); let show = theirs;
   if (dirty && g0) { const j = join(base, clean(g0), theirs); if (j) show = j; else { dirty = false; tell({ note: 'Another manager was a moment faster, so your last change was not made. Look again and repeat it if you still want it.' }); } }
-  v = r.v; base = theirs; if (show === theirs) dirty = false; take(plain(show));
+  v = r.v; base = theirs; if (show === theirs) dirty = false;
+  // somebody with an older page has written into the league: what it does not know is put right at once, and sent back
+  if (behind(show)) { const f = repair(plain(show)); if (f) { show = plain(f); dirty = true; } }
+  if (take(plain(show)) === false) dirty = false;   // the page is showing a race and takes the state afterwards: until then it has nothing to send
 }
 async function push() { for (let i = 0; i < 6 && dirty && g0; i++) { const next = clean(g0); dirty = false; let ok = false; try { ok = await send(next); } catch (e) { dirty = true; throw e; } if (!ok) { dirty = true; await sync(); } } }
 /** Everybody is ready: take the step. */
@@ -82,7 +88,7 @@ async function step() {
   const L = league!, want = L.people.filter(m => !resting(base, m.tid)); if (dirty || !want.length || !stepKey(base) || !want.every(m => isReady(base, m) && !blocked(base, m.tid))) return;
   tell({ going: true }); try { const n = Math.min(...want.map(m => m.ready!.n)), next = crew(plain(base), L.people); advance(next, n, legends); const c = plain(seen(next)); if (await send(c)) { tell(); take(plain(c)); } else await sync(); } finally { tell({ going: false }); }
 }
-const round = () => line(async () => { if (!league) return; try { await push(); await sync(); await push(); await step(); } catch (e) { tell({ error: text(e) }); } });
+const round = () => line(async () => { if (!league || outdated()) return; try { await push(); await sync(); await push(); await step(); } catch (e) { tell({ error: text(e) }); } });
 const beat = () => { clearTimeout(timer); if (!league) return; timer = setTimeout(async () => { await round(); beat(); }, typeof document !== 'undefined' && document.hidden ? 6000 : 2200); };
 if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => { if (league && !document.hidden) void round().then(beat); }); addEventListener('online', () => { if (league) void round().then(beat); }); }
 
@@ -98,16 +104,16 @@ export const leave = async (id: string) => { await turn; await rpc('bl_leave', {
 /** Opens the league and stays in touch with it until close(). */
 export async function open(id: string, LG: Legend[], sound: (g: Game) => Game | null): Promise<Game> {
   close(); await turn; doing = ''; const r = await rpc('bl_sync', { p_id: id, p_v: -1, p_doing: '' }), mine = (r.people as Mate[]).find(m => m.me)!; me = mine.tid; legends = LG; const g = JSON.parse(await unzip(r.data)) as Game, known = human(g, me); addMate(g, me); seat(g, me);
-  v = r.v; base = plain(g); league = { id, code: r.code, people: r.people, error: '', busy: false, note: '', going: false }; const back = !!g.auto; delete g.auto; crew(g, r.people); if (!sound(g)) { league = null; throw new Error('This league could not be opened.'); } g0 = g; whole = !known; dirty = whole || back || !!diff(base, clean(g)); beat(); void round(); tell(); return g;
+  v = r.v; base = plain(g); league = { id, code: r.code, people: r.people, error: '', busy: false, note: '', going: false }; const back = !!g.auto; delete g.auto; crew(g, r.people); repair = sound; let ok: Game | null; try { ok = sound(g); } catch (e) { league = null; throw e; } if (!ok) { league = null; throw new Error('This league could not be opened.'); } g0 = g; whole = !known; dirty = whole || back || !!diff(base, clean(g)); beat(); void round(); tell(); return g;
 }
 export function close() { league = null; g0 = null; dirty = false; clearTimeout(timer); tell(); }
 /** The page that shows the league: gets every new state. */
-export const attach = (g: Game, f: (next: Game) => void) => { g0 = g; take = f; return () => { take = () => {}; }; };
+export const attach = (g: Game, f: (next: Game) => boolean | void) => { g0 = g; take = f; return () => { take = () => {}; }; };
 let soon: ReturnType<typeof setTimeout> | undefined;
 /** Something was changed in the open league: it goes to the others at once. */
 export function changed() { if (!league) return; dirty = true; clearTimeout(soon); soon = setTimeout(() => { void round(); }, 250); }
 export const setDoing = (x: string) => { doing = x; if (league) void round(); };
 export const forgetNote = () => tell({ note: '' });
 /** Ready, or not after all. What was changed before goes first. */
-export const setReady = (r: Ready | null) => line(async () => { if (!league) return; tell({ busy: true }); try { await push(); tell({ people: await rpc('bl_ready', { p_id: league.id, p_ready: r }), error: '' }); } catch (e) { tell({ error: text(e) }); } finally { tell({ busy: false }); } }).then(round);
+export const setReady = (r: Ready | null) => line(async () => { if (!league || outdated()) return; tell({ busy: true }); try { await push(); tell({ people: await rpc('bl_ready', { p_id: league.id, p_ready: r }), error: '' }); } catch (e) { tell({ error: text(e) }); } finally { tell({ busy: false }); } }).then(round);
 export const last = (r: Done[]) => r.filter(z => z.def.lvl !== 'IBU').at(-1);

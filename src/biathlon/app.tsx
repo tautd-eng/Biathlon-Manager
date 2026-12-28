@@ -27,13 +27,14 @@ import { TreePage, treeLine } from './treepage';
 import { left as treeLeft, season as treeOn } from './tree';
 import { WAYS, guard, planOf } from './office';
 import { DraftDone, DraftRoom, Picks } from './draftroom';
-import { upgrade } from './prep';
+import { TooNew, upgrade } from './prep';
+import { setOutdated } from './fresh';
 import { Slot, closeGame, loadGame, parseGame, saveGame, slots } from './save';
 import { ahead, check, dropBoth, fetchGame, online, sendAll } from './online';
 import { Signings, WhyHere } from './signings';
 import { Move, RacePoints } from './racepoints';
 import { Predicted, StartList } from './startlist';
-import { Account, Expired, Newer, atDoor, setEntry, useOnline } from './cloud';
+import { FreshBar, Account, Expired, Newer, atDoor, setEntry, useOnline } from './cloud';
 import { FEATS, type Feat, look, mine as featsOf, onFeats } from './feats';
 import { FeatPage, FeatToast } from './featpage';
 import { Friends, Gate, LeagueBar, LeagueSheet, type Way, useLeague } from './friends';
@@ -386,10 +387,10 @@ function Play({ g, quit, swap, pals, joined }: { g: Game; quit: (to?: Screen) =>
     const was = { key: stepKey(g), next: g.next, sick: g.sick, races: mains(g).length, season: g.season, phase: g.phase, turn: onTurn(g) }; if (n.lot && g.lot) n.lot = g.lot; graft(g, n); teamTable(g); later.current = null; setWho(w => (w ? g.athletes[w.id] ?? null : null)); after();
     if (g.season === was.season && g.phase === 'season' && g.sick !== was.sick) { const out = GS.flatMap(x => squad(g, g.me, x)).filter(a => ill(g, a) && !a.res); setSel(null); setSick(out); setWho(null); setTab('home'); setTimeout(() => document.getElementById('lineup')?.scrollIntoView(), 60); }
     else if (g.season === was.season && mains(g).length > was.races) { setSick(null); setSel(null); setWho(null); preset('re.st', 'R'); go('race'); } else if (g.phase !== was.phase || g.season !== was.season || (stepKey(g) !== was.key && g.phase !== 'season') || (onTurn(g) && !was.turn)) { setTab('home'); scrollTo(0, 0); } };
-  const take = useRef((_: Game) => {}); take.current = n => { if (live0) { later.current = n; return; } const me = lg?.people.find(m => m.me)?.ready, xs = mains(n); if (me?.live && me.k === stepKey(g) && n.season === g.season && xs.length === mains(g).length + 1) { later.current = n; const c = structuredClone(n); setWho(null); setAsk(false); setAll(false); setLive({ c, r: mains(c).at(-1)!, last: 0 }); setDoing('live'); } else settle(n); };
+  const take = useRef((_: Game): boolean | void => {}); take.current = n => { if (live0) { later.current = n; return false; } const me = lg?.people.find(m => m.me)?.ready, xs = mains(n); if (me?.live && me.k === stepKey(g) && n.season === g.season && xs.length === mains(g).length + 1) { later.current = n; const c = structuredClone(n); setWho(null); setAsk(false); setAll(false); setLive({ c, r: mains(c).at(-1)!, last: 0 }); setDoing('live'); return false; } settle(n); };
   // two managers who fill their squads at the same moment may choose the same athlete: the slower one chooses again by himself
   const full = useRef(0); useEffect(() => { if (performance.now() < full.current && g.phase === 'market' && g.wave > WAVES && !ready(g) && lg?.note) { forgetNote(); act(() => fill(g, g.me)); } });
-  const endLive = () => { setLive(null); if (pals && later.current) { settle(later.current); setDoing(''); } };
+  const endLive = () => { setLive(null); if (pals && later.current) { settle(later.current); changed(); setDoing(''); } };
   useEffect(() => (pals ? attach(g, n => take.current(n)) : undefined), [g]);
   // another team: here at once, in a league with friends through the server
   const take2 = async (t: string): Promise<string | void> => { if (!pals) { if (!move(g, t)) return 'This team cannot be taken over now.'; swap(g); return; } try { await changeTeam(t, LEGENDS, sound).then(joined); } catch (e) { return e instanceof TypeError ? 'No connection to the server.' : (e as Error).message; } };
@@ -455,14 +456,14 @@ function Slots({ now, pick }: { now?: Game; pick: (g: Game) => void }) {
     if (own !== undefined) { if (!own) return setMsg('Files cannot be saved in this view.'); try { await own.save({ filename, data }); } catch (e: any) { if (e?.code !== 'declined') setMsg('The file could not be saved here.'); } return; }
     const u = URL.createObjectURL(new Blob([data], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
   return <div className="slots2"><Account g={now} done={read} />{xs?.map(s => <div key={s.sid} className={s.sid === now?.sid ? 'slot2 tone now' : 'slot2 tone'} style={{ '--c': lookOf(s).color, '--c2': lookOf(s).color2 } as any}><span className="s2wm" aria-hidden="true"><Emblem look={lookOf(s)} size={150} /></span><Emblem look={lookOf(s)} size={62} /><div><strong>{lookOf(s).name}</strong><small>{stage(s)} · played {new Date(s.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small><small className="wherel">{s.here && <i>This device</i>}{s.there && <i className="up">Online{s.up && s.here ? ', newer' : ''}</i>}</small></div>{sure === s.sid ? <><button className="danger" onClick={() => dropBoth(s.sid, s.there).then(() => { setSure(''); read(); })}>{s.there ? s.here ? 'Delete here and online' : 'Delete for good' : 'Delete for good'}</button><button onClick={() => setSure('')}>Keep</button></> : <>{s.sid === now?.sid ? <span className="dim">Open now</span> : <button className="go" disabled={!!opening} onClick={() => load(s)}>{opening === s.sid ? 'Opening…' : 'Continue'}</button>}<button onClick={() => file(s)}>Save to a file</button>{s.sid !== now?.sid && <button onClick={() => setSure(s.sid)}>Delete</button>}</>}</div>)}
-    {xs?.length === 0 && !now && <div className="slot2 none"><Icon k="hist" s={34} /><div><strong>No saved games yet</strong><small>A game is saved by itself after every step.</small></div></div>}<label className="filein"><Icon k="draft" s={22} /><span>Open a game from a file</span><input type="file" accept=".json,application/json" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const g = sound(parseGame(await f.text())); if (g) pick(g); else setMsg('This file is not a saved Biathlon Manager game.'); }} /></label>{msg && <p className="bad" role="alert">{msg}</p>}</div>;
+    {xs?.length === 0 && !now && <div className="slot2 none"><Icon k="hist" s={34} /><div><strong>No saved games yet</strong><small>A game is saved by itself after every step.</small></div></div>}<label className="filein"><Icon k="draft" s={22} /><span>Open a game from a file</span><input type="file" accept=".json,application/json" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { const g = sound(parseGame(await f.text())); if (g) pick(g); else setMsg('This file is not a saved Biathlon Manager game.'); } catch (x) { setMsg((x as Error).message); } }} /></label>{msg && <p className="bad" role="alert">{msg}</p>}</div>;
 }
 function Games({ g, close, pick, fresh, menu }: { g: Game; close: () => void; pick: (g: Game) => void; fresh: () => void; menu: () => void }) {
   useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && close(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   return <div className="veil" onClick={close}><div className="sheet ask" role="dialog" aria-modal="true" aria-label="Games" onClick={e => e.stopPropagation()}><button className="x" onClick={close} aria-label="Close">✕</button><h2>Games</h2><p className="hint">Every game saves itself after each step.</p><Slots now={g} pick={pick} /><div className="acts"><button autoFocus onClick={close}>Keep playing</button><button onClick={fresh}>New game</button><button className="go" onClick={menu}>Main menu</button></div></div></div>;
 }
 /** Brings a saved game up to date; null when it is damaged. */
-function sound(g: Game | null): Game | null { if (!g) return null; try { const u = upgrade(g, ALL, LEGENDS); teamTable(u); return u.phase === 'fantasy' || TEAMS.every(t => squad(u, t.tid).length) ? u : null; } catch { return null; } }
+function sound(g: Game | null): Game | null { if (!g) return null; try { const u = upgrade(g, ALL, LEGENDS); teamTable(u); return u.phase === 'fantasy' || TEAMS.every(t => squad(u, t.tid).length) ? u : null; } catch (e) { if (e instanceof TooNew) { setOutdated(); throw e; } return null; } }
 /** When a page breaks, the game goes on: back to the overview, or to the other games. */
 class Net extends Component<{ g: Game; quit: (to?: Screen) => void; children: ReactNode }, { bad: string }> {
   state = { bad: '' };
@@ -472,10 +473,10 @@ class Net extends Component<{ g: Game; quit: (to?: Screen) => void; children: Re
 function App({ first, shared }: { first: Game | null; shared: boolean }) {
   const [g, setG] = useState(first), [to, setTo] = useState<Screen>('menu'), [n, setN] = useState(0), [pals, setPals] = useState(shared), joined = (v: Game) => { setPals(true); setN(x => x + 1); setG(v); inGame('L' + league!.id); scrollTo(0, 0); }, join = async (id: string) => { joined(await openLeague(id, LEGENDS, sound)); return ''; }, set = (v: Game) => { saveGame(v); setPals(false); setN(n + 1); setG(v); inGame('1'); scrollTo(0, 0); };
   useEffect(() => { const look = () => { if (!document.hidden && g?.sid) void check(g.sid); }; void (async () => { if (g?.sid) await check(g.sid); await sendAll(); })(); document.addEventListener('visibilitychange', look); return () => document.removeEventListener('visibilitychange', look); }, [g?.sid]);
-  const quit = (k: Screen = 'menu') => { if (pals) leaveLeague(); else closeGame(); setPals(false); setG(null); setTo(k); inGame(''); scrollTo(0, 0); }; return g ? <Net key={n} g={g} quit={quit}><Play g={g} swap={set} quit={quit} pals={pals} joined={joined} /></Net> : <Start go={set} first={to} pals={join} />;
+  const quit = (k: Screen = 'menu') => { if (pals) leaveLeague(); else closeGame(); setPals(false); setG(null); setTo(k); inGame(''); scrollTo(0, 0); }; return <><FreshBar />{g ? <Net key={n} g={g} quit={quit}><Play g={g} swap={set} quit={quit} pals={pals} joined={joined} /></Net> : <Start go={set} first={to} pals={join} />}</>;
 }
 /** Opening the game shows the main menu; only a page that is loaded again in the same tab goes straight back into the game. */
 const IN = 'biathlon-in', inGame = (v: string) => { try { if (v) sessionStorage.setItem(IN, v); else sessionStorage.removeItem(IN); } catch { /* the menu comes first */ } }, wasIn = () => { try { return sessionStorage.getItem(IN) ?? ''; } catch { return ''; } };
 theme(null);
 const IN0 = wasIn(), pal = IN0[0] === 'L';
-(pal ? openLeague(IN0.slice(1), LEGENDS, sound).catch(() => null) : IN0 ? loadGame().then(sound) : Promise.resolve(null)).then(g => createRoot(document.getElementById('app')!).render(<App first={g} shared={pal && !!g} />));
+(pal ? openLeague(IN0.slice(1), LEGENDS, sound).catch(() => null) : IN0 ? loadGame().then(sound).catch(() => null) : Promise.resolve(null)).then(g => createRoot(document.getElementById('app')!).render(<App first={g} shared={pal && !!g} />));

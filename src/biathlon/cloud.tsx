@@ -1,6 +1,7 @@
 // The pages of the online saves: sign in, what has gone online, and the question when another device has played on.
 import { useEffect, useReducer, useState } from 'react';
 import type { Game } from './game';
+import { loadNew, onFresh, outdated } from './fresh';
 import { forgetExpired, inClaude, keepMine, onState, sendNow, signIn, signOut, state } from './online';
 
 export function useOnline() { const [, f] = useReducer(x => x + 1, 0); useEffect(() => onState(f), []); return state; }
@@ -10,6 +11,11 @@ const NO = 'biathlon-offline'; let away = (() => { try { return !!localStorage.g
 export const setEntry = (v: 'offline' | null) => { away = v === 'offline'; try { if (away) localStorage.setItem(NO, '1'); else localStorage.removeItem(NO); } catch { /* asked again next time */ } };
 export const atDoor = () => !inClaude && !state.on && !away;
 
+/** This page is older than the game: nothing is saved over it, and the way to the new version is one press. */
+export function FreshBar() {
+  const [, f] = useReducer(x => x + 1, 0); useEffect(() => onFresh(f), []); if (!outdated()) return null;
+  return <div className="freshb" role="alert"><span><b>A newer version is out.</b> {inClaude ? 'Close this page and open it again: your game is safe.' : 'Your game is safe, but this page is too old for it.'}</span>{!inClaude && <button className="go" onClick={() => void loadNew()}>Load the new version</button>}</div>;
+}
 /** One line: is the game online? */
 export function CloudLine({ g }: { g?: Game }) {
   const s = useOnline(); if (!s.on) return null;

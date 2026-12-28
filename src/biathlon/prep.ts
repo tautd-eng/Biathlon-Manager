@@ -4,13 +4,18 @@ import { calendar } from './calendar';
 import { preview } from './league';
 import { Athlete, type Focus, type Legend, ovr, widen } from './model';
 import { TK, traits } from './traits';
-import { backfill, cal, firstClass, hash, live, renamed, tell, withRng } from './game';
+import { EV, backfill, cal, firstClass, hash, live, renamed, tell, withRng } from './game';
 import type { Game } from './game';
 import { FORMER, SQUAD, TEAMS, former, shape, wear } from './teams';
 import { lessPay, morePay, newPay, setEco, sixth } from './econ';
 import { type Fx, NO, fxOf } from './tree';
 /** What a game saved by an older version needs. */
-export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { shape(g.fmt); g.skis ??= {}; g.tree ??= {}; delete (g as { staff?: unknown }).staff; 
+/** The game comes from a newer version than this page. */
+export class TooNew extends Error { constructor() { super('This game has gone on with a newer version of Biathlon Manager. Load the new version, then open it again.'); } }
+export const ahead = (g: Game) => (g.ev ?? 0) > EV;
+/** Made or written over by an older page. */
+export const behind = (g: Game) => (g.ev ?? 0) < EV || g.tm !== 3;
+export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { if (ahead(g)) throw new TooNew(); g.ev = EV; shape(g.fmt); g.skis ??= {}; g.tree ??= {}; delete (g as { staff?: unknown }).staff; 
   // historic names come back without Jr., II and the like
   { const SX = / (Jr\.|III|IV|V|VI)$/, had = live(g).concat(Object.values(g.athletes)).filter(a => a.leg != null && SX.test(a.last)); if (had.length) { const m = new Map(had.map(a => [`${a.first} ${a.last}`, `${a.first} ${a.last.replace(SX, '')}`])); for (const a of new Set(had)) { a.tk = a.last; a.last = a.last.replace(SX, ''); } const fix = (t: string) => t.replace(/[^.,;:!?()]*? (?:Jr\.|III|IV|VI|V)(?![\p{L}])/gu, z => { for (const [k, v] of m) if (z.includes(k)) z = z.replace(k, v); return z; }); for (const n of g.news) n.t = fix(n.t); for (const x of g.trades) x.text = fix(x.text); } }
   if (g.nm !== 2) { g.nm = 2; const f = former(g.me); if (f && !g.own?.[g.me]) g.own = { ...g.own, [g.me]: f }; for (const t of TEAMS) if (t.tid !== g.me && FORMER[t.tid] !== t.name) renamed(g, FORMER[t.tid], t.name); }   // the big brands came; the manager's own team keeps its name

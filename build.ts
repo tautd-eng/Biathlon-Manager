@@ -43,8 +43,13 @@ if ('serviceWorker' in navigator) {
   // a new version takes over as soon as it is installed: reload once so it shows right away
   const had = !!navigator.serviceWorker.controller;
   let done = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done) { done = true; location.reload(); } });
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}));
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done) { done = true; const go = () => document.querySelector('.live') ? setTimeout(go, 4000) : location.reload(); go(); } });   // never in the middle of a race
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => {
+    r.update(); let last = Date.now();
+    // an app on a phone stays open for days: it asks again when it comes back to the front, and now and then
+    const ask = () => { if (!document.hidden && Date.now() - last > 6e5) { last = Date.now(); r.update().catch(() => {}); } };
+    document.addEventListener('visibilitychange', ask); setInterval(ask, 6e5);
+  }).catch(() => {}));
 }
 </script>
 </body></html>`;
