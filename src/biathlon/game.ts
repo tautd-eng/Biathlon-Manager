@@ -3,7 +3,7 @@ import { Athlete, G, K4, Legend, Rng, Skill, ageOf, lost, offOf, offPeak, ovr, r
 import { pairs, Cond, Disc, DISC, Row, pointsFor, relay, relayPoints, solo, weather, stageCost } from './race';
 import { traits } from './traits';
 import { GLIDE, dayOf, prepOf, type Prep } from './skis';
-import { type Picks, fxOf, newTree, spendAll } from './tree';
+import { type Picks, dayFor, fxOf, newTree, spendAll, wins } from './tree';
 import { beside } from './courses';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { type Brand, CLASSIC, type Form, ROUNDS, SQUAD, START, TEAMS, shape, wear } from './teams';
@@ -209,8 +209,8 @@ export function runNext(g: Game): Done | null {
     const cond: Cond = weather(rng); if (def.lvl !== 'IBU' && !show) Object.assign(cond, dayOf(g, def, rng.next(), rng.normal())); if (show) { cond.wind *= 0.12; cond.pace = 1; } const venue = { place: def.place, nat: def.nat, season: g.season, big: major(def), ...(def.lvl !== 'IBU' && !show && { fx }) }; let rows: Row[];
     const es = show ? [] : entries(g, def), top = show || def.lvl === 'IBU' ? undefined : odds(g, def, es).slice(0, 5).map(o => [o.id, Math.round(o.win * 100)] as [string, number]);
     // the wax cabins do not hit it equally well every day
-    const sk = cond.s ? Object.fromEntries(TEAMS.map(t => [t.tid, prepOf(g, t.tid, def)])) : undefined, wax = new Map(TEAMS.map(t => [t.tid, 0.001 * rng.normal() + (sk ? (x => x * (x < 0 ? 1 + fx[t.tid].right : 1 - fx[t.tid].right))(GLIDE[sk[t.tid]][cond.s!]) : 0)])), up1 = Math.max(0, 1 + beside(def.place, g.season)[0]), base = new Map<Athlete, number>();
-    if (def.lvl !== 'IBU' && !show) for (const a of live(g)) if (a.tid) { const o = a.form ?? 0, f = fx[a.tid]; base.set(a, o); a.form = o * (o < 0 ? 1 + f.good : 1 - f.bad) + wax.get(a.tid)! - f.ski - f.climb * up1 - (again ? f.day2 : 0); }
+    const sk = cond.s ? Object.fromEntries(TEAMS.map(t => [t.tid, prepOf(g, t.tid, def)])) : undefined, wax = new Map(TEAMS.map(t => [t.tid, 0.001 * rng.normal() + (sk ? (x => x * (x < 0 ? 1 + fx[t.tid].right : 1 - fx[t.tid].right))(GLIDE[sk[t.tid]][cond.s!]) : 0)])), like = dayFor(def, Math.max(0, 1 + beside(def.place, g.season)[0]), again, cond.s), base = new Map<Athlete, number>(), first = new Map<string, Athlete>(); for (const a of live(g)) if (a.tid && !g.out[a.id]) { const k = a.tid + a.g, b = first.get(k); if (!b || lost(a) < lost(b)) first.set(k, a); }
+    if (def.lvl !== 'IBU' && !show) for (const a of live(g)) if (a.tid) { const o = a.form ?? 0, f = fx[a.tid]; base.set(a, o); a.form = o * (o < 0 ? 1 + f.good : 1 - f.bad) + wax.get(a.tid)! - wins(f, like, first.get(a.tid + a.g) === a); }
     if (show) { const first = def.d === 'TP' ? races(g)[0] : undefined, g0 = first && Object.fromEntries(first.rows.map(r => [r.id, Math.min(45, +(r.t - first.rows[0].t).toFixed(1))])); rows = relay(pairLegs(g), def.d, rng, cond, venue, g0); }   // whoever is further behind starts together after 45 seconds
     else if (DISC[def.d].rel) {
       const at = new Map(TEAMS.map((t, i) => [t.tid, i])), sides = es.map(e => ({ tid: e.id, legs: e.legs })).sort((x, y) => at.get(x.tid)! - at.get(y.tid)!);
