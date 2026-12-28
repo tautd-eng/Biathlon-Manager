@@ -16,7 +16,7 @@ export const DISC: Record<Disc, { name: string; km: { M: number; W: number }; po
   MX: { name: 'Mixed Relay', km: { M: 6, W: 6 }, pos: 'PS', rel: true }, SX: { name: 'Single Mixed Relay', km: { M: 3, W: 3 }, pos: 'PS', rel: true },
   TM: { name: 'Pairs Mass Start', km: { M: 2.75, W: 2.75 }, pos: 'PS', rel: true }, TP: { name: 'Pairs Pursuit', km: { M: 2.75, W: 2.75 }, pos: 'PS', rel: true },
 };
-export interface Cond { wind: number; pace: number; /** cold and dry, fresh, wet; races of older games do not know it */ s?: 'C' | 'F' | 'W' }
+export interface Cond { wind: number; pace: number; /** cold and dry, fresh, wet; races of older games do not know it */ s?: 'C' | 'F' | 'W'; /** degrees at the start, and the temperatures that parted the four pairs of skis */ deg?: number; cut?: number[] }
 export const weather = (rng: Rng): Cond => ({ wind: REAL.windSd * rng.normal(), pace: 1 + REAL.paceSd * rng.normal() });
 export interface Row { id: string; tid: string | null; t: number; start: number; miss: number[]; ski: number; range: number; split: number[]; rank: number; /** relays: spare rounds used at every shooting */ sp?: number[];
   /** the race in detail, for the live view: seconds of every lap and every visit to the range, and every shot (1 hit, 0 miss; after the 5th the spares) */

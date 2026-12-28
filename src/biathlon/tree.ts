@@ -13,9 +13,9 @@ const N = (k: string, n: string, cost: number, t: string, fx: Partial<Fx>): Node
 export const TREE: Branch[] = [
   { k: 's', n: 'Speed', i: 'skis', c: '#59c3f0', t: 'On the course', steps: [
     [N('s1', 'Glide', 1, 'Everybody is 0.4 s faster in a sprint.', { ski: 0.00028 })],
-    [N('s2', 'Ski choice', 1, 'The right skis win 15% more, the wrong ones lose 15% less.', { right: 0.15 })],
+    [N('s2', 'Ski choice', 1, 'The right skis win 25% more, the wrong ones lose 25% less.', { right: 0.25 })],
     [N('s3a', 'Climbers', 2, 'Faster uphill: 0.6 s in a sprint on an average course, twice as much on a hilly one.', { climb: 0.00047 }), N('s3b', 'Last lap', 2, 'A stronger last lap: 0.8 s in every race.', { last: 0.0019 })],
-    [N('s4', 'In the flow', 2, 'Good form on skis counts 12% more.', { good: 0.12 }), N('s4b', 'Soft snow', 2, 'On fresh or wet snow everybody is 1.1 s faster over a sprint.', { soft: 0.0008 })]] },
+    [N('s4', 'In the flow', 2, 'Good form on skis counts 12% more.', { good: 0.12 }), N('s4b', 'Soft snow', 2, 'On fresh or wet snow everybody is 1.4 s faster over a sprint.', { soft: 0.00104 })]] },
   { k: 'h', n: 'Shooting', i: 'race', c: '#f0b429', t: 'Hits', steps: [
     [N('h1', 'Prone routine', 1, 'Three more hits in every thousand shots lying down.', { prone: 0.024 })],
     [N('h2', 'Standing routine', 1, 'Three more hits in every thousand shots standing.', { stand: 0.019 })],

@@ -87,3 +87,6 @@ const USUAL = new Map<number, [number, number]>();
 /** The average course of a World Cup winter: only against it can a course be hilly or flat, so that no skill is a burden over a whole season. */
 function usual(season: number): [number, number] { let v = USUAL.get(season); if (!v) { const xs = calendar(season).filter(d => d.lvl === 'WC').map(d => demands(d.place)); USUAL.set(season, (v = [0, 1].map(k => xs.reduce((s, x) => s + x[k], 0) / xs.length) as [number, number])); } return v; }
 export function demands(place: string): [number, number] { const i = infoOf(place), c = (x: number) => Math.max(-1.6, Math.min(1.6, x)); return [c(((i.tc / i.len) * 1000 - 29) / 6 * 0.6 + (i.steep - 0.12) / 0.03 * 0.5 + (i.mc - 26) / 10 * 0.3), c((i.turns - 0.75) / 0.3)]; }
+
+/** Where they race in the evening, under floodlights. */
+export const EVENING = new Set(['Kontiolahti', 'Östersund', 'Nové Město', 'Oslo Holmenkollen', 'Otepää']);

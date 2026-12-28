@@ -15,6 +15,7 @@ export function check(g: Game, at: string) {
   for (const t of TEAMS) for (const x of ['M', 'W'] as const) { const q = squad(g, t.tid, x); if (sea && q.length !== SQUAD) bad(g, at, `${q.length} ${x} in ${t.tid}`); if (sea && q.filter(a => a.res).length !== SQUAD - START) bad(g, at, `${q.filter(a => a.res).length} reserves ${x} in ${t.tid}`); }
   for (const t of TEAMS) { const p = payroll(g, t.tid); if (sea && p > HARD + 0.001 || !Number.isFinite(p)) bad(g, at, `payroll ${(p * 100).toFixed(1)} of ${t.tid}${t.tid === g.me ? ' (me)' : ''}`); }
   const K = new Set(g.picks.map(pickKey)); if (K.size !== g.picks.length) bad(g, at, 'double picks'); if (g.picks.some(p => !T.has(p.owner))) bad(g, at, 'pick owner'); for (const id of [...(g.block ?? []), ...Object.keys(g.req ?? {})]) if (!g.athletes[id]) bad(g, at, 'list with a missing athlete');
+  for (const d of g.done.slice(-1)) if (d.sk) for (const t in d.sk) if (!Number.isFinite(d.sk[t][1]) || Math.abs(d.sk[t][1]) > 13) bad(g, at, `skis of ${t}`);
   for (const o of g.offers) { if (o.wants.some(k => k.startsWith('p:') ? false : g.athletes[k]?.tid !== g.me) || o.gives.some(k => k.startsWith('p:') ? false : g.athletes[k]?.tid !== o.from)) bad(g, at, 'stale offer'); }
 }
 if (import.meta.main) {
@@ -27,6 +28,7 @@ if (import.meta.main) {
       while (g.phase === 'season') {
         if (r.chance(0.12)) trade();
         if (r.chance(0.06)) { const o = r.pick(mine()), f = pool(g).filter(a => a.g === o.g); if (f.length) { const a = r.pick(f.slice(0, 40)); did('late signing', !swapBlock(g, a.id, o.id) && swapIn(g, a.id, o.id)); } }
+        if (r.chance(0.3)) { (g.skis ??= {})[g.me] = Math.floor(r.next() * 4); did('skis', true); }
         if (r.chance(0.25)) { const k = r.pick(TREE.flatMap(b => b.steps.flat())).k, was = picks(g, g.me).join(), v = r.next(); if (v < 0.6) did('skill', take(g, k)); else if (v < 0.75) undo(g); else if (v < 0.85) drop(g, k); else { confirm(g); did('confirm', true); } if (!picks(g, g.me).join().startsWith(was)) bad(g, 'skill', 'a confirmed skill is gone'); if (left(g) < 0 || (v >= 0.85 && draft(g).length)) bad(g, 'skill', 'points or draft'); }
         if (r.chance(0.1)) { const a = r.pick(mine()); setReserve(g, g.me, a.g, a.id); did('reserve', a.res); }
         if (r.chance(0.1)) { const a = r.pick(mine()); if (!extBlock(g, a)) did('extend', extend(g, a.id, r.pick(YEARS))); }
