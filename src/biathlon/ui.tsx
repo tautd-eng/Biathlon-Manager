@@ -70,4 +70,4 @@ export function Band({ g, k, h, sub, chips = [], children }: { g: Game; k: strin
 const heat = (v: number) => (v >= 90 ? 'h4' : v >= 82 ? 'h3' : v >= 72 ? 'h2' : v >= 62 ? 'h1' : 'h0');
 /** Place: the first three stand out. */
 export const Pl = ({ n }: { n: number }) => <span className={'pl p' + (n <= 3 ? n : 0)}>{n}</span>;
-export const Meter = ({ v, max, c }: { v: number; max: number; c?: string }) => <span className="meter"><i style={{ width: `${Math.max(1.5, (v / Math.max(1, max)) * 100)}%`, background: c }} /></span>;
+export const Meter = ({ v, max, c, e }: { v: number; max: number; c?: string; /** the edge: the second colour of a team, so that a black one is seen as well */ e?: string }) => <span className="meter"><i style={{ width: `${Math.max(1.5, (v / Math.max(1, max)) * 100)}%`, background: c, ...(e && { boxShadow: `inset 0 0 0 1.5px ${e}` }) }} /></span>;

@@ -1,8 +1,9 @@
 // What a team races with: rifle, skis, poles, boots, suit pattern, what they wear on the head and in the face. It is all looks, nobody gets faster by it.
 /** A colour: A and B are the team's own two, everything else is written out. */
 export type Tint = string;
-export interface Kit { /** rifle, skis, poles, boots: the design and its colour */ r?: [number, Tint]; s?: [number, Tint]; p?: [number, Tint]; b?: [number, Tint]; /** on the head */ h?: number; /** colour of the glasses, 0 = everybody his own */ l?: number; gl?: Tint; /** in the face */ f?: number; ft?: Tint }
-export const CUTS = ['Yoke', 'Sash', 'Facets', 'Band', 'Stripes', 'Chevron', 'Halves', 'Lightning', 'Nordic', 'Fade'];
+export interface Kit { /** rifle, skis, poles, boots: the design and its colour */ r?: [number, Tint]; s?: [number, Tint]; p?: [number, Tint]; b?: [number, Tint]; /** on the head */ h?: number; /** colour of the glasses, 0 = everybody his own */ l?: number; gl?: Tint; /** in the face */ f?: number; ft?: Tint; /** colour of the trousers (black when left out) and of what is on the head */ q?: Tint; hc?: Tint }
+export const CUTS = ['Yoke', 'Sash', 'Facets', 'Band', 'Stripes', 'Chevron', 'Halves', 'Lightning', 'Nordic', 'Fade', 'Blocks', 'Slashes', 'Hoops', 'Checks', 'Waves', 'Confetti'];
+export const BLACK = '#15191f';
 export const RIFLES = ['Walnut', 'Birch', 'Laminate', 'Carbon', 'Painted', 'Snow camo', 'Shards', 'Flames'];
 export const SKIS = ['Classic', 'Plain', 'Fade', 'Diagonal', 'Tips', 'Checkers', 'Shards', 'Lightning'];
 export const POLES = ['Carbon', 'Plain', 'Candy cane', 'Fade', 'Two halves', 'Rings'];

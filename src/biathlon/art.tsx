@@ -19,7 +19,7 @@ const EAST = new Set(['JPN', 'CHN', 'KOR']);
 /** The same face every time; a "Jr." looks like every other junior of that champion. */
 export const Face = memo(function Face({ a, age, size = 32 }: { a: Athlete; age: number; size?: number }) {
   const key = a.leg != null ? 'leg' + a.leg : a.first + a.last, h = (k: string) => h01(key + k), W = a.g === 'W', t = a.tid ? TD[a.tid] : null;
-  const c1 = t?.color ?? '#5d6b7a', c2 = t?.color2 ?? '#c9d2db';
+  const c1 = t?.color ?? '#5d6b7a', c2 = t?.color2 ?? '#c9d2db', h1 = t ? tint(t, t.kit?.hc) : c1, h2 = h1 === c2 ? c1 : c2;
   const skin = EAST.has(a.nat) ? pick(['#efcfa8', '#e8c196', '#ddb286'], h('s')) : pick(['#f6dac0', '#f3d2b3', '#eec6a2', '#e8b98f', '#dba67c'], h('s') * h('s') + 0.1), sd = shade(skin, 0.84);
   const old = age >= 36 && h('gr') < 0.5, hair = old ? '#a3a39f' : EAST.has(a.nat) ? '#17130f' : pick(['#d9b26a', '#c79a52', '#9a6b3a', '#6a452a', '#4a2f1d', '#2c1d14', '#a4512a', '#e5c98a'], h('hc'));
   const w = (W ? 23.5 : 25.5) + 3 * h('w'), H = (W ? 31 : 32) + 3 * h('h'), top = 15, bot = top + H, cx = 32, ey = top + H * 0.52, ex = 4.8 + 1.2 * h('e'), jaw = w * (W ? 0.46 + 0.12 * h('j') : 0.58 + 0.2 * h('j'));
@@ -41,8 +41,8 @@ export const Face = memo(function Face({ a, age, size = 32 }: { a: Athlete; age:
     {beard === 'stubble' && <path d={`M${cx - w / 2 + 1.5} ${top + H * 0.62} C${cx - w / 2 + 2} ${top + H * 0.88}, ${cx - jaw / 2} ${bot}, ${cx} ${bot} C${cx + jaw / 2} ${bot}, ${cx + w / 2 - 2} ${top + H * 0.88}, ${cx + w / 2 - 1.5} ${top + H * 0.62} C${cx + 6} ${my - 4}, ${cx - 6} ${my - 4}, ${cx - w / 2 + 1.5} ${top + H * 0.62} Z`} fill={shade(hair, 0.7)} opacity="0.22" />}
     {beard === 'mustache' && <path d={`M${cx - mw - 1} ${my - 1} Q${cx} ${my - 5.5} ${cx + mw + 1} ${my - 1} Q${cx} ${my - 2.4} ${cx - mw - 1} ${my - 1} Z`} fill={shade(hair, 0.8)} />}
     {wear !== 'hat' && <><path d={cap} fill={hair} opacity={style === 'buzz' ? 0.65 : 1} />{style === 'quiff' && <path d={`M${cx - 9} ${top - 1} C${cx - 5} ${top - 11}, ${cx + 11} ${top - 9}, ${cx + 10} ${top} Z`} fill={hair} />}{style === 'curly' && [-9, -4, 1, 6, 10].map(d => <circle key={d} cx={cx + d} cy={top - 2 + Math.abs(d) * 0.2} r="3.6" fill={hair} />)}{style === 'parted' && <path d={`M${cx - 4} ${top - 4} L${cx - 1} ${top + 4}`} stroke={shade(hair, 0.65)} strokeWidth="1" />}</>}
-    {wear === 'band' && <><path d={`M${cx - w / 2 - 1} ${hatTop - 1} Q${cx} ${hatTop - 6} ${cx + w / 2 + 1} ${hatTop - 1} V${hatTop + 6} Q${cx} ${hatTop + 1} ${cx - w / 2 - 1} ${hatTop + 6} Z`} fill={c1} /><path d={`M${cx - w / 2 - 1} ${hatTop + 2} Q${cx} ${hatTop - 3} ${cx + w / 2 + 1} ${hatTop + 2}`} stroke={c2} strokeWidth="1.6" fill="none" /></>}
-    {wear === 'hat' && <><path d={`M${cx - w / 2 - 2} ${hatTop + 3} C${cx - w / 2 - 3} ${top - 13}, ${cx + w / 2 + 3} ${top - 13}, ${cx + w / 2 + 2} ${hatTop + 3} Z`} fill={c1} /><path d={`M${cx - w / 2 - 1} ${top - 1} Q${cx} ${top - 7} ${cx + w / 2 + 1} ${top - 1}`} stroke={c2} strokeWidth="2" fill="none" /><rect x={cx - w / 2 - 2.5} y={hatTop - 1} width={w + 5} height="6" rx="2.5" fill={shade(c1, 0.75)} /></>}
+    {wear === 'band' && <><path d={`M${cx - w / 2 - 1} ${hatTop - 1} Q${cx} ${hatTop - 6} ${cx + w / 2 + 1} ${hatTop - 1} V${hatTop + 6} Q${cx} ${hatTop + 1} ${cx - w / 2 - 1} ${hatTop + 6} Z`} fill={h1} /><path d={`M${cx - w / 2 - 1} ${hatTop + 2} Q${cx} ${hatTop - 3} ${cx + w / 2 + 1} ${hatTop + 2}`} stroke={h2} strokeWidth="1.6" fill="none" /></>}
+    {wear === 'hat' && <><path d={`M${cx - w / 2 - 2} ${hatTop + 3} C${cx - w / 2 - 3} ${top - 13}, ${cx + w / 2 + 3} ${top - 13}, ${cx + w / 2 + 2} ${hatTop + 3} Z`} fill={h1} /><path d={`M${cx - w / 2 - 1} ${top - 1} Q${cx} ${top - 7} ${cx + w / 2 + 1} ${top - 1}`} stroke={h2} strokeWidth="2" fill="none" /><rect x={cx - w / 2 - 2.5} y={hatTop - 1} width={w + 5} height="6" rx="2.5" fill={shade(h1, 0.75)} /></>}
     <g stroke={old ? '#80807c' : shade(hair, 0.7)} strokeWidth={W ? 1.2 : 1.7} strokeLinecap="round" fill="none"><path d={`M${cx - ex - 3.2} ${by + 1} Q${cx - ex} ${by - 1} ${cx - ex + 2.6} ${by + 0.4}`} /><path d={`M${cx + ex - 2.6} ${by + 0.4} Q${cx + ex} ${by - 1} ${cx + ex + 3.2} ${by + 1}`} /></g>
     {[-1, 1].map(s => <g key={s}><ellipse cx={cx + s * ex} cy={ey} rx="2.6" ry="1.8" fill="#fff" /><circle cx={cx + s * ex} cy={ey} r="1.45" fill={eye} /><circle cx={cx + s * ex} cy={ey} r="0.7" fill="#111" /><path d={`M${cx + s * ex - 2.8} ${ey - 0.8} Q${cx + s * ex} ${ey - 2.8} ${cx + s * ex + 2.8} ${ey - 0.8}`} stroke={W ? '#2a1c14' : shade(skin, 0.55)} strokeWidth={W ? 1.1 : 0.8} fill="none" /></g>)}
     <path d={`M${cx - 0.4} ${ey + 2} Q${cx - 2.8 - h('n')} ${ey + 8} ${cx - 1.4} ${ey + 8.4} Q${cx} ${ey + 9.2} ${cx + 1.6} ${ey + 8.4}`} stroke={shade(skin, 0.7)} strokeWidth="1.1" fill="none" strokeLinecap="round" />
@@ -50,6 +50,8 @@ export const Face = memo(function Face({ a, age, size = 32 }: { a: Athlete; age:
   </g></svg>;
 });
 
+/** A team's target: its two colours, and its main colour as bright as it has to be on a dark ground. */
+export const aimOf = (tid: string | null | undefined) => { const t = TD[tid ?? ''], c = t?.color ?? '#f0b429', d = t?.color2 ?? '#15110a', l = lum(c); return { c, d: Math.hypot(...rgb(d).map((x, i) => x - rgb(c)[i])) > 105 ? d : l > 0.55 ? '#15191f' : '#ffffff', v: l < 0.36 ? mix(c, '#ffffff', 0.48 - l * 0.6) : c, ink: l > 0.56 ? '#111111' : '#ffffff' }; };
 const FONT = { fontFamily: "'Barlow Condensed','Arial Narrow',sans-serif", fontWeight: 700 } as const;
 /** Six badge shapes from the sport: target, summit, ski tracks, shield, bib, snow crystal. */
 export const Emblem = memo(function Emblem({ tid, size = 22, look }: { tid?: string; size?: number; look?: Brand }) {
