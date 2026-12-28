@@ -25,7 +25,7 @@ export function Dash({ g, open, go }: { g: Game; open: Open; go: (t: string) => 
 /** The four skills as small columns. */
 export const Bars = ({ a }: { a: Athlete }) => <span className="bars4">{([['Ski', skiR(a)], ['Prone', shotR(a.prone)], ['Stand', shotR(a.stand)], ['Range', rangeR(a)]] as [string, number][]).map(([l, v]) => <span key={l} title={`${l} ${v}`}><i className={v >= 90 ? 'g' : v >= 80 ? 'b' : v >= 70 ? 'c' : 'd'}><u style={{ height: `${Math.max(6, ((v - 40) / 59) * 100)}%` }} /></i><b>{v}</b><small>{l}</small></span>)}</span>;
 
-const KIND: [RegExp, string, string][] = [[/^Season|^Races/, '#4fb3e8', 'Season'], [/^Breakthrough/, '#f0b429', 'Breakthrough'], [/^Growing|^Race exp/, '#5fd39a', 'Growing up'], [/^Age/, '#ff9a5c', 'Age'], [/^Own work/, '#2fc7b5', 'Own work'], [/^Luck/, '#c9d3de', 'Luck'], [/field$/, '#a98bff', 'The others'], [/./, '#7f8fa3', 'Earlier seasons']];
+const KIND: [RegExp, string, string][] = [[/^Season|^Races/, '#4fb3e8', 'Season'], [/^Breakthrough/, '#f0b429', 'Breakthrough'], [/^Growing|^Race exp/, '#5fd39a', 'Growing up'], [/^Age|^Best/, '#ff9a5c', 'Age'], [/^Trained/, '#2fc7b5', 'Training'], [/^Luck|^The body/, '#c9d3de', 'Luck'], [/field$/, '#a98bff', 'The others'], [/./, '#7f8fa3', 'Earlier seasons']];
 const kind = (l: string) => KIND.find(k => k[0].test(l))!;
 /** Why somebody has changed, as a bar: what helped to the right of the middle, what cost to the left. */
 export function CauseBar({ w, max = 6 }: { w: Why; max?: number }) {
@@ -44,7 +44,7 @@ export function PayWall({ g, tid, open }: { g: Game; tid: string; open: Open }) 
     <div className="pmk"><s style={{ left: W(1) }}><small>cap</small></s><s style={{ left: W(FA_CAP) }}><small>free agents</small></s><s style={{ left: W(HARD) }} className="end"><small>hard cap</small></s></div><p><strong>{pct(p)}</strong> of the cap used <span>{pct(Math.max(0, FA_CAP - p))} for free agents</span> <span>{pct(Math.max(0, HARD - p))} to the hard cap</span></p></div>;
 }
 
-const NC: Record<News['k'], string> = { trade: '#f0b429', health: '#ff8f85', win: '#5fd39a', sign: '#4fb3e8', retire: '#b9a3ff', draft: '#2fc7b5', award: '#ffd35c' }, NI: Record<News['k'], string> = { trade: 'trade', health: 'heal', win: 'race', sign: 'fa', retire: 'hist', draft: 'draft', award: 'feats' };
+const NC: Record<News['k'], string> = { trade: '#f0b429', health: '#ff8f85', win: '#5fd39a', sign: '#4fb3e8', retire: '#b9a3ff', draft: '#2fc7b5', award: '#ffd35c', grow: '#8fd14f' }, NI: Record<News['k'], string> = { trade: 'trade', health: 'heal', win: 'race', sign: 'fa', retire: 'hist', draft: 'draft', award: 'feats', grow: 'train' };
 /** News as a front page: the story of the day large, the others around it. */
 export function Front({ g, xs, open, label }: { g: Game; xs: News[]; open: Open; label: Record<News['k'], string> }) {
   const lead = xs.find(n => n.big && n.id && g.athletes[n.id]) ?? xs.find(n => n.id && g.athletes[n.id]); if (!xs.length) return null; const rest = xs.filter(n => n !== lead);

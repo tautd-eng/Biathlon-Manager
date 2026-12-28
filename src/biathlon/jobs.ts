@@ -28,6 +28,6 @@ export function jobs(g: Game): JobOffer[] {
 /** From now on I run that team; the old one goes to the computer. */
 export function move(g: Game, tid: string): boolean {
   if (!mayMove(g) || human(g, tid) || dealt(g, tid) || !TEAMS.some(t => t.tid === tid)) return false;
-  (g.jobs ??= []).push({ tid: g.me, to: g.season }); g.me = tid; g.offers = []; g.log = []; delete g.order; delete g.sheets; delete g.block; delete g.board; for (const a of [...squad(g, tid, 'W'), ...squad(g, tid, 'M')]) delete a.foc;
+  (g.jobs ??= []).push({ tid: g.me, to: g.season }); g.me = tid; g.offers = []; g.log = []; delete g.order; delete g.sheets; delete g.block; delete g.board; for (const a of [...squad(g, tid, 'W'), ...squad(g, tid, 'M')]) { delete a.foc; delete a.ld; }
   tell(g, 'sign', `${TEAMS.find(t => t.tid === tid)!.name} have a new manager: you.`, { tid, big: true }); return true;
 }

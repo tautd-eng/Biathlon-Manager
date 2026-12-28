@@ -23,7 +23,8 @@ export interface Athlete {
   starts: number;         // races this season
   wave?: number;  // good and bad weeks: comes and goes over a month or so
   form?: number;          // today's shape from training (share of the course time, minus = faster)
-  fit?: number; fat?: number; worn?: number; used?: number;   // training state: fitness and fatigue (staff.ts)
+  fat?: number;   // how tired he is, 0 to 1; 0.4 is usual (train.ts)
+  /** how hard he trains */ ld?: 'L' | 'N' | 'H'; /** what training has brought this winter: points of the overall rating, and skill by skill; hard minus light weeks, all weeks, tiredness times weeks */ gp?: number; gw?: Skill; lw?: [number, number, number]; /** the rating at the start of the winter */ o0?: number;
   car: Career[];
   c?: { sal: number; exp: number; rk?: boolean };   // contract: share of the salary cap, last season, drafted and still to sign
   /** seasons in which the fans voted him into the World Team Challenge */ stars?: number[];
@@ -32,15 +33,14 @@ export interface Athlete {
   fa?: { s: number; tid: string; r?: boolean };   // the summer he left this team without a new deal; r: the team may match any offer
   lk?: string;            // a computer team cannot trade him before this day
   rl?: { s: number; tid: string };     // let go in this year by that team
-  fw?: Partial<Record<string, number>>;   // weeks of this winter spent on each of the big skills
   aq?: { s: number; from: string };   // traded for in this season, and from whom
   neg?: { s: number; no: number; last: number };   // talks with us about a new contract: the season, how often he has said no, our last offer
-  foc?: Focus;            // what he works on besides the team's plan
+  foc?: Focus;            // what he trains
   up?: Partial<Record<string, number>>; /** the same at the end of last season */ u0?: Partial<Record<string, number>>;   // finer traits gained by it, in standard deviations
   late?: number;          // years he ripens later (+) or earlier (−) than usual
   gone?: number;          // season after which he retired
 }
-export type Focus = 'ski' | 'range' | 'prone' | 'stand' | 'cl' | 'dn' | 'en' | 'fi' | 'ne' | 'wi' | 'co' | 'bo';
+export type Focus = 'all' | 'ski' | 'shoot' | 'range';
 export interface Skill { ski: number; range: number; prone: number; stand: number }
 export interface Career { /** wins, podiums and points by discipline */ ds?: Record<string, [number, number, number]>; /** the season's figures, in the order of FIG in figures.ts */ st?: number[]; /** place in every discipline; after how many races he or she led the World Cup; average place */ dr?: Record<string, number>; led?: number; avg?: number; /** titles: ALL, SP, PU, IN, MS, U23, O33 */ ti?: string[]; s: number; tid: string | null; rank: number; pts: number; ibu: number; wins: number; pod: number; medals: string[]; ovr: number; /** speed, range speed, prone and standing at the end of that season */ sk?: number[] }
 /** How far an athlete is from his peak at each age from 18 (ski share, accuracy in logits). From 26 on: season-to-season changes of 1,291 careers.

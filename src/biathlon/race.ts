@@ -3,6 +3,7 @@ import { Athlete, G, REAL, hitP, Rng } from './model';
 import { beside, demands, infoOf } from './courses';
 import { Traits, traits } from './traits';
 import { type Fx, NO } from './tree';
+import { shaky as unsteady } from './train';
 export type Disc = 'SP' | 'PU' | 'IN' | 'MS' | 'RL' | 'MX' | 'SX' | 'SI' | 'TM' | 'TP';
 /** one woman and one man take turns */
 export const pairs = (d: Disc) => d === 'SX' || d === 'TM' || d === 'TP';
@@ -89,7 +90,7 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
       const pace = l === 0 ? -0.006 : last ? -0.005 : 0.011 / (laps - 2), tired = -0.006 * z.en * (l / (laps - 1) - 0.5) - 0.0022 * z.en * LONG[disc], fin = -0.0042 * z.fi * (last ? 1 : 0) + (0.0042 / laps) * z.fi - (last && (bunch || chase(disc)) ? KICK * z.fi : 0) - (last ? f.last : 0);
       let dev = a.ski + (a.form ?? 0) + x.form[q] - 0.0028 * (z.cl * C + z.dn * S2) + tired + fin + weary(x.miss.slice(q * (laps - 1), q * (laps - 1) + l).reduce((p, v) => p + v, 0), l / (laps - 1), z.en, disc) * (1 - f.loops) - learnt(a, laps) + REAL.lapSd * Math.sqrt(laps / 3) * Math.exp(-0.12 * z.co) * rng.normal(); if (bunch && q === 0 && l === 0) dev *= rel ? 0.9 : 0.5;   // nobody pulls clear of the pack on the first lap
       let s = km * REAL.perKm[a.g] * c.pace * (1 + dev + pace); const e = rng.next(), u = 0.12 + 0.76 * rng.next(), w = rng.next();
-      if (l === 0) x.wall = !rel || L === 1 ? (rng.chance(FACTS.wall * Math.exp(-0.6 * z.en) * (1 + 0.8 * LONG[disc]) * high * (1 - 0.5 * f.loops) * (1 + Math.max(0, (a.fat ?? 0) * 0.5))) ? Math.max(1, laps - 1 - (rng.chance(0.25) ? 1 : 0)) : 99) : 99;
+      if (l === 0) x.wall = !rel || L === 1 ? (rng.chance(FACTS.wall * Math.exp(-0.6 * z.en) * (1 + 0.8 * LONG[disc]) * high * (1 - 0.5 * f.loops) * (1.75 + 1.2 * Math.max(0, (a.fat ?? 0.4) - 0.4))) ? Math.max(1, laps - 1 - (rng.chance(0.25) ? 1 : 0)) : 99) : 99;
       const fall = FACTS.fall * Math.exp(-0.4 * z.dn) * (1 + 0.35 * T2) * (c.pace > 1.03 ? 1.3 : 1) * (bunch && l === 0 ? 1.8 : 1); if (e < fall) { const lost = 5 + 16 * w * w; s += lost; (x.d.e ??= []).push({ k: 'fall', i: n, s: r1(lost), u }); } else if (e < fall + FACTS.pole) { const lost = 4 + 12 * w; s += lost; (x.d.e ??= []).push({ k: 'pole', i: n, s: r1(lost), u }); }
       if (l >= x.wall) { const lost = s * (0.035 + 0.1 * w * w); s += lost; (x.d.e ??= []).push({ k: 'wall', i: n, s: r1(lost), u: 0.1 }); }
       // in a race against each other nobody in front goes flat out alone while those behind chase; whoever is out of it saves himself for the next race.
@@ -101,7 +102,7 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
     const order = [...runs].sort((p, k) => p.t - k.t), stand = D.pos[l] === 'S', final = l === laps - 2 && q === L - 1, st = q * (laps - 1) + l, come = order.map(x => x.t);   // when everybody came to the range
     order.forEach((x, place) => { const rng = luck.get(x)!, a = x.legs[q], z = x.tr[q], f = fx(a), hot = Math.max(0.1, 1 - 0.42 * z.ne) * (1 - f.cool);
       const stake = final ? (place === 0 ? 1 : place < 3 ? 0.7 : place < 6 ? 0.45 : place < 15 ? 0.25 : place < 30 ? 0.12 : 0) : l === laps - 2 && place < 3 ? 0.25 : 0, wind = c.wind + 0.12 * rng.normal(), w = wind > 0 ? wind * Math.max(0.3, 1 - 0.3 * z.wi) * (1 - f.wind) : wind * (1 + 0.1 * z.wi);
-      const call = !rel && (bunch || chase(disc)) && !x.d.c ? decide(x, place, order, come, l, wind, rng.next()) : undefined, nr = ORDER.indexOf(a.tac ?? 'N') + (call?.q ?? 0), T = eased(nr > 2 ? ALL : TEMPO[ORDER[nr]], f), hit = T.hit * (CARE[disc] ?? 1) + (stand ? f.stand : f.prone) + (call ? f.call : 0); if (call) x.d.c = call;
+      const call = !rel && (bunch || chase(disc)) && !x.d.c ? decide(x, place, order, come, l, wind, rng.next()) : undefined, nr = ORDER.indexOf(a.tac ?? 'N') + (call?.q ?? 0), T = eased(nr > 2 ? ALL : TEMPO[ORDER[nr]], f), hit = T.hit * (CARE[disc] ?? 1) + (stand ? f.stand : f.prone) - unsteady(a, f.hard) + (call ? f.call : 0); if (call) x.d.c = call;
       // the best miss more in front of their own crowd (Harb-Wu & Krumer 2019); leaders miss more when it counts (Lindner 2017)
       const home = a.nat === v.nat && a.ski < 0.012 ? 0.1 * hot : 0, day = 0.17 - (rel && !pairs(disc) ? 0.13 : 0) - 0.24 * steady(rng.normal(), z.co), off = day - 0.18 * x.form[q] / REAL.daySd - home - 0.14 * stake * hot * (v.big ? 1.25 : 1);
       let m = 0, sh = '', shaky = 0; const p5 = (i: number) => hitP(a, stand, w, hit + off + (stand ? SHOT_S : SHOT_P)[i] - (i === 4 && m === 0 ? 0.2 * stake * hot : 0) - shaky + (sh.endsWith('0') ? f.miss : 0));

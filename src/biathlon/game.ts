@@ -8,18 +8,18 @@ import { beside } from './courses';
 import { Lvl, RaceDef, calendar } from './calendar';
 import { type Brand, CLASSIC, type Form, ROUNDS, SQUAD, START, TEAMS, shape, wear } from './teams';
 import { callMe, moveUp, type Sheet, Signing, lastCuts, Offer, PickAsset, ROOKIE_YEARS, Y, aiContracts, aiSign, aiTrades, capOk, fill, firstContracts, rookieSal, setEco } from './econ';
-import { startTraining, strain, train, focusOf, gainOf } from './prep';
+import { breaks, startTraining, strain, train } from './train';
 import { group } from './bibs';
 import { odds } from './odds';
 import { pack, season } from './figures';
-import { carry, push, settle, summer } from './progress';
+import { carry, push, settle, summer, keepElite } from './progress';
 import { type Plan, styleOf, takeStock } from './office';
 import { Shoot, honour, pairLegs, races, shootOut } from './star';
 import { lotteryNews, Award, Fame, Preview, Rec, induct, lottery, preview, requests, seal } from './league';
 export type { Lvl, RaceDef };
 export interface Done { def: RaceDef; rows: Row[]; cond: Cond; /** the order on the start list, where the rules set it */ grid?: string[]; /** the prediction before the race: the favourites and their chance to win (%) */ odds?: [string, number][]; /** the skis every team raced on */ sk?: Record<string, Prep> }
 export interface Pick { n: number; round: number; tid: string; orig: string; id?: string; /** his place on our scouts' board when he was taken */ v?: number }
-export type Kind = 'trade' | 'health' | 'win' | 'sign' | 'retire' | 'draft' | 'award';
+export type Kind = 'trade' | 'health' | 'win' | 'sign' | 'retire' | 'draft' | 'award' | 'grow';
 export interface News { k: Kind; t: string; id?: string; tid?: string | null; big?: boolean; d: string; n: number }
 export interface Past { s: number; teams: string[]; men: string[]; women: string[]; ibu: string[]; big: { name: string; gold: { race: string; who: string }[] }; draft?: Pick[]; awards?: Award[]; table?: { tid: string; pts: number; wins: number; pod: number }[]; /** the best 30 of the IBU Cup; most of them leave the game later, so with their names */ ic?: Record<G, { id: string; n: string; nat: string; pts: number; wins: number; pod: number }[]>; /** team cups: women, men, relays, disciplines */ cups?: Record<string, string>; pre?: string[] }
 export type Phase = 'fantasy' | 'season' | 'recap' | 'draft' | 'contracts' | 'market';
@@ -32,7 +32,7 @@ export interface Game {
   done: Done[]; next: number; out: Record<string, number>; hurt: Record<string, string>; past: Past[]; draft?: Pick[]; used: Record<number, number>; nid: number; news: News[]; newsN: number;
   eco: { k: number; r: Record<G, number>; t?: Record<G, number> }; dead: { tid: string; sal: number; s: number; who: string }[]; picks: PickAsset[]; trades: { s: number; text: string; mine: boolean; /** the season it counted for, and who traded */ y?: number; w?: [string, string] }[]; offers: Offer[];
   /** a race that has been started to be watched: until it is over nothing can be changed any more */ on?: number;
-  bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; /** the skis for the next race, by team, where a manager has chosen them */ skis?: Record<string, Prep>; /** the season points of the managers, by team; those of the computer teams follow from their taste */ tree?: Record<string, Picks>; plan: Record<string, string>;
+  bids: { tid: string; id: string; sal: number; n: number; up?: string }[]; wave: number; log: string[]; capV?: number; /** my relay line-ups, by race type */ order?: Record<string, string[]>; /** how my athletes shoot, by race type and athlete */ tacs?: Record<string, 'S' | 'F'>; /** the skis for the next race, by team, where a manager has chosen them */ skis?: Record<string, Prep>; /** the season points of the managers, by team; those of the computer teams follow from their taste */ tree?: Record<string, Picks>;
   /** the plans of the front offices */ fo?: Record<string, Plan>; /** offers of others to my restricted athletes */ sheets?: Sheet[]; /** the signings of the last free agency, and why */ signs?: Signing[]; /** the page with the changes of the summer has not been read yet */ sum?: boolean; /** the lottery still has to be shown: one more than the places opened so far */ lot?: number; /** the draft is over, its result has not been read yet */ res?: boolean;
   /** the event the teams have arrived at */ at?: string; /** places in a squad, for older saves */ sq?: number; /** ratings as wide as in reality */ wide?: number; fast?: number; tm?: number; /** every saved game has its own number */ sid?: string; recs?: Record<string, Rec[]>; hof?: Fame[]; pre?: Preview; /** who has asked to be traded, and when */ req?: Record<string, number>; /** my trade block */ block?: string[]; /** my draft shortlist */ board?: string[]; /** our scouts' order before the draft */ big?: string[]; /** the season whose calendar has the World Team Challenge */ star?: number; shoot?: Shoot; fest?: { s: number; tid: string; ids: string[]; shot?: string }[]; lott?: { s: number; was: string[]; now: string[] };
 }
@@ -73,7 +73,7 @@ export function setReserve(g: Game, tid: string, x: G, id?: string) { const q = 
 export function newGame(all: Athlete[], me: string, seed: number, fantasy = false, own?: Brand, legends?: Legend[], form?: Form): Game {
   shape(form); wear(own && { [me]: own });
   const g: Game = { v: 3, season: 2027, phase: 'season', me, rng: new Rng(seed).s, athletes: {}, done: [], next: 0, out: {}, hurt: {}, past: [], used: {}, nid: 1, news: [], newsN: 0,
-    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], plan: {}, skis: {}, tree: {}, capV: 3, sq: SQUAD, wide: 1, fast: 1, tm: 2, nm: 2, ...(form && form !== CLASSIC ? { fmt: form } : {}), ...(own && { own: { [me]: own } }) };
+    eco: { k: 0.001, r: { M: 60, W: 60 } }, dead: [], picks: [], trades: [], offers: [], bids: [], wave: 1, log: [], skis: {}, tree: {}, capV: 3, sq: SQUAD, wide: 1, fast: 1, tm: 3, nm: 2, ...(form && form !== CLASSIC ? { fmt: form } : {}), ...(own && { own: { [me]: own } }) };
   for (const s of [2027, 2028]) addPicks(g, s);
   for (const a of all) g.athletes[a.id] = structuredClone(a);
   setEco(g); startTraining(g);
@@ -113,7 +113,7 @@ function newEvent(g: Game, def: RaceDef, rng: Rng) {
   const fell: [Athlete, string, number][] = [];
   for (const id of Object.keys(g.out)) if (--g.out[id] <= 0) { delete g.out[id]; delete g.hurt[id]; }
   if (!g.fit) for (const a of live(g)) if (a.tid && !g.out[a.id] && rng.chance(0.035 * (1 - fxOf(g, a.tid).ill) * strain(a) * Math.exp(-0.42 * traits(a, g.season).bo - 0.06))) {
-    const inj = rng.chance(0.25), what = inj ? rng.pick(['a back injury', 'a knee injury', 'a shoulder injury', 'a broken hand', 'an ankle injury']) : rng.pick(['a cold', 'the flu', 'a stomach bug']), n = (g.out[a.id] = inj ? 2 + rng.int(6) : 1);
+    const inj = rng.chance(breaks(a)), what = inj ? rng.pick(['a back injury', 'a knee injury', 'a shoulder injury', 'a broken hand', 'an ankle injury']) : rng.pick(['a cold', 'the flu', 'a stomach bug']), n = (g.out[a.id] = inj ? 2 + rng.int(6) : 1);
     g.hurt[a.id] = what; fell.push([a, what, n]);
   }
   for (const [a, what, n] of fell) { const mates = fell.filter(z => z[0].tid === a.tid && z[0].g === a.g && !z[0].res).map(z => z[0]), sub = a.res ? undefined : starters(g, a.tid!, a.g).filter(z => z.res).slice(-mates.length)[mates.indexOf(a)];
@@ -272,6 +272,7 @@ export function toDraft(g: Game, legends: Legend[]) {
       // … and the field behind the best keeps its distance, so that a rating means the same in thirty years
       { const five = w.map(a => a.ski).sort((a, b) => a - b).slice(0, 5).reduce((p, v) => p + v / 5, 0), f = five < 0 ? Math.max(0.8, Math.min(1.1, -0.021 / five)) : 1; for (const a of w) if (a.ski < 0) move(a, 'ski', (f - 1) * a.ski); }   // the five quickest: 2.1% ahead of the thirty best
       { const L = best(w).slice(20, 85).map(lost), f = Math.max(0.94, Math.min(1.08, FIELD_LOSES[x] / (L.reduce((s, v) => s + v, 0) / L.length))); for (const a of w) { const l = lost(a); if (l > 0) move(a, 'ski', ((f - 1) * l) / lost({ ski: 1, range: 0, prone: 0, stand: 0, g: x })); } }
+      keepElite(w, g.season);
     });
   });
   g.draft = Array.from({ length: ROUNDS * order.length }, (_, i) => ({ n: i + 1, round: Math.floor(i / order.length) + 1, orig: order[i % order.length], tid: '' }));
@@ -310,7 +311,7 @@ function juniors(g: Game, legends: Legend[], rng: Rng, size = classSize(), from 
   if (top.length === 3) tell(g, 'draft', `${all.length} ${from > 18 ? 'former athletes are back as juniors in' : 'new juniors join'} the IBU Cup, among them ${top[0]}, ${top[1]} and ${top[2]}. ${all.filter(a => ageOf(a, g.season + 1) >= DRAFT_AGE).length} of them are old enough for the next draft.`);
 }
 /** The first class of a new game: some who have stopped are back from the first day, 19 to 21 years old, so that the first draft is worth it. They are not in a fantasy draft. */
-export function firstClass(g: Game, legends: Legend[]) { if (g.season !== 2027 || live(g).some(a => a.leg != null)) return; withRng(g, rng => juniors(g, legends, rng, classSize() - 8, 19)); for (const a of live(g)) if (a.leg != null) { a.fit ??= 40; a.fat ??= 40; } }
+export function firstClass(g: Game, legends: Legend[]) { if (g.season !== 2027 || live(g).some(a => a.leg != null)) return; withRng(g, rng => juniors(g, legends, rng, classSize() - 8, 19)); for (const a of live(g)) if (a.leg != null) a.fat = 0.4; }
 /** My team for a relay: whom I chose, in my order. All healthy athletes of the squad may race, the reserves as well; only a leg whose athlete is out, or has raced already that day, gets somebody else. also: who races earlier that day. */
 export function mySide(g: Game, d: RaceDef, also: string[] = []): Athlete[] | null {
   const no = busy(g, d); for (const id of also) no.add(id); const ok = GS.flatMap(x => squad(g, g.me, x)).filter(a => !ill(g, a) && !no.has(a.id)), base = side(GS.flatMap(x => starters(g, g.me, x)).filter(a => !no.has(a.id)), d.d, d.g) ?? side(ok, d.d, d.g), o = g.order?.[d.d + d.g]; if (!base || o?.length !== 4) return base;

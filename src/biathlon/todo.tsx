@@ -7,11 +7,13 @@ import { Emblem, Face, Icon } from './art';
 import { ageOf } from './model';
 import { GS, Open, Rich } from './ui';
 import { treeLine } from './treepage';
+import { nextWeek } from './train';
 type Act = (f?: () => void) => void;
 interface Item { /** whose matter it is */ a?: Athlete; tid?: string; k: string; i: string; t: string; b: string; f: () => void; hot?: boolean }
 export function todo(g: Game, open: Open, act: Act, go: (t: string) => void): Item[] {
   if (g.phase !== 'season') return []; const out: Item[] = [], mine = squad(g, g.me), nx = cal(g)[g.next], shut = !nx || deadline(nx), nm = (a: Athlete) => name(a);
   { const t = treeLine(g); if (t) out.push({ k: 'tree', i: 'tree', t, b: 'Spend them', f: () => go('tree') }); }
+  { const xs = mine.filter(a => !a.ld); if (xs.length && nextWeek(g) >= 0) out.push({ a: xs.length === 1 ? xs[0] : undefined, k: 'train', i: 'train', t: xs.length === mine.length ? 'Nobody has a training plan yet: all of them train normally. How hard, and at what?' : xs.length === 1 ? `${nm(xs[0])} has no training plan yet and trains normally.` : `${xs.length} athletes have no training plan yet and train normally.`, b: 'Set it once', f: () => go('train') }); }
   for (const o of g.offers) out.push({ tid: o.from, k: 'o' + o.from + o.wants[0], i: 'trade', t: `${teamName(o.from)} want ${o.wants.map(k => (g.athletes[k] ? nm(g.athletes[k]) : 'a pick')).join(' and ')} and have made an offer.`, b: 'See the offer', f: () => go('trade'), hot: true });
   for (const a of mine) if (g.req?.[a.id]) out.push({ a, k: 'r' + a.id, i: 'fa', t: shut ? `${nm(a)} wants to leave and will not sign again.` : `${nm(a)} wants to leave. Trade ${a.g === 'M' ? 'him' : 'her'} before 1 February, or ${a.g === 'M' ? 'he' : 'she'} goes for nothing when the contract ends.`, b: 'Why', f: () => open(a), hot: true });
   for (const x of GS) { const q = squad(g, g.me, x), r = q.find(a => a.res), w = q.filter(a => !a.res && !ill(g, a)).sort((a, b) => lost(b) - lost(a))[0]; if (r && w && !ill(g, r) && lost(w) > lost(r) + 3 && ovr(r) > ovr(w)) out.push({ a: r, k: 'l' + x, i: 'teams', t: `${nm(r)} (${ovr(r)}) sits in reserve while ${nm(w)} (${ovr(w)}) starts.`, b: 'Swap them', f: () => act(() => setReserve(g, g.me, x, w.id)) }); }

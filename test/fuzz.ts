@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { Rng, parseAthletes, parseLegends } from '../src/biathlon/model';
 import { Game, cal, draftOn, eligible, ill, live, name, newGame, nextSeason, onClock, pick, ready, runNext, setReserve, squad, toDraft } from '../src/biathlon/game';
 import { HARD, MAX, MIN, WAVES, YEARS, Y, ask, expiring, extBlock, extend, fill, floorAsk, openMarket, payroll, pickKey, picksOf, pool, propose, release, resign, runWave, shop, signLate, swapBlock, swapIn, doTrade, aiContracts } from '../src/biathlon/econ';
-import { FOCUS, weeksOf } from '../src/biathlon/prep';
+import { LOADS, WAYS } from '../src/biathlon/train';
 import { mood } from '../src/biathlon/league';
 import { SQUAD, START, TEAMS } from '../src/biathlon/teams';
 const ALL = readFileSync('data/athletes-2027.csv', 'utf8'), LEG = parseLegends(readFileSync('data/legends.csv', 'utf8')), seen: Record<string, number> = {}, acts: Record<string, number> = {};
@@ -28,7 +28,7 @@ if (import.meta.main) {
         if (r.chance(0.06)) { const o = r.pick(mine()), f = pool(g).filter(a => a.g === o.g); if (f.length) { const a = r.pick(f.slice(0, 40)); did('late signing', !swapBlock(g, a.id, o.id) && swapIn(g, a.id, o.id)); } }
         if (r.chance(0.1)) { const a = r.pick(mine()); setReserve(g, g.me, a.g, a.id); did('reserve', a.res); }
         if (r.chance(0.1)) { const a = r.pick(mine()); if (!extBlock(g, a)) did('extend', extend(g, a.id, r.pick(YEARS))); }
-        if (r.chance(0.05)) { g.plan[g.me] = weeksOf(g).map(() => r.pick(['L', 'N', 'H'])).join(''); r.pick(mine()).fo = r.pick(FOCUS)[0] as any; g.block = [r.pick(mine()).id]; did('plan', true); }
+        if (r.chance(0.05)) { for (const a of mine()) if (r.chance(0.5)) { a.ld = r.pick(LOADS)[0]; a.foc = r.pick(WAYS)[0]; } g.block = [r.pick(mine()).id]; did('plan', true); }
         if (r.chance(0.3) && g.offers.length) { const o = g.offers[0]; doTrade(g, o.from, g.me, o.gives, o.wants); did('accept offer', true); }
         const n = g.next; runNext(g); check(g, 'race ' + n); for (const a of mine()) { const m = mood(g, a); if (!Number.isFinite(m.v)) bad(g, 'mood', 'NaN mood'); }
       }
