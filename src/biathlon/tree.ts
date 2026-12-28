@@ -47,7 +47,7 @@ export const inAll = (g: Game) => START + paid(g).reduce((s, e) => s + (e.big ? 
 /** The next points: where, and how many. */
 export const nextGain = (g: Game) => { const C = cal(g), d = C.slice(g.next).find(d => d.lvl !== 'IBU' && d.lvl !== 'STAR'); return d && paid(g).some(e => C[e.last].ev === d.ev) ? { place: d.place, n: d.lvl === 'WC' ? 1 : 2 } : null; };
 /** own: "s1:4", the node and the race before which it was taken. auto: the points are spent by themselves. */
-export interface Picks { p: string[]; auto?: 1 }
+export interface Picks { /** confirmed: these count, and nothing takes them back this winter */ p: string[]; /** chosen, but not confirmed yet: they hold their points and do nothing */ d?: string[]; auto?: 1 }
 const keys = (xs: string[]) => xs.map(x => x.split(':')[0]), costOf = (ks: string[]) => ks.reduce((s, k) => s + (ALL.get(k)?.n.cost ?? 0), 0);
 /** Can this one be taken now, points aside? 'have' it, 'shut' because the other way of the fork was taken, 'far' while a step before it is missing. */
 export function stateOf(ks: string[], k: string): 'have' | 'open' | 'far' | 'shut' { const { b, i } = ALL.get(k)!; if (ks.includes(k)) return 'have'; if (b.steps[i].some(n => ks.includes(n.k))) return 'shut'; return b.steps.slice(0, i).every(s => s.some(n => ks.includes(n.k))) ? 'open' : 'far'; }
@@ -58,22 +58,31 @@ function plan(g: Game, tid: string, have: string[], pts: number): string[] {
 }
 /** What a team has taken so far. */
 export function picks(g: Game, tid: string): string[] { return human(g, tid) && !resting(g, tid) ? keys(g.tree?.[tid]?.p ?? []) : plan(g, tid, [], earned(g)); }
-export const left = (g: Game, tid = g.me) => earned(g) - costOf(keys(g.tree?.[tid]?.p ?? []));
+/** Chosen and not confirmed. */
+export const draft = (g: Game, tid = g.me): string[] => g.tree?.[tid]?.d ?? [];
+const both = (g: Game, tid: string) => [...keys(g.tree?.[tid]?.p ?? []), ...draft(g, tid)];
+export const left = (g: Game, tid = g.me) => earned(g) - costOf(both(g, tid));
+export const priceOf = (ks: string[]) => costOf(ks), nameOf = (k: string) => ALL.get(k)?.n.n ?? k;
 const of1 = (g: Game, tid: string) => ((g.tree ??= {})[tid] ??= { p: [] });
 export const season = (g: Game) => g.phase === 'season';
-export function take(g: Game, k: string, tid = g.me): boolean { const ks = keys(g.tree?.[tid]?.p ?? []); if (!season(g) || !ALL.has(k) || stateOf(ks, k) !== 'open' || ALL.get(k)!.n.cost > left(g, tid)) return false; of1(g, tid).p.push(`${k}:${g.next}`); return true; }
-/** The last choice may be taken back until the next race. */
-export const undoable = (g: Game, k: string, tid = g.me) => { const p = g.tree?.[tid]?.p ?? [], x = p.find(z => z.startsWith(k + ':')); if (!x || +x.split(':')[1] !== g.next || !season(g)) return false; const { b, i } = ALL.get(k)!; return !b.steps.slice(i + 1).some(s => s.some(n => keys(p).includes(n.k))); };
-export function giveBack(g: Game, k: string, tid = g.me) { if (undoable(g, k, tid)) { const t = of1(g, tid); t.p = t.p.filter(z => !z.startsWith(k + ':')); } }
+/** Chooses a step. It counts only after confirm(). */
+export function take(g: Game, k: string, tid = g.me): boolean { const ks = both(g, tid); if (!season(g) || !ALL.has(k) || stateOf(ks, k) !== 'open' || ALL.get(k)!.n.cost > left(g, tid)) return false; (of1(g, tid).d ??= []).push(k); return true; }
+const put = (g: Game, tid: string, d: string[]) => { const t = of1(g, tid); if (d.length) t.d = d; else delete t.d; };
+/** Takes back the last choice that is not confirmed. */
+export const undo = (g: Game, tid = g.me) => put(g, tid, draft(g, tid).slice(0, -1));
+/** Takes back this one, and what was chosen behind it in the same branch. */
+export function drop(g: Game, k: string, tid = g.me) { const { b, i } = ALL.get(k)!; put(g, tid, draft(g, tid).filter(z => { const o = ALL.get(z)!; return o.b !== b || o.i < i; })); }
+/** From here on it counts, and it stays until the summer. */
+export function confirm(g: Game, tid = g.me) { if (!season(g) || !draft(g, tid).length) return; const t = of1(g, tid); t.p.push(...t.d!.map(k => `${k}:${g.next}`)); delete t.d; }
 /** What the computer would take now; nothing when it saves for a dearer step. */
-export const advice = (g: Game, tid = g.me) => plan(g, tid, keys(g.tree?.[tid]?.p ?? []), left(g, tid));
-/** Spends what is there, going on with the branches begun. */
-export function spend(g: Game, tid = g.me) { for (const k of plan(g, tid, keys(g.tree?.[tid]?.p ?? []), left(g, tid))) if (!take(g, k, tid)) break; }
-export const setAuto = (g: Game, on: boolean, tid = g.me) => { const t = of1(g, tid); if (on) { t.auto = 1; spend(g, tid); } else delete t.auto; };
+export const advice = (g: Game, tid = g.me) => plan(g, tid, both(g, tid), left(g, tid));
+/** Chooses for what is there, going on with the branches begun. */
+export function spend(g: Game, tid = g.me) { for (const k of advice(g, tid)) if (!take(g, k, tid)) break; }
+export const setAuto = (g: Game, on: boolean, tid = g.me) => { const t = of1(g, tid); if (on) t.auto = 1; else delete t.auto; };
 /** A new winter: everything from nothing, only the wish to have it done stays. */
-export function newTree(g: Game) { const was = g.tree ?? {}; g.tree = {}; for (const t in was) if (was[t].auto) { g.tree[t] = { p: [], auto: 1 }; spend(g, t); } }
+export function newTree(g: Game) { const was = g.tree ?? {}; g.tree = {}; for (const t in was) if (was[t].auto) g.tree[t] = { p: [], auto: 1 }; }
 /** Called before every race: who leaves it to the computer has nothing lying about. */
-export function spendAll(g: Game, tids: string[]) { for (const t of tids) if (g.tree?.[t]?.auto) spend(g, t); }
+export function spendAll(g: Game, tids: string[]) { for (const t of tids) if (g.tree?.[t]?.auto) { spend(g, t); confirm(g, t); } }
 const memo = new Map<string, Fx>();
 export const sum = (ks: string[]): Fx => { const id = ks.join(); let f = memo.get(id); if (!f) { f = { ...NO }; for (const k of ks) { const x = ALL.get(k)?.n.fx ?? {}; for (const z in x) f[z as keyof Fx] += x[z as keyof Fx]!; } if (memo.size > 400) memo.clear(); memo.set(id, f); } return f; };
 /** What a race is like, as far as the tree cares. */

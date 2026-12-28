@@ -556,3 +556,12 @@ section>h2,section>header.rh h2,section>.rh>h2{position:relative;font-style:ital
 @media(max-width:620px){.shoot:not(.duo) li.aimd{padding-left:34px}.shoot .aim,.shoot .aim.a-mate,.shoot .aim.a-eye{right:auto;left:3px;margin:0;top:-8%;height:116%}}
 
 .pod .lnk,.pod .team,.pod>span,.pod small{text-shadow:0 1px 3px #000c}
+
+/* skills chosen but not confirmed, with undo and confirm always at hand */
+.skn.q-wait{background:color-mix(in srgb,var(--b) 11%,var(--card));border:2px dashed var(--b);padding:9px 10px}.skn.q-half.q-wait{padding:8px 7px}.skn.q-wait small{color:var(--b);font-weight:700}.skb i.wait{background:repeating-linear-gradient(90deg,var(--b) 0 5px,transparent 5px 9px),var(--line)}
+.skc{position:sticky;bottom:12px;z-index:3;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:16px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--gold);box-shadow:0 8px 26px #000a}.skc p{flex:1 1 260px;margin:0;line-height:1.35}.skc p span{color:var(--mut)}.skc button{min-height:44px;min-width:104px}.skc button:disabled{opacity:.45}
+.skw{margin:10px 0 2px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;width:fit-content;max-width:100%;padding:8px 12px;border-radius:10px;background:#0b1420e0;border:1px solid var(--gold);color:var(--ink);font-size:15px;line-height:1.35;text-shadow:none}.skw>svg{flex:none;color:var(--gold)}.skw>span{flex:1 1 220px}
+/* on a phone the way back stands in the same corner: only its arrow is left, and the bar keeps the place free */
+@media(max-width:900px){.skc{bottom:calc(64px + env(safe-area-inset-bottom));padding-left:66px}.shell:has(.skc) .backb{width:44px;padding:0;justify-content:center;left:34px;bottom:calc(74px + env(safe-area-inset-bottom))}.shell:has(.skc) .backb span{display:none}}
+@media(max-width:620px){.skc{padding-left:12px}.skc p{flex-basis:100%;font-size:14.5px}.skc button{flex:1}.skc button:first-of-type{margin-left:46px}.shell:has(.skc) .backb{left:32px}}
+@media(max-width:900px) and (max-height:500px) and (orientation:landscape){.skc{bottom:8px}.shell:has(.skc) .backb{left:102px;bottom:18px}}
