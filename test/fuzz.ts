@@ -5,6 +5,7 @@ import { Game, cal, draftOn, eligible, ill, live, name, newGame, nextSeason, onC
 import { HARD, MAX, MIN, WAVES, YEARS, Y, ask, expiring, extBlock, extend, fill, floorAsk, openMarket, payroll, pickKey, picksOf, pool, propose, release, resign, runWave, shop, signLate, swapBlock, swapIn, doTrade, aiContracts } from '../src/biathlon/econ';
 import { LOADS, WAYS } from '../src/biathlon/train';
 import { mood } from '../src/biathlon/league';
+import { TREE, confirm, draft, drop, left, picks, take, undo } from '../src/biathlon/tree';
 import { SQUAD, START, TEAMS } from '../src/biathlon/teams';
 const ALL = readFileSync('data/athletes-2027.csv', 'utf8'), LEG = parseLegends(readFileSync('data/legends.csv', 'utf8')), seen: Record<string, number> = {}, acts: Record<string, number> = {};
 const bad = (g: Game, at: string, m: string) => { const k = m.replace(/[A-Z]{3}\b.*/, ''); if ((seen[k] = (seen[k] ?? 0) + 1) <= 3) console.log('BAD', g.season, g.phase, 'after', at, '·', m); };
@@ -26,6 +27,7 @@ if (import.meta.main) {
       while (g.phase === 'season') {
         if (r.chance(0.12)) trade();
         if (r.chance(0.06)) { const o = r.pick(mine()), f = pool(g).filter(a => a.g === o.g); if (f.length) { const a = r.pick(f.slice(0, 40)); did('late signing', !swapBlock(g, a.id, o.id) && swapIn(g, a.id, o.id)); } }
+        if (r.chance(0.25)) { const k = r.pick(TREE.flatMap(b => b.steps.flat())).k, was = picks(g, g.me).join(), v = r.next(); if (v < 0.6) did('skill', take(g, k)); else if (v < 0.75) undo(g); else if (v < 0.85) drop(g, k); else { confirm(g); did('confirm', true); } if (!picks(g, g.me).join().startsWith(was)) bad(g, 'skill', 'a confirmed skill is gone'); if (left(g) < 0 || (v >= 0.85 && draft(g).length)) bad(g, 'skill', 'points or draft'); }
         if (r.chance(0.1)) { const a = r.pick(mine()); setReserve(g, g.me, a.g, a.id); did('reserve', a.res); }
         if (r.chance(0.1)) { const a = r.pick(mine()); if (!extBlock(g, a)) did('extend', extend(g, a.id, r.pick(YEARS))); }
         if (r.chance(0.05)) { for (const a of mine()) if (r.chance(0.5)) { a.ld = r.pick(LOADS)[0]; a.foc = r.pick(WAYS)[0]; } g.block = [r.pick(mine()).id]; did('plan', true); }

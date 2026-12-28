@@ -17,7 +17,7 @@ import { OurSkis, Skis } from './skipage';
 import { snowWord } from './skis';
 import { Lineup, chooses, formWord, willStart } from './lineup';
 import { HowWon } from './recap';
-import { CourseCard, CourseMap, Profile, Story } from './coursecard';
+import { CourseCard, CourseMap, Fits, Profile, Story } from './coursecard';
 import { TK, measured, traits } from './traits';
 import { wayOf } from './train';
 import { Watch, keepTaste } from './watch';
@@ -117,6 +117,7 @@ function Person({ a, g, close, back, trade, act, open }: { a: Athlete; g: Game; 
   return <div className="veil" onClick={close}><div className="sheet" role="dialog" aria-modal="true" aria-label={name(a)} onClick={e => e.stopPropagation()}><button className="x" autoFocus onClick={close} aria-label="Close">✕</button>{back && <button className="x bk" onClick={back}>← Back</button>}
     <div className="ph" style={{ '--c': t?.color ?? '#43536a', '--c2': t?.color2 ?? '#9fb0c0', color: t?.ink ?? '#fff' } as any}><Face a={a} age={ageOf(a, Y(g))} size={112} />{t && <span className="wm"><Emblem tid={t.tid} size={230} /></span>}<div className="pt"><h2><small>{a.first}</small>{a.last}{g.phase === 'season' && !a.gone && a.tid && <BibMark big k={wears(leaders(g, a.g), a.id)} />}</h2><p><Flag nat={a.nat} /> {a.nat} · {a.gone ? `retired in ${a.gone}` : `${ageOf(a, Y(g))} years`}</p>{!a.gone && <p>{t ? <Team tid={a.tid} /> : 'IBU Cup, no team'}{t && g.phase === 'season' ? <span> · {status(g, a)}</span> : ''}{t && g.phase === 'season' && <span> · {formWord(a)}</span>}</p>}<p>{a.c ? `${pct(a.c.sal)} of the cap until ${yr(a.c.exp)}` : ''}</p><Origin a={a} g={g} /></div><div className="dials"><Dial v={ovr(a)} l="Overall" /><Dial v={40 + (potStep(a, Y(g)) / 11) * 59} t={potOf(a, Y(g))} l="Potential" /></div></div>
     <div className="ags">{attrs(a, g).slice(1).map(([h, xs]) => <div key={h} className="ag"><h3>{h}</h3><dl className="rates">{xs.map(([l, v]) => <div key={l} className={foc && WORK[l] === foc ? 'foc' : ''}><dt>{l}{(known.includes(TKEY[l]) || (own && ['Speed', 'Prone', 'Standing', 'Range speed'].includes(l))) && <b className="real" title="From his or her real World Cup results"> ●</b>}</dt><dd>{!!diff(l, v) && <small className={diff(l, v) > 0 ? 'up' : 'down'} title="Since last season">{diff(l, v) > 0 ? '+' : '−'}{Math.abs(diff(l, v))} </small>}{v}</dd><i className="mini"><b style={{ width: `${Math.max(3, (v - 40) / 0.59)}%`, background: tone(v) }} /></i></div>)}</dl>{h === 'Reliability' && <Tip l="What the marks mean"><b className="real">●</b> from real World Cup results, the rest is an estimate. Every skill grows and fades at its own age: the last lap, climbing and health first, endurance and technique late, nerves hardly at all.</Tip>}</div>)}</div>
+    {!a.gone && <Fits g={g} a={a} />}
     {a.tid === g.me && !a.gone && <div className="trpr"><h3>Training</h3><Settings a={a} g={g} act={act} /></div>}
     <Honours a={a} g={g} />
     <MoodBox a={a} g={g} act={act} />

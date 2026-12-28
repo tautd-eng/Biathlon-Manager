@@ -1,12 +1,14 @@
 // The course of the next race: map, profile, what it asks for, and whom of my team it suits. And the story of a finished race.
-import { Athlete, ageOf } from './model';
-import { Emblem, Face, Ridge, skyOf } from './art';
+import { Athlete, REAL, ageOf } from './model';
+import { calendar } from './calendar';
+import { Y } from './econ';
+import { Emblem, Face, Flag, Ridge, skyOf } from './art';
 import { DISC, fmt } from './race';
 import { beside, demands, infoOf, realOf, runIn, spotsOf, trackOf } from './courses';
 import { courseOf } from './timeline';
 import { traits } from './traits';
-import { Done, Game, nextMain, name } from './game';
-import { Open, Rich, Seg, TD } from './ui';
+import { Done, Game, cal, nextMain, name } from './game';
+import { Open, Rich, Seg, TD, day } from './ui';
 import { mineNext } from './tactics';
 /** Share of the course time a course gives (minus) or takes from an athlete. */
 export const suits = (g: Game, a: Athlete, place: string) => { const [c, d] = beside(place, g.season), z = traits(a, g.season); return -0.0028 * (z.cl * c + z.dn * d); };
@@ -53,3 +55,22 @@ export function story(r: Done, g: Game): string[] {
 const MARK: [RegExp, string, string][] = [[/fell and/, '#ff8f85', 'M4 18L20 6M6 6l12 12'], [/pole/, '#ff8f85', 'M6 20L13 9M15 6l3-4M10 12l4 2'], [/the wall/, '#ff9a5c', 'M3 6h18v12H3zM3 12h18M9 6v6M15 12v6'], [/rifle|wrong targets/, '#ff8f85', 'M2 9h15l3-2M8 9l2 6M17 9v3'], [/missed/, '#ffd27a', 'M12 4a8 8 0 1 0 .01 0M12 9a3 3 0 1 0 .01 0'], [/./, '#f0b429', 'M7 4h10v5a5 5 0 0 1-10 0zM12 14v4M8 20h8']];
 /** How the race was decided: whom it was about, and what happened. */
 export const Story = ({ r, g }: { r: Done; g: Game }) => { const s = story(r, g), rel = !!DISC[r.def.d].rel, W = r.rows.map(x => [rel ? TD[x.id].name : g.athletes[x.id] ? name(g.athletes[x.id]) : '—', x] as const); return s.length ? <ul className="story">{s.map((t, i) => { const x = W.find(w => t.startsWith(w[0]))?.[1], a = x && g.athletes[x.id], m = MARK.find(q => q[0].test(t))!, T = TD[x?.tid ?? x?.id ?? '']; return <li key={i} className={i ? '' : 'main'} style={{ '--c': T?.color ?? '#33475c', '--k': m[1] } as any}><span className="stp">{a ? <Face a={a} age={ageOf(a, g.season)} size={i ? 50 : 64} /> : x ? <Emblem tid={x.id} size={i ? 46 : 58} /> : null}<i><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={m[2]} /></svg></i></span><p><Rich g={g} text={t} /></p></li>; })}</ul> : null; };
+
+const counts = (d: { lvl: string }) => d.lvl !== 'IBU' && d.lvl !== 'STAR';
+const SHORT: Record<string, string> = { 'Antholz-Anterselva': 'Antholz', 'Oslo Holmenkollen': 'Oslo', 'Le Grand-Bornand': 'Gr.-Bornand', 'Soldier Hollow': 'Sold. Hollow' }, short = (p: string) => SHORT[p] ?? p;
+/** What a course is like against the others of the winter, in one word. */
+const kindOf = (p: string, season: number) => { const [c, d] = beside(p, season); return Math.abs(c) >= Math.abs(d) ? (c > 0.35 ? 'Hilly' : c < -0.35 ? 'Easy climbs' : 'Average') : d > 0.35 ? 'Many corners' : d < -0.35 ? 'Few corners' : 'Average'; };
+/** Seconds a course gives (minus) or takes in a sprint. */
+const fitS = (g: Game, a: Athlete, place: string) => suits(g, a, place) * DISC.SP.km[a.g] * REAL.perKm[a.g];
+const Fit = ({ v }: { v: number }) => { const n = Math.round(Math.abs(v)); return <b className={n ? (v < 0 ? 'good' : 'ill') : 'dim'} style={{ '--k': `${Math.min(34, 5 * n)}%` } as any}>{n ? `${v < 0 ? '−' : '+'}${n} s` : '0'}</b>; };
+/** The courses that come next, and whom they suit: who starts now stays in the team until somebody changes it. */
+export function Ahead({ g, xs, open, on, cards }: { g: Game; xs: Athlete[]; open: Open; on?: (a: Athlete) => boolean; cards?: boolean }) {
+  const P = cal(g).slice(g.next).filter((d, i, C) => counts(d) && C.findIndex(z => z.ev === d.ev && counts(z)) === i).slice(0, 6); if (!P.length || !xs.length) return null;
+  return <div className="ahead"><h4>How the courses suit them</h4><div className="scroll"><table><thead><tr><th></th>{P.map((d, i) => <th key={d.ev} className={'n' + (i ? '' : ' now')}><Flag nat={d.nat} /><span>{short(d.place)}</span><small>{i ? day(d.date) : 'Now'}{d.lvl === 'WCH' ? ' · Worlds' : d.lvl === 'OG' ? ' · Olympics' : ''}</small><small>{kindOf(d.place, g.season)}</small></th>)}</tr></thead>
+    <tbody>{xs.map(a => <tr key={a.id} className={on?.(a) ? 'st' : ''}><td><button className="lnk" onClick={() => open(a)}>{a.last}</button></td>{P.map((d, i) => <td key={d.ev} className={'n' + (i ? '' : ' now')}><Fit v={fitS(g, a, d.place)} /></td>)}</tr>)}</tbody></table></div><p className="hint">Seconds in a sprint against an average course of the winter: green is quicker.{cards && ' The guess on the cards has the course of this race in it already.'}</p></div>;
+}
+/** On the page of an athlete: every course of the winter, the best ones first. */
+export function Fits({ g, a }: { g: Game; a: Athlete }) {
+  const y = Y(g), h = { ...g, season: y } as Game, P = calendar(y).filter((d, i, C) => counts(d) && C.findIndex(z => z.place === d.place && counts(z)) === i).map(d => ({ d, v: fitS(h, a, d.place) })).sort((p, q) => p.v - q.v);
+  return <div className="fits"><h3>Courses of the winter</h3><ul>{P.map(({ d, v }) => <li key={d.place} title={kindOf(d.place, y)}><Flag nat={d.nat} /><span>{short(d.place)}</span><Fit v={v} /></li>)}</ul><p className="hint">Seconds in a sprint against an average course, by {a.g === 'W' ? 'her' : 'his'} climbing, downhill and corners.</p></div>;
+}
