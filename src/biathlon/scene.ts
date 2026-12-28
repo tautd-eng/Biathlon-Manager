@@ -1,3 +1,4 @@
+import { snows } from './skis';
 import { runIn } from './courses';
 // The broadcast picture on a canvas: the course with skiers, the shooting range, the penalty loop, the map.
 import { Athlete } from './model';
@@ -114,7 +115,7 @@ function pane(c: Ctx, v: View, W: number, H: number, cam: number, s: number, w: 
   // name tags: place in the race and name, moved up when they would cover each other
   for (const { m, q, z, lat } of [...near].sort((a, b) => (v.ranks.get(a.q) ?? 999) - (v.ranks.get(b.q) ?? 999)).slice(0, W < 620 ? 5 : 10)) { const mine = q.x.tid === v.me, hot = v.shot.who.includes(q), pass = v.shot.passes.get(q), up = pass != null && v.stride - pass < 16; c.font = `600 ${hot ? 15 : 13}px sans-serif`; const tx = `${v.tag(q, z.seg?.leg ?? 0).filter(Boolean).join('  ')}${up ? '  ▲' : ''}`, tw = c.measureText(tx).width + 14, x = Math.max(tw / 2 + 4, Math.min(W - tw / 2 - 4, X(m))); let ty = Y(m) + lat * s * 0.6 - 2.25 * s - 12; for (let n = 0; n < 8 && tags.some(z => Math.abs(z[0] - x) < (z[2] + tw) / 2 + 3 && Math.abs(z[1] - ty) < 24); n++) ty -= 25; tags.push([x, ty, tw]);
     c.strokeStyle = 'rgba(10,17,27,.4)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X(m), ty + 11); c.lineTo(X(m), Y(m) + lat * s * 0.6 - 1.9 * s); c.stroke(); c.fillStyle = up ? '#5fd39a' : mine ? '#f0b429' : 'rgba(10,17,27,.82)'; c.beginPath(); c.roundRect(x - tw / 2, ty - 11, tw, 22, 5); c.fill(); c.fillStyle = up || mine ? '#15110a' : '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tx, x, ty + 1); }
-  if (v.cond.pace > 1.02) flakes(c, W, H, t, v.stride);
+  if (snows(v.cond)) flakes(c, W, H, t, v.stride);
 }
 function flakes(c: Ctx, W: number, H: number, t: number, st: number) { c.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 70; i++) { const a = hash('f' + i), b = hash('g' + i), y = (b * H + st * (14 + a * 20)) % H, x = (((a * W * 1.3 - st * 26 + Math.sin(st + i) * 8) % W) + W) % W; c.beginPath(); c.arc(x, y, 1.2 + a * 1.6, 0, 7); c.fill(); } void t; }
 function range(c: Ctx, v: View, night: boolean, alps: boolean) {
@@ -133,7 +134,7 @@ function range(c: Ctx, v: View, night: boolean, alps: boolean) {
     const spare = S.length > 5 && fired >= 5 ? `  spares ${Math.max(0, fired - 5)}/3` : ''; c.fillText(`${stand ? 'Standing' : 'Prone'}${spare}`, cx, by + bh * 0.17); c.fillStyle = '#f0b429'; c.beginPath(); c.roundRect(cx - bw / 2 + 6, by + 5, 26, 20, 4); c.fill(); c.fillStyle = '#15110a'; c.fillText(String(seg!.lane ?? ''), cx - bw / 2 + 19, by + 16); const kick = fired && t - times[fired - 1] < 0.15 ? 0.05 : 0, id = e[0].who[Math.min(seg!.leg, e[0].who.length - 1)], u = Math.min(H * (stand ? 0.215 : 0.3), lw * (stand ? 0.52 : 0.6)), arrive = Math.max(0, 1 - e[1].f / 0.12), leave = Math.max(0, (e[1].f - 0.92) / 0.08), dx = (arrive * -0.9 + leave * 1.2) * lw;
     c.save(); c.beginPath(); c.rect(cx - lw / 2, 0, lw, H); c.clip(); if (arrive > 0 || leave > 0) skier(c, cx + dx, H * 0.9, u * (stand ? 0.95 : 0.7), v.stride, 0, v.looks.get(id)!, false, String(e[0].bib)); else shooter(c, cx + (stand ? Math.sin(v.stride * 0.9 + i) * 0.018 * u : 0), H * (stand ? 0.93 : 0.87) + Math.sin(v.stride * 0.55 + i * 2) * 0.008 * u, u, v.looks.get(id)!, stand, kick, String(e[0].bib)); c.restore();
     const rk = v.ranks.get(e[0]), tx = `${rk ? rk + '  ' : ''}${v.names(e[0], seg!.leg)}`; c.font = '600 15px sans-serif'; const tw = Math.min(lw - 8, c.measureText(tx).width + 16); c.fillStyle = e[0].x.tid === v.me ? '#f0b429' : 'rgba(10,17,27,.8)'; c.beginPath(); c.roundRect(cx - tw / 2, by + bh + 8, tw, 25, 5); c.fill(); c.fillStyle = e[0].x.tid === v.me ? '#15110a' : '#fff'; c.fillText(tx, cx, by + bh + 21, lw - 12); });
-  if (v.cond.pace > 1.02) flakes(c, W, H, t, v.stride);
+  if (snows(v.cond)) flakes(c, W, H, t, v.stride);
 }
 const DPOS = (L: Live, lap: number) => DISC[L.r.def.d].pos[lap];
 /** Where everybody is on the lap. */

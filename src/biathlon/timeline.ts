@@ -1,11 +1,11 @@
 // A finished race turned back into a clock: where everybody is at any second, every shot, every checkpoint.
 import { G } from './model';
-import { chase, DISC, Disc, Inc, Row, added, penalty } from './race';
+import { type Call, chase, DISC, Disc, Inc, Row, added, penalty } from './race';
 import type { Done, Game } from './game';
 import { hash } from './game';
 import { trackOf } from './courses';
 export type SegK = 'ski' | 'range' | 'loop';
-export interface Seg { k: SegK; t0: number; t1: number; lap: number; leg: number; stage: number; n: number; /** what this lap takes the middle of the field */ mid: number; lane?: number; /** a fall, a broken pole, the wall, a jammed rifle: `at` = where on the lap, `s` = seconds lost */ inc?: Inc & { at: number }; /** the sprint: seconds he lies back when the finishing straight begins, all of them made up by the line */ kick?: number }
+export interface Seg { k: SegK; t0: number; t1: number; lap: number; leg: number; stage: number; n: number; /** what this lap takes the middle of the field */ mid: number; lane?: number; /** a fall, a broken pole, the wall, a jammed rifle: `at` = where on the lap, `s` = seconds lost */ inc?: Inc & { at: number }; /** at the range: he shoots otherwise than planned */ call?: Call; /** the sprint: seconds he lies back when the finishing straight begins, all of them made up by the line */ kick?: number }
 export interface Racer { x: Row; bib: number; start: number; end: number; segs: Seg[]; /** elapsed time at every checkpoint, penalties included */ cp: number[]; /** clock when he passes it */ at: number[]; who: string[] }
 export interface Check { label: string; short: string; km: number; shoot?: number }
 export interface Live { r: Done; racers: Racer[]; checks: Check[]; lapM: number; laps: number; legs: number; interval: boolean; end: number; t0: number; g: G | 'X' }
@@ -65,7 +65,7 @@ export function liveOf(r: Done, g: Game): Live {
     for (let q = 0; q < legs; q++) { const a = lg ? g.athletes[lg[q]] : ath, pen = penalty(d, a?.g ?? g0); for (let i = 0; i < per; i++) {
       const last = q === legs - 1 && i === per - 1, mid = mids[li]; let T = det.l[li++]; if (last && Math.abs(x.t - t - T - plus) < 1) T = x.t - t - plus;   // laps are kept to a tenth: the last one takes up the rounding, or a photo finish could turn round
       const ev = x.d?.e?.find(z => z.i === li - 1 && ['fall', 'pole', 'wall'].includes(z.k)), sg: Seg = { k: 'ski', t0: t, t1: t + T, lap: i, leg: q, stage: -1, n: 0, mid, inc: ev && { ...ev, at: ev.k === 'fall' ? descent(course, ev.u) : ev.u } }; segs.push(sg); for (const p of POS) { const y = tAt(sg, p, course); cp.push(y + plus); at.push(y); } t += T;
-      if (i < per - 1) { const R = det.r[ri], m = x.miss[ri], st = ri++, ev2 = x.d?.e?.find(z => z.i === st && ['gun', 'cross', 'nerve'].includes(z.k)); segs.push({ k: 'range', t0: t, t1: t + R, lap: i, leg: q, stage: st, n: m, mid: 0, inc: ev2 && { ...ev2, at: 0 } }); t += R; if (m && add) plus += m * pen; else if (m) { segs.push({ k: 'loop', t0: t, t1: t + m * pen, lap: i, leg: q, stage: st, n: m, mid: 0 }); t += m * pen; } }
+      if (i < per - 1) { const R = det.r[ri], m = x.miss[ri], st = ri++, ev2 = x.d?.e?.find(z => z.i === st && ['gun', 'cross', 'nerve'].includes(z.k)); segs.push({ k: 'range', t0: t, t1: t + R, lap: i, leg: q, stage: st, n: m, mid: 0, inc: ev2 && { ...ev2, at: 0 }, ...(x.d?.c?.i === st && { call: x.d.c }) }); t += R; if (m && add) plus += m * pen; else if (m) { segs.push({ k: 'loop', t0: t, t1: t + m * pen, lap: i, leg: q, stage: st, n: m, mid: 0 }); t += m * pen; } }
       cp.push(last && Math.abs(x.t - t - plus) < 1e-6 ? x.t : t + plus); at.push(t);
     } }
     if (x.d) (x as any).shots = x.d.s; else (x as any).shots = det.s;

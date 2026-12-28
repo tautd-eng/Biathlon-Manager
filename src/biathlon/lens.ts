@@ -36,6 +36,7 @@ vec2 e=v-.5;col*=1.-dot(e,e)*.26;gl_FragColor=sRGBTransferOETF(vec4(max(col,0.),
     this.q = new T.Mesh(new T.PlaneGeometry(2, 2), this.m); this.q.frustumCulled = false; this.s.add(this.q);
   }
   /** For slower machines: the colours and the clean edges stay, the blur and the contact shadows go. */
+  get full() { return !!this.m.defines.TAPS; }
   lite() { if (!this.m.defines.TAPS) return false; this.m.defines.TAPS = this.m.defines.AO = 0; this.m.needsUpdate = true; return true; }
   size(w: number, h: number) { if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h); }
   /** Draws one picture into its corner of the screen. x, y, w, h in CSS pixels from the bottom left; focus in metres. */

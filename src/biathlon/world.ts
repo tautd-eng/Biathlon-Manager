@@ -36,12 +36,15 @@ export function planOf(place: string, M: number) {
 }
 interface Spot { q: Racer; w: Where; p: T.Vector3; dir: T.Vector3; m: number; sl: number; k: Where['k']; lat: number; leg: number; ghost?: boolean }
 
+/** light: fewer pixels, trees and people, no blur, for a phone that gets hot. ratio, lite: what turned out to be right in an earlier race. */
+export interface Pic { light?: boolean; ratio?: number; lite?: boolean }
 export class World {
   /** when the first picture was drawn: the first seconds are always slow */ private born = 0; r: T.WebGLRenderer; scene = new T.Scene(); cam = new T.PerspectiveCamera(40, 1.8, 0.2, 9000); cam2 = new T.PerspectiveCamera(40, 1.8, 0.2, 9000);
   private X: Float32Array; private Z: Float32Array; private N = 0; private sun: T.DirectionalLight; private figs: Figure[] = []; private pose = newPose(); private p1 = newPose(); private p2 = newPose(); private uT = { value: 0 }; private discs: T.InstancedMesh; private spray: T.Points; private flakes?: T.Points; private forest: Forest | null = null; private flags: T.InstancedMesh; private night: boolean; private ratio: number; private slow = 0; private fast = 0;
   private style = 0; private cuts = 0; private anchor = 0; private side = 1; private err = 0; private head: Racer | null = null; private lastM = 0; private look = new T.Vector3(); private lookAt: T.Vector3[] = [new T.Vector3(), new T.Vector3()]; private best = 1; private drops = 0; private rx = 0; private rowX = 0; private offY = 0; private uShade: { value: T.Texture | null } = { value: null }; private uBox = { value: new T.Vector4() }; private uMid = { value: new T.Vector4(0, 0, 1, 0) }; private angle = 0; private angleT = 0; private spots: Spot[] = []; private sky: T.Mesh; private W = 0; private H = 0;
-  constructor(cv: HTMLCanvasElement, private L: Live, private course: Course, wind: number, snowing: boolean, private small: boolean) {
-    this.r = new T.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFShadowMap; this.r.toneMapping = T.ACESFilmicToneMapping; this.ratio = this.best = Math.min(small ? 1.5 : 2, devicePixelRatio || 1);
+  constructor(cv: HTMLCanvasElement, private L: Live, private course: Course, wind: number, snowing: boolean, private small: boolean, pic: Pic = {}) {
+    small = this.small = small || !!pic.light;
+    this.r = new T.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFShadowMap; this.r.toneMapping = T.ACESFilmicToneMapping; this.best = Math.min(pic.light ? 1 : small ? 1.5 : 2, devicePixelRatio || 1); this.ratio = Math.min(this.best, pic.ratio ?? 9);
     const place = L.r.def.place, hall = place === 'Schalke', night = (this.night = NIGHT.has(place)), alps = ALPS.has(place), M = L.lapM, R = rnd(Math.floor(hash(place) * 1e9)); this.r.toneMappingExposure = night ? 1.08 : snowing ? 1.42 : 1.44;
     // ---- the lap in plan: straight at the stadium, winding through the forest, exactly as long as the real one
     { const p = planOf(place, M); this.X = p.X; this.Z = p.Z; this.N = p.N; } const N = this.N;
@@ -154,7 +157,7 @@ float rock=smoothstep(.5,.68,st*${alps ? '.75' : '.35'}+n*.62)*hi;vec3 rc=mix(ve
     { const soft = canvas(32, 32, c => { const g = c.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 32, 32); }), g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(1000 * 3), 3)); g.setAttribute('aQ', new T.BufferAttribute(new Float32Array(1000 * 2), 2)); const pm = new T.PointsMaterial({ map: soft, size: 1, transparent: true, opacity: 1, depthWrite: false }); pm.color.setRGB(1.06, 1.07, 1.1);   /* always a little brighter than the snow in the light, or the puffs look like stains */ pm.onBeforeCompile = s => { s.vertexShader = 'attribute vec2 aQ;varying float vA;\n' + s.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size*aQ.x;vA=aQ.y;'); s.fragmentShader = 'varying float vA;\n' + s.fragmentShader.replace('#include <map_particle_fragment>', '#include <map_particle_fragment>\ndiffuseColor.a*=vA;'); }; this.spray = new T.Points(g, pm); this.spray.frustumCulled = false; sc.add(this.spray);
       if (snowing) { const f = new T.BufferGeometry(), a = new Float32Array(1600 * 3); for (let i = 0; i < a.length; i++) a[i] = R() * 40; f.setAttribute('position', new T.BufferAttribute(a, 3)); const m = new T.PointsMaterial({ map: soft, size: 0.09, transparent: true, opacity: 0.85, depthWrite: false }); m.onBeforeCompile = s => { s.uniforms.uT = this.uT; s.uniforms.uC = { value: this.look }; s.vertexShader = 'uniform float uT;uniform vec3 uC;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=mod(position+vec3(uT*1.4+sin(uT+position.y),-uT*2.1,uT*.7)-uC,40.)-20.+uC;'); }; this.flakes = new T.Points(f, m); this.flakes.frustumCulled = false; sc.add(this.flakes); } }
     for (let i = 0; i < (small ? 18 : 34); i++) { const f = new Figure(); f.mesh.visible = false; sc.add(f.mesh); this.figs.push(f); }
-    if (this.r.capabilities.isWebGL2 !== false) { this.lens = new Lens(this.r, small, night); this.lens.haze = night || hall ? 0 : snowing ? 0.45 : 1; }
+    if (this.r.capabilities.isWebGL2 !== false) { this.lens = new Lens(this.r, small, night); this.lens.haze = night || hall ? 0 : snowing ? 0.45 : 1; if (pic.light || pic.lite) this.lens.lite(); }
     sc.traverse(o => { if (!(o as any).isSkinnedMesh && o !== this.sun && o !== s.target && !(o instanceof T.Bone)) { o.updateMatrix(); o.matrixAutoUpdate = false; } }); this.sky.matrixAutoUpdate = true; s.matrixAutoUpdate = true;
   }
   /** The finish: a high arch with a running clock, lanes and colours in the snow, banners beside the straight. */
@@ -478,6 +481,8 @@ rk?: Map<Racer, number>; private homeM = 0; homeDist() { if (this.homeM) return 
   }
   private lens: Lens | null = null; /** who is in focus, when it is not the middle of the picture */ private sharp: T.Vector3 | null = null; private sharpV = new T.Vector3();
   private env: T.WebGLRenderTarget | null = null;
+  /** What this device could show without stuttering, to begin the next race with it. */
+  get pic(): Pic { return { ratio: Math.round(this.ratio * 100) / 100, lite: !this.lens || !this.lens.full, }; }
   /** soft: the canvas and its context are used again */
   dispose(soft = false) { this.lens?.dispose(); this.forest?.dispose(); mirror(null); this.env?.dispose(); this.scene.traverse(o => { const m = o as T.Mesh; m.geometry?.dispose?.(); const a = m.material as T.Material | T.Material[] | undefined; for (const z of Array.isArray(a) ? a : a ? [a] : []) { (z as any).map?.dispose(); z.dispose(); } }); this.uShade.value?.dispose(); this.r.dispose(); if (!soft) this.r.forceContextLoss(); }
 }

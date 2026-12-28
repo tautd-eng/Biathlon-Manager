@@ -14,11 +14,11 @@ export const DISC: Record<Disc, { name: string; km: { M: number; W: number }; po
   MX: { name: 'Mixed Relay', km: { M: 6, W: 6 }, pos: 'PS', rel: true }, SX: { name: 'Single Mixed Relay', km: { M: 3, W: 3 }, pos: 'PS', rel: true },
   TM: { name: 'Pairs Mass Start', km: { M: 2.75, W: 2.75 }, pos: 'PS', rel: true }, TP: { name: 'Pairs Pursuit', km: { M: 2.75, W: 2.75 }, pos: 'PS', rel: true },
 };
-export interface Cond { wind: number; pace: number }
+export interface Cond { wind: number; pace: number; /** cold and dry, fresh, wet; races of older games do not know it */ s?: 'C' | 'F' | 'W' }
 export const weather = (rng: Rng): Cond => ({ wind: REAL.windSd * rng.normal(), pace: 1 + REAL.paceSd * rng.normal() });
 export interface Row { id: string; tid: string | null; t: number; start: number; miss: number[]; ski: number; range: number; split: number[]; rank: number; /** relays: spare rounds used at every shooting */ sp?: number[];
   /** the race in detail, for the live view: seconds of every lap and every visit to the range, and every shot (1 hit, 0 miss; after the 5th the spares) */
-  d?: { l: number[]; r: number[]; s: string[]; e?: Inc[] } }
+  d?: { l: number[]; r: number[]; s: string[]; e?: Inc[]; /** what he decided on the way to the range, against the plan */ c?: Call } }
 const SPARE = 8.5, FIXED = 60;   // seconds per spare round; per miss in the individual
 
 /** Seconds one miss costs. In the individual races it is added to the time, elsewhere skied in the loop. */
@@ -44,6 +44,21 @@ export function expected(a: Athlete, d: Disc, place: string, season: number, t: 
 }
 /** Things that happen: a fall, a broken pole, the wall on the last laps, trouble with the rifle, somebody else's targets, nerves. */
 export interface Inc { k: 'fall' | 'pole' | 'wall' | 'gun' | 'cross' | 'nerve'; /** lap or visit to the range, counted over the whole race */ i: number; s: number; /** where on the lap */ u: number }
+/** In a race against each other an athlete now and then shoots otherwise than planned, because of what he sees around him. Once in a race at most.
+ *  lead: far ahead, takes his time · pack: must be away before somebody who is quicker on skis · skis: quicker than the one next to him, takes his time · hunt: the podium is in reach · gust: waits for the wind · sure: wants no more misses */
+export interface Call { /** which shooting */ i: number; /** 1 faster than planned, -1 more carefully */ q: 1 | -1; k: 'lead' | 'pack' | 'skis' | 'hunt' | 'gust' | 'sure'; /** against whom */ to?: string; /** seconds it is about */ s?: number }
+const ORDER: Tempo[] = ['S', 'N', 'F'], /** faster than fast: everything on one card */ ALL = { time: 0.9, hit: -0.3 };
+function decide(x: Run, place: number, order: Run[], t: number[], l: number, wind: number, u: number): Call | undefined {
+  const plan = x.legs[0].tac ?? 'N', near = [place - 1, place + 1].filter(i => order[i] && Math.abs(t[i] - t[place]) < 5).map(i => order[i]), sk = (z: Run) => z.legs[0].ski + (z.legs[0].form ?? 0) + z.form[0], me = sk(x), quick = near.sort((a, b) => sk(a) - sk(b))[0], final = l === 3, late = l >= 2, r1 = (v: number) => Math.round(v * 10) / 10;
+  const back = order[place + 1] ? t[place + 1] - t[place] : 0, pod = place > 2 ? t[place] - t[2] : 0, had = l ? x.miss[l - 1] : 0, C: [boolean, number, Omit<Call, 'i'>][] = [
+    [final && place === 0 && back > 27, 0.6, { q: -1, k: 'lead', s: r1(back) }],
+    [final && place > 2 && place < 10 && pod > 5 && pod < 38, 0.4, { q: 1, k: 'hunt', s: r1(pod) }],
+    [late && place < 15 && !!quick && me - sk(quick) > 0.007, final ? 0.45 : 0.18, { q: 1, k: 'pack', to: quick?.id }],
+    [late && place < 15 && near.length > 0 && near.every(z => me - sk(z) < -0.009), final ? 0.35 : 0.12, { q: -1, k: 'skis', to: near[0]?.id }],
+    [wind > 0.42, 0.22, { q: -1, k: 'gust' }],
+    [had >= 2, 0.15, { q: -1, k: 'sure', s: had }]];
+  for (const [is, p, c] of C) if (is && (c.q === 1 || plan !== 'S')) return u < p ? { i: l, ...c } : undefined; return undefined;
+}
 export interface Venue { place: string; nat: string; season: number; big?: boolean }
 // misses by shot in the last bouts of pursuits and mass starts, 11 seasons (Lindner 2017): the fifth standing shot is the hardest
 const SHOT_S = [0.17, 0.12, -0.05, -0.04, -0.22], SHOT_P = [-0.1, -0.02, 0.06, 0.07, 0], LONG: Record<Disc, number> = { SP: -0.6, PU: 0.2, IN: 1, SI: 0.4, MS: 0.4, RL: -0.6, MX: -0.8, SX: -1, TM: -1, TP: -1 };
@@ -80,9 +95,10 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
       const was = x.t; x.t += s; x.ski += s; if (bunch || chase(disc)) lap.push([x, was, s]); else x.d.l.push(r1(s)); }
     if (lap.length) draft(lap, last && q === L - 1 ? 0.46 : rel ? 0.14 : disc === 'MS' ? 0.6 : 0.35);
     if (last) { for (const x of runs) if (rel || q === L - 1) x.split.push(x.t); continue; }
-    const order = [...runs].sort((p, k) => p.t - k.t), stand = D.pos[l] === 'S', final = l === laps - 2 && q === L - 1, st = q * (laps - 1) + l;
-    order.forEach((x, place) => { const a = x.legs[q], z = x.tr[q], T = TEMPO[a.tac ?? 'N'], hit = hitOf(disc, a.tac ?? 'N'), hot = Math.max(0.1, 1 - 0.42 * z.ne);
+    const order = [...runs].sort((p, k) => p.t - k.t), stand = D.pos[l] === 'S', final = l === laps - 2 && q === L - 1, st = q * (laps - 1) + l, come = order.map(x => x.t);   // when everybody came to the range
+    order.forEach((x, place) => { const a = x.legs[q], z = x.tr[q], hot = Math.max(0.1, 1 - 0.42 * z.ne);
       const stake = final ? (place === 0 ? 1 : place < 3 ? 0.7 : place < 6 ? 0.45 : place < 15 ? 0.25 : place < 30 ? 0.12 : 0) : l === laps - 2 && place < 3 ? 0.25 : 0, wind = c.wind + 0.12 * rng.normal(), w = wind > 0 ? wind * Math.max(0.3, 1 - 0.3 * z.wi) : wind * (1 + 0.1 * z.wi);
+      const call = !rel && (bunch || chase(disc)) && !x.d.c ? decide(x, place, order, come, l, wind, rng.next()) : undefined, nr = ORDER.indexOf(a.tac ?? 'N') + (call?.q ?? 0), T = nr > 2 ? ALL : TEMPO[ORDER[nr]], hit = T.hit * (CARE[disc] ?? 1); if (call) x.d.c = call;
       // the best miss more in front of their own crowd (Harb-Wu & Krumer 2019); leaders miss more when it counts (Lindner 2017)
       const home = a.nat === v.nat && a.ski < 0.012 ? 0.1 * hot : 0, day = 0.17 - (rel && !pairs(disc) ? 0.13 : 0) - 0.24 * steady(rng.normal(), z.co), off = day - 0.18 * x.form[q] / REAL.daySd - home - 0.14 * stake * hot * (v.big ? 1.25 : 1);
       let m = 0, sh = '', shaky = 0; const p5 = (i: number) => hitP(a, stand, w, hit + off + (stand ? SHOT_S : SHOT_P)[i] - (i === 4 && m === 0 ? 0.2 * stake * hot : 0) - shaky);

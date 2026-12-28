@@ -13,13 +13,15 @@ import { Pay, Talk } from './money';
 import { shown, step } from './progress';
 import { Because, SummerPage } from './summer';
 import { Tactics, mineNext, tipsFor } from './tactics';
+import { OurSkis, Skis } from './skipage';
+import { snowWord } from './skis';
 import { Lineup, chooses, formWord, willStart } from './lineup';
 import { HowWon } from './recap';
 import { CourseCard, CourseMap, Profile, Story } from './coursecard';
 import { TK, measured, traits } from './traits';
 import { FOCUS, focusOf } from './prep';
 import type { Focus } from './model';
-import { Watch } from './watch';
+import { Watch, keepTaste } from './watch';
 import { Marks, RaceStats, StatsPage } from './stats';
 import { Training } from './training';
 import { WAYS, guard, planOf } from './office';
@@ -87,10 +89,10 @@ function SeasonLine({ xs, g }: { xs: (readonly [Done, Done['rows'][0] | undefine
 function Result({ r, g, open, top, on }: { r: Done; g: Game; open: Open; /** the other races of the event */ top?: ReactNode; /** the way on */ on?: ReactNode }) {
   const [at, setAt] = useState(-1), [all, setAll] = useState(false), [watch, setWatch] = useState(false), [st, setSt] = useKept<'R' | 'H' | 'S'>('re.st', 'R'), rel = !!DISC[r.def.d].rel, k = r.rows[0].split.length, i = at < 0 || at >= k ? k - 1 : at, me = g.me;
   const rows = [...r.rows].sort((a, b) => a.split[i] - b.split[i]), t0 = rows[0].split[i], shown = rows.filter((x, j) => all || j < 15 || x.tid === me), big = BIG(r.def.lvl), end = i === k - 1, wc = r.def.lvl === 'WC', S = useMemo(() => (wc ? around(g, r) : null), [r]), now = S?.[rel ? 'teams' : 'people'][1], was = S?.[rel ? 'teams' : 'people'][0];
-  const wind = r.cond.wind > 0.2 ? 'windy range' : r.cond.wind < -0.2 ? 'calm range' : 'light wind', snow = r.cond.pace > 1.03 ? 'slow snow' : r.cond.pace < 0.97 ? 'fast snow' : 'normal snow';
+  const wind = r.cond.wind > 0.2 ? 'windy range' : r.cond.wind < -0.2 ? 'calm range' : 'light wind', snow = snowWord(r.cond);
   return <section className="resu">{top}<header className="rh"><div><h2>{title(r.def)}</h2><p>{LV[r.def.lvl]} · {r.def.place} <Flag nat={r.def.nat} /> · {day(r.def.date)} · {wind}, {snow}</p></div><div className="acts"><button className="sm on" onClick={() => setWatch(true)}>▶ Watch the replay</button>{on}</div></header>
     {!rel && <div className="podium scene"><Ridge c1={TD[r.rows[0].tid ?? '']?.color ?? '#33475c'} c2="#f0b429" k="table" sky={skyOf(r.def.place)} />{[1, 0, 2].map(j => { const x = r.rows[j], a = g.athletes[x.id]; return a && <div key={j} className={'p' + (j + 1)}><Card a={a} g={g} open={open} top={big ? ['Gold', 'Silver', 'Bronze'][j] : nth(j + 1)} main={j ? '+' + fmt(x.t - r.rows[0].t) : fmt(x.t)} sub={<Team tid={a.tid} />} foot={<Pips m={x.miss} />} /></div>; })}</div>}
-    <Predicted r={r} g={g} open={open} /><Story r={r} g={g} />
+    <Predicted r={r} g={g} open={open} /><Story r={r} g={g} /><OurSkis r={r} g={g} />
     <Seg v={st} set={setSt} o={[['R', 'Result'], ['H', 'How it was won'], ['S', 'Statistics']]} />
     {st === 'S' ? <RaceStats r={r} g={g} open={open} /> : st === 'H' ? <HowWon r={r} g={g} open={open} /> : <><Seg v={String(i)} set={x => setAt(+x)} o={Array.from({ length: k }, (_, j) => [String(j), j === k - 1 ? 'Finish' : rel ? `Leg ${j + 1}` : `Shooting ${j + 1}`])} />
     <div className="scroll"><table><thead><tr><th className="n">#</th><th>{rel ? 'Team' : 'Athlete'}</th><th className={rel ? 'wide-only' : ''}>{rel ? 'Line-up' : <span className="tnm">Team</span>}</th><th title={rel ? 'Penalty loops + spare rounds' : undefined}>Shooting</th><th className="n">{i === k - 1 ? 'Time' : 'Time so far'}</th>{end && !big && <th className={rel ? 'n' : 'n wide-only'}>Points</th>}{end && big && <th className="n wide-only"></th>}{end && wc && now!.size > 0 && <th className="n wide-only">{rel ? 'Team table' : 'World Cup'}</th>}</tr></thead><tbody>
@@ -193,7 +195,7 @@ function RaceDay({ g, open, act, sick, go, at, set }: { g: Game; open: Open; act
   const d = nextMain(g)!; if (d.lvl === 'STAR') return <><StarNote g={g} go={() => go('star')} /><Tactics g={g} open={open} act={act} /></>;
   const tips = tipsFor(g), o: [string, string][] = [['L', 'Line-up'], ['S', 'Start list'], ['T', tips ? `Tactics · ${tips}` : 'Tactics'], ['C', 'Course']]; if (d.d === 'PU') [o[0], o[1]] = [o[1], o[0]];
   return <div className="rday" id="lineup"><nav aria-label="Before the race">{o.map(([k, l]) => <button key={k} aria-pressed={at === k} title={k === 'T' && tips ? `${tips} could gain a few seconds with another way of shooting` : undefined} onClick={() => set(k)}>{l}</button>)}</nav>
-    {at === 'L' ? <Lineup key={d.n} g={g} open={open} act={act} sick={sick} /> : at === 'S' ? <StartList g={g} open={open} /> : at === 'C' ? <CourseCard g={g} open={open} /> : mineNext(g).length ? <Tactics g={g} open={open} act={act} /> : <section><p className="hint">None of your athletes is in this race.</p></section>}</div>;
+    {at === 'L' ? <Lineup key={d.n} g={g} open={open} act={act} sick={sick} /> : at === 'S' ? <StartList g={g} open={open} /> : at === 'C' ? <CourseCard g={g} open={open} /> : mineNext(g).length ? <><Skis g={g} act={act} /><Tactics g={g} open={open} act={act} /></> : <section><p className="hint">None of your athletes is in this race.</p></section>}</div>;
 }
 function Overview({ g, open, go }: { g: Game; open: Open; go: (t: string) => void }) {
   const raced = g.done.some(r => r.def.lvl === 'WC'), acc = (x: G) => { const p: Record<string, [number, number]> = {}; for (const r of solosOf(g, 'WC', x)) for (const q of r.rows) { const o = (p[q.id] ??= [0, 0]); o[0] += q.miss.reduce((s, v) => s + v, 0); o[1] += q.miss.length * 5; } const mx = Math.max(0, ...Object.values(p).map(v => v[1])); return Object.entries(p).filter(e => e[1][1] >= mx * 0.6).map(([id, v]) => [id, 1 - v[0] / v[1]] as const).sort((a, b) => b[1] - a[1])[0]; };
@@ -394,7 +396,7 @@ function Play({ g, quit, swap, pals, joined }: { g: Game; quit: (to?: Screen) =>
   const auto = () => { aiContracts(g, g.me); openMarket(g); while (g.wave <= WAVES) runWave(g, true); fill(g, g.me); };
   useEffect(() => { if (sick?.length && nx) setDay({ n: nx.n, t: 'L' }); }, [sick]);
   const [kick, head, sub, btns] = ((): [string, string, any, any] => {
-    if (season && nx) return [begun ? 'The race has begun: nothing can be changed until it is over' : `Next · ${day(nx.date)} · ${LV[nx.lvl]}`, title(nx), <><span className="vplace"><Flag nat={nx.nat} /> {nx.place}</span><DiscMark d={nx.d} g={nx.g} />{chooses(g) && <span className="mystart">{willStart(g).length ? <Squad4 xs={willStart(g)} g={g} open={a => setWho(a)} /> : 'Nobody of ours qualified'}<button className="quiet" onClick={() => { setDay({ n: nx.n, t: 'L' }); const see = () => document.getElementById('lineup')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); if (document.getElementById('lineup')) see(); else { go('home'); setTimeout(see, 80); } }}>{nx.d === 'PU' || begun ? 'See the line-up' : 'Change the line-up'}</button></span>}</>, <><button className="go" onClick={() => goLive(nx.n)}>▶ Watch live</button><button onClick={() => run(nx.n)}>Result only</button>{!begun && <><button onClick={() => run(C.filter(d => d.ev === nx.ev).at(-1)!.n)}>Finish {nx.place}</button><button onClick={() => run(C.length)}>To season end</button></>}</>];
+    if (season && nx) return [begun ? 'The race has begun: nothing can be changed until it is over' : `Next · ${day(nx.date)} · ${LV[nx.lvl]}`, title(nx), <><span className="vplace"><Flag nat={nx.nat} /> {nx.place}</span><DiscMark d={nx.d} g={nx.g} />{chooses(g) && <span className="mystart">{willStart(g).length ? <Squad4 xs={willStart(g)} g={g} open={a => setWho(a)} /> : 'Nobody of ours qualified'}<button className="quiet" onClick={() => { setDay({ n: nx.n, t: 'L' }); const see = () => document.getElementById('lineup')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); if (document.getElementById('lineup')) see(); else { go('home'); setTimeout(see, 80); } }}>{nx.d === 'PU' || begun ? 'See the line-up' : 'Change the line-up'}</button></span>}</>, <><button className="go" onClick={() => { keepTaste({ short: false }); goLive(nx.n); }}>▶ Watch live</button><button title="Only the moments that count" onClick={() => { keepTaste({ short: true }); goLive(nx.n); }}>▶ Short, 4 min</button><button onClick={() => run(nx.n)}>Result only</button>{!begun && <><button onClick={() => run(C.filter(d => d.ev === nx.ev).at(-1)!.n)}>Finish {nx.place}</button><button onClick={() => run(C.length)}>To season end</button></>}</>];
     if (g.phase === 'recap') return [`Season ${yr(g.season)} is over`, `${TD[g.past.at(-1)!.teams[0]].name} win the team title`, '', <button className="go" onClick={() => step(() => { toDraft(g, LEGENDS); g.offers = []; })}>Go to the summer</button>];
     if (g.phase === 'draft' && g.sum) return [`Summer ${g.season} · before the draft`, 'Who rose, fell and stopped', '', <button className="go" onClick={() => step(() => { g.sum = false; })}>{g.lot ? 'Go to the lottery' : 'Go to the draft'}</button>];
     if (g.phase === 'draft' && g.lot) { const over = g.lot > (g.lott?.now.length ?? 0), on = () => step(() => { delete g.lot; lotteryNews(g); if (onClock(g)?.tid === g.me) callMe(g); }); return [`Draft ${g.season}`, 'The lottery', '', over ? <button className="go" onClick={on}>Go to the draft</button> : <button onClick={on}>Skip the lottery</button>]; }
