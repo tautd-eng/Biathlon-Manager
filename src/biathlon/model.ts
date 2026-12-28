@@ -31,6 +31,8 @@ export interface Athlete {
   tac?: 'S' | 'F';   // shoots safely or fast (otherwise normally)
   fa?: { s: number; tid: string; r?: boolean };   // the summer he left this team without a new deal; r: the team may match any offer
   lk?: string;            // a computer team cannot trade him before this day
+  rl?: { s: number; tid: string };     // let go in this year by that team
+  fw?: Partial<Record<string, number>>;   // weeks of this winter spent on each of the big skills
   aq?: { s: number; from: string };   // traded for in this season, and from whom
   neg?: { s: number; no: number; last: number };   // talks with us about a new contract: the season, how often he has said no, our last offer
   foc?: Focus;            // what he works on besides the team's plan

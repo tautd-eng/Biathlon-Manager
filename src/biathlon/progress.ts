@@ -4,7 +4,7 @@
 import { type Athlete, type G, K4, REAL, type Rng, type Skill, ageOf, hitP, lost, offOf, ovr } from './model';
 import { DISC } from './race';
 import { type Game, live, totals } from './game';
-import { focusOf, gainOf } from './prep';
+import { focusOf, gainOf, partOf } from './prep';
 
 /** The change of one summer by cause, in points of the overall rating. */
 export interface Why { s: number; age: number; from: number; to: number; /** the shown rating before and after */ o0?: number; o1?: number; trend: number; perf: number; race: number; work: number; big: number; luck: number; field: number; place?: number; exp?: number; lvl?: 'WC' | 'IBU'; top?: boolean; free?: boolean; /** rookie or most improved of the season */ prize?: boolean }
@@ -64,7 +64,7 @@ export function summer(g: Game, rng: Rng) {
     if (free && S && S.pts < -0.4 && w.perf < 0.15) w.free = true; a.pc = Math.round(((a.pc ?? 0) * 0.75 + w.perf) * 100) / 100;
     if (prize.has(a.id)) { w.prize = true; add('perf', push(a, 1, 0.6), 1); }
     // 3. his own work
-    const wk = zero(), fo = a.tid ? focusOf(g, a) : undefined; for (const k of K4) { if (fo === k) wk[k] += gainOf(a, k, age); if (free && good(k, wk[k]) < 0) wk[k] = 0; } add('work', wk, 1);
+    const wk = zero(), fo = a.tid ? focusOf(g, a) : undefined; for (const k of K4) { if (a.tid) wk[k] += gainOf(a, k, age) * (partOf(a, k) ?? +(fo === k)); if (free && good(k, wk[k]) < 0) wk[k] = 0; } add('work', wk, 1);
     // 4. a breakthrough: more often after a good season, from 24 on never after a poor one
     const m = S ? S.pts * S.trust : 0, pB = (age >= 30 ? 0 : at(AGE.leap, age)) * (m > 0.6 ? 1.8 : m < -0.4 ? (age >= 24 ? 0 : 0.6) : 1) * (p0 >= 86 ? 0.5 : 1); if (rng.next() < pB) add('big', push(a, p0 >= 86 ? 1.8 + rng.next() : 2.8 + 2 * rng.next(), 0.25 + 0.6 * rng.next()), 1);
     // hidden talent comes out in leaps between 20 and 25: nobody saw it coming

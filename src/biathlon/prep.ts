@@ -61,14 +61,16 @@ export function focusOf(g: Game, a: Athlete): Focus {
   if (ageOf(a, g.season) <= 24) return (['ski', 'prone', 'stand', 'range'] as Focus[]).map(k => [k, worthOf(g, a, k)!] as const).sort((x, y) => y[1] - x[1])[0][0];
   const t = traits(a, g.season); return (['cl', 'dn', 'en', 'co', 'wi', 'fi'] as TK[]).sort((x, y) => t[x] - t[y])[0] as Focus;
 }
+/** Which part of the winter went into this skill: whoever changes the work halfway gets half of it. */
+export const partOf = (a: Athlete, k: string) => { const t = Object.values(a.fw ?? {}).reduce((s: number, v) => s + (v ?? 0), 0); return t ? (a.fw![k] ?? 0) / t : null; };
 /** The finer traits move a little every week of the winter, less with age. */
 function work(g: Game, a: Athlete, weeks: number) {
-  const f = focusOf(g, a); if (f === 'ski' || f === 'range' || f === 'prone' || f === 'stand') return; const up = (a.up ??= {}), s = stepOf(g, a, f);
+  const f = focusOf(g, a), fw = (a.fw ??= {}); fw[f] = (fw[f] ?? 0) + weeks; if (f === 'ski' || f === 'range' || f === 'prone' || f === 'stand') return; const up = (a.up ??= {}), s = stepOf(g, a, f);
   up[f] = Math.min(1.5, (up[f] ?? 0) + (s * weeks) / 20);
 }
 /** Tired athletes fall ill more often. */
 export const strain = (a: Athlete) => 1 + 0.45 * Math.max(0, (a.worn ?? a.fat ?? FAT0) - FAT0);
-export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; delete a.used; } g.plan = {}; for (const t of TEAMS) if (!human(g, t.tid)) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
+export function startTraining(g: Game) { for (const a of live(g)) { a.u0 = { ...a.up }; if (a.up) for (const k in a.up) a.up[k]! *= 0.92; a.fit = FIT0; a.fat = FAT0; a.form = 0; delete a.used; delete a.fw; } g.plan = {}; for (const t of TEAMS) if (!human(g, t.tid)) { const h = hash(`${t.tid}plan${g.season}`); g.plan[t.tid] = preset(g, h < 0.3 ? 'steady' : h < 0.6 ? 'breaks' : h < 0.85 ? 'big' : 'end'); } }
 /** What a game saved by an older version needs. */
 export function upgrade(g: Game, all: Athlete[] = [], legends?: Legend[]) { shape(g.fmt); delete (g as { staff?: unknown }).staff; if (!g.plan) { g.plan = {}; for (const a of live(g)) { a.fit = FIT0; a.fat = FAT0; a.form = 0; } }
   // historic names come back without Jr., II and the like

@@ -518,3 +518,4 @@ section>h2,section>header.rh h2,section>.rh>h2{position:relative;font-style:ital
 .lost .gn dd{color:var(--green)}
 .rday .medgrid{margin-top:10px}
 .wkb{font-size:11px;letter-spacing:-.01em}
+.goes small{display:block;font-size:12px;opacity:.85}

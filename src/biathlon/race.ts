@@ -51,6 +51,8 @@ export const FACTS = { fall: 0.0022, pole: 0.001, wall: 0.004, gun: 0.0022, cros
 /** Penalty loops are skied, not only counted: 150 metres more for tired legs every time. They are felt afterwards, the most on the last lap, and the more so the more there were;
  *  endurance softens it. Where a miss only adds time nobody gets more tired. */
 export const weary = (loops: number, way: number, en: number, d: Disc) => (!loops || added(d) ? 0 : 0.0021 * (loops * (pairs(d) ? 0.5 : 1)) ** 1.3 * way * Math.max(0.35, Math.min(1.8, 1 - 0.4 * en)));
+/** How much faster the chasers ski than the leader who controls his race, how much slower those who have given up (pursuit, mass start), and the first again on the last lap, when a leader with a margin eases off. */
+export const HUNT = [0.006, 0.006, 0.035, 0.035];
 /** In a race against each other the kick of the last lap is worth more than in one against the clock. */
 const KICK = 0.007;
 interface Run { id: string; tid: string | null; legs: Athlete[]; start: number; t: number; ski: number; range: number; miss: number[]; split: number[]; d: NonNullable<Row['d']>; form: number[]; wall: number; tr: Traits[] }
@@ -72,8 +74,9 @@ function race(runs: Run[], disc: Disc, c: Cond, rng: Rng, v: Venue) {
       if (l === 0) x.wall = !rel || L === 1 ? (rng.chance(FACTS.wall * Math.exp(-0.6 * z.en) * (1 + 0.8 * LONG[disc]) * high * (1 + Math.max(0, (a.fat ?? 0) * 0.5))) ? Math.max(1, laps - 1 - (rng.chance(0.25) ? 1 : 0)) : 99) : 99;
       const fall = FACTS.fall * Math.exp(-0.4 * z.dn) * (1 + 0.35 * T2) * (c.pace > 1.03 ? 1.3 : 1) * (bunch && l === 0 ? 1.8 : 1); if (e < fall) { const lost = 5 + 16 * w * w; s += lost; (x.d.e ??= []).push({ k: 'fall', i: n, s: r1(lost), u }); } else if (e < fall + FACTS.pole) { const lost = 4 + 12 * w; s += lost; (x.d.e ??= []).push({ k: 'pole', i: n, s: r1(lost), u }); }
       if (l >= x.wall) { const lost = s * (0.035 + 0.1 * w * w); s += lost; (x.d.e ??= []).push({ k: 'wall', i: n, s: r1(lost), u: 0.1 }); }
-      // whoever is out of it saves himself for the next race
-      if (!rel && l && (bunch || chase(disc))) s *= 1 + 0.02 * Math.max(0, Math.min(1, (x.t - first - 45) / 120));
+      // in a race against each other nobody in front goes flat out alone while those behind chase; whoever is out of it saves himself for the next race.
+      // Set so that the gaps at the finish are those of the World Cup 2015–2026: in a pursuit 17, 28 and 87 s to places two, three and ten, in a mass start 9, 16 and 60 s
+      if (!rel && l && (bunch || chase(disc))) { const gap = x.t - first; s *= 1 - HUNT[last ? 3 : 0] * Math.min(1, gap / 40) * (1 - Math.max(0, Math.min(1, (gap - 100) / 60))) + HUNT[bunch ? 2 : 1] * Math.max(0, Math.min(1, (gap - 110) / 130)); }
       const was = x.t; x.t += s; x.ski += s; if (bunch || chase(disc)) lap.push([x, was, s]); else x.d.l.push(r1(s)); }
     if (lap.length) draft(lap, last && q === L - 1 ? 0.46 : rel ? 0.14 : disc === 'MS' ? 0.6 : 0.35);
     if (last) { for (const x of runs) if (rel || q === L - 1) x.split.push(x.t); continue; }

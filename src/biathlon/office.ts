@@ -51,8 +51,10 @@ export const styleOf = (g: Game, tid: string) => STYLE[planOf(g, tid)?.way ?? 'r
 /** Extra price for an athlete the plan is built on: nobody sells the core for what it is worth, and only a team that goes all in moves its young ones. */
 export function guard(g: Game, tid: string, id: string): number {
   const p = planOf(g, tid), a = g.athletes[id]; if (!p || !a || tid === g.me || g.req?.[id]) return 0;
-  if (p.core.includes(id)) return p.way === 'tank' || p.way === 'capclear' ? (ageOf(a, Y(g)) >= 28 ? 0.05 : 0.15) : p.way === 'allin' ? 0.3 : 0.22;
-  return p.rising.includes(id) && p.way !== 'allin' ? 0.15 : 0; }
+  // the very best of the world cannot be put together from good ones: from 88 on they cost more than the books say
+  const old = ageOf(a, Y(g)) >= 28, sell = p.way === 'tank' || p.way === 'capclear', rare = Math.max(0, ovr(a) - 87) * (sell && old ? 0.02 : 0.045);
+  if (p.core.includes(id)) return rare + (sell ? (old ? 0.05 : 0.15) : p.way === 'allin' ? 0.3 : 0.22);
+  return rare * (sell ? 0.5 : 1) + (p.rising.includes(id) && p.way !== 'allin' ? 0.15 : 0); }
 /** Signed as a free agent: a computer team cannot trade him before 15 December (or, signed during the winter, before the summer). */
 export const locked = (g: Game, a: Athlete, next?: { date: string }) => !!a.lk && a.tid !== g.me && (g.phase === 'season' ? !!next && next.date < a.lk : false);
 /** Never two drafts in a row without a first pick (the Stepien rule of the NBA). */
