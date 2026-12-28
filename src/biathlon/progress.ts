@@ -18,11 +18,13 @@ const at = (T: number[], age: number) => T[Math.max(0, Math.min(T.length - 1, ag
 export const AGE = {
   //      18   19   20   21   22   23   24    25    26    27   28    29    30   31   32   33   34   35+
   good:  [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.45],   // how much a season better than the rating counts
-  poor:  [0, 0, 0, 0, 0, 0, 0.3, 0.45, 0.6, 0.7, 0.8, 0.85, 0.9, 1, 1, 1.05, 1.1, 1.1],                      // … and a worse one: nothing up to 23
+  poor:  [0, 0, 0, 0, 0, 0, 0.1, 0.25, 0.45, 0.65, 0.8, 0.85, 0.9, 1, 1, 1.05, 1.1, 1.1],                      // … and a worse one: nothing up to 23
   leap:  [0.03, 0.04, 0.06, 0.07, 0.07, 0.06, 0.05, 0.04, 0.03, 0.02, 0.01, 0],                             // chance of a breakthrough
-  carry: [1, 1, 1, 1, 1, 1, 0.9, 0.85, 0.85, 0.9, 1, 1.1, 1.15, 1.15, 1.15, 1.15, 1.15, 1.15],             // share in what the whole field gains
+  carry: [1, 1, 1, 1, 1, 1, 0.45, 0.6, 0.75, 0.9, 1, 1.1, 1.15, 1.15, 1.15, 1.15, 1.15, 1.15],             // share in what the whole field gains
   due:   [1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1, 0.8, 0.4, 0.3, 0.2],                                             // what races, work and results bring on average: it has to be earned, or the whole field rises
-  most:  [0, 0, 0, 0, 0, 0, 1, 2, 2.5, 3, 4, 4.5, 5, 6],                                                     // no summer costs more
+  most:  [0, 0, 0, 0, 0, 0, 1, 1.5, 2.5, 4, 5, 5.5, 6, 7, 8],                                                // no summer costs more
+  // one summer to the next, in points: with real biathletes (World Cup 2002–2026, ages 27 and older) the yearly change spreads by about 13–15 s a sprint; the young get off lightly here
+  luck:  [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.4, 0.5, 0.8, 1.2, 1.4, 1.5, 1.7, 1.9, 2.1, 2.3, 2.4, 2.4],
 };
 const SPREAD = [0.55, 0.28, 0.17], PULL = 1.35, FREE = 23;
 /** A step of so many points, on the course and at the range. */
@@ -67,8 +69,8 @@ export function summer(g: Game, rng: Rng) {
     const m = S ? S.pts * S.trust : 0, pB = (age >= 30 ? 0 : at(AGE.leap, age)) * (m > 0.6 ? 1.8 : m < -0.4 ? (age >= 24 ? 0 : 0.6) : 1) * (p0 >= 86 ? 0.5 : 1); if (rng.next() < pB) add('big', push(a, p0 >= 86 ? 1.8 + rng.next() : 2.8 + 2 * rng.next(), 0.25 + 0.6 * rng.next()), 1);
     // hidden talent comes out in leaps between 20 and 25: nobody saw it coming
     if (a.hid) { if (a.hid > 0 && age >= 19 && age <= 26) { const off = lost({ ...a.tal, g: a.g }) - (a.real ?? 1e9); if (off > 0) { const d = push({ ...a.tal, g: a.g }, off * 0.2, 0.62); for (const k of K4) a.tal[k] += d[k]; } const gap = zero(); for (const k of K4) gap[k] = a[k] - a.tal[k] - n[k]; const open = raw(plus(a, gap, -1)) - raw(a); if (open > 1.5 && rng.next() < (age < 21 ? 0.3 : 0.5) + (m > 0.6 ? 0.2 : 0)) { const f = Math.min(0.75, Math.max(0.4 + 0.3 * rng.next(), 3 / open)), d = zero(); for (const k of K4) d[k] = -gap[k] * f; add('big', d, 0); a.hid *= 1 - f; } } if (age >= 26) { delete a.hid; delete a.real; } }
-    // 5. a little luck
-    const l = push(a, (free ? 0.25 : 0.5) * rng.normal(), 0.5 + 0.2 * rng.normal()); l.range = 0.01 * rng.normal(); if (free) for (const k of K4) if (good(k, l[k]) < 0) l[k] = 0; add('luck', l, 0.6);
+    // 5. luck: a little for the young, and only half as much of the bad kind until 25; a body past its best is a lottery every summer
+    const z = rng.normal(), l = push(a, at(AGE.luck, age) * (age <= 25 && z < 0 ? 0.5 : 1) * z, 0.5 + 0.2 * rng.normal()); l.range = 0.01 * rng.normal(); if (free) for (const k of K4) if (good(k, l[k]) < 0) l[k] = 0; add('luck', l, 0.6);
     a.dw = w; void was;
   }
 }
@@ -86,6 +88,6 @@ export const step = (w: Why) => (w.o1 ?? 0) - (w.o0 ?? 0);
 export const carry = (a: Athlete, season: number) => at(AGE.carry, ageOf(a, season));
 /** The change in words, the largest causes first. */
 export function causes(w: Why): [string, number][] {
-  const fits = w.place && w.exp && (Math.abs(w.perf) < 0.15 || (w.perf > 0 ? w.place <= w.exp : w.place >= w.exp)), s = w.prize ? 'Season and its award' : !w.place && !w.free ? 'Earlier seasons' : !fits ? (w.free || w.perf < 0 ? 'Races below the rating' : 'Races better than the rating') : `Season: ${ord(w.place!)} in the ${w.lvl === 'IBU' ? 'IBU' : 'World'} Cup, ${ord(w.exp!)} by rating`, out: [string, number][] = [...(w.age <= FREE ? [['Growing up, races and work', Math.round((w.trend + w.race + w.work) * 10) / 10]] : [[w.age <= 27 ? 'Growing up' : 'Age', w.trend], ['Race experience', w.race], ['Own work', w.work]]) as [string, number][], [w.free ? `${s}; costs nothing up to 23` : s, w.perf], ['Breakthrough', w.big], ['Luck', w.luck], [w.field > 0 ? 'Against a weaker field' : 'Against a stronger field', w.field]];
+  const fits = w.place && w.exp && (Math.abs(w.perf) < 0.15 || (w.perf > 0 ? w.place <= w.exp : w.place >= w.exp)), s = w.prize ? 'Season and its award' : !w.place && !w.free ? 'Earlier seasons' : !fits ? (w.free || w.perf < 0 ? 'Races below the rating' : 'Races better than the rating') : `Season: ${ord(w.place!)} in the ${w.lvl === 'IBU' ? 'IBU' : 'World'} Cup, ${ord(w.exp!)} by rating`, out: [string, number][] = [...(w.age <= FREE ? [['Growing up, races and work', Math.round((w.trend + w.race + w.work) * 10) / 10]] : [[w.age <= 27 ? 'Growing up' : 'Age', w.trend], ['Race experience', w.race], ['Own work', w.work]]) as [string, number][], [w.free ? `${s}; costs nothing up to 23` : s, w.perf], ['Breakthrough', w.big], [w.age >= 27 && w.luck >= 1.5 ? 'The body recovered better than ever' : w.age >= 27 && w.luck <= -1.5 ? 'The body no longer recovered as before' : 'Luck', w.luck], [w.field > 0 ? 'Against a weaker field' : 'Against a stronger field', w.field]];
   return out.filter(([l, v]) => Math.abs(v) >= 0.15 || l.includes('costs nothing')).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]));
 }

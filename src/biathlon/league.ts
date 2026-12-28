@@ -79,6 +79,21 @@ export const FAME = 85;
 export function induct(g: Game, a: Athlete) { const pts = fameOf(a); if (pts < FAME) return; (g.hof ??= []).unshift({ id: a.id, s: g.season, pts }); tell(g, 'award', `${name(a)} enters the Hall of Fame.`, { id: a.id, tid: a.tid, big: human(g, a.tid) }); }
 
 // ------------------------------------------------------------------ how content athletes are
+/** Too good for the place: only the two best of a gender race the mixed relay and only the best one goes to the star event. Whoever would be one of the two in most other teams grows restless as the third or fourth;
+ *  being sent to those races anyway calms down. v: 0 content … 1 as restless as it gets; place: in the team, among the own gender; n: teams where he would be one of the two; got: his part of those races this winter. */
+export interface Crowd { v: number; place: number; n: number; got: number }
+const NONE: Crowd = { v: 0, place: 0, n: 0, got: 0 }, WORTH: Record<string, number> = { MX: 1, SX: 0.5, TM: 1.5 };
+/** In how many of the other teams he would be one of the two best. */
+export const leads = (g: Game, a: Athlete, not = a.tid) => TEAMS.filter(t => t.tid !== not && squad(g, t.tid, a.g).filter(z => z !== a && lost(z) < lost(a)).length < 2).length;
+export function crowd(g: Game, a: Athlete): Crowd {
+  if (!a.tid || ovr(a) < 84) return NONE; const place = squad(g, a.tid, a.g).filter(z => z !== a && lost(z) < lost(a)).length + 1; if (place < 3) return NONE;
+  const n = leads(g, a), part = n / (TEAMS.length - 1); if (part < 0.5) return NONE;
+  let held = 1.5, own = 0.4; for (const r of g.done) { const w = r.def.lvl === 'IBU' ? 0 : WORTH[r.def.d]; if (!w) continue; held += w; if (r.rows.some(z => (z as { legs?: string[] }).legs?.includes(a.id))) own += w; }
+  const got = own / held; return { v: Math.min(1, 0.4 + 1.2 * (part - 0.5)) * Math.min(1, 0.8 + 0.2 * (place - 3)) * (1 - 0.9 * Math.min(1, got / 0.6)), place, n, got };
+}
+const TH = ['', '', '', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+/** The same in words, for cards and talks. */
+export const crowdWord = (a: Athlete, c: Crowd) => `Only ${TH[c.place] ?? 'last'} among the ${a.g === 'W' ? 'women' : 'men'} here: few mixed relays, no star event`;
 export interface Mood { v: number; why: [string, number][]; wish: string }
 /** How much winning, money, his role and loyalty count for him: 1 is usual. Mood and the choice between offers both go by it. */
 export const cares = (g: Game, a: Athlete) => { const h = (k: string) => 0.55 + 0.9 * hash(a.id + k), age = ageOf(a, Y(g)); return [h('win') + (age > 29 ? 0.25 : 0), h('money'), h('role') + (age < 25 ? 0.25 : 0), h('stay')]; };
@@ -92,6 +107,7 @@ export function mood(g: Game, a: Athlete, q?: number): Mood {
   add(team < 0.35 ? 'The team is among the best' : team > 0.65 ? 'The team is near the bottom' : 'The team is in the middle', (0.5 - team) * 38 * w[0]);
   if (a.c && !a.c.rk) { const m = mkt(g, a.g, proj(g, a, 0, 'ask')), v = Math.max(-1, Math.min(0.8, Math.log((a.c.sal + 0.01) / (m + 0.01)))) * 26 * w[1]; add(v < -4 ? 'Paid less than he or she is worth'.replace('he or she', a.g === 'M' ? 'he' : 'she') : v > 4 ? 'Paid well' : 'Paid fairly', v); }
   const mates = squad(g, a.tid, a.g), place = mates.indexOf(a); if (a.res) add(place < START ? 'Is good enough to start, but sits in reserve' : 'Reserve', (place < START ? -26 : age < 25 ? -3 : -9) * w[2]); else add(age < 25 ? 'Trusted with World Cup starts early' : 'World Cup starter', (age < 25 ? 9 : 5) * w[2]);
+  { const c = crowd(g, a); if (c.v > 0.05) add(crowdWord(a, c), -30 * c.v * w[2]); }
   const win = g.done.slice(-40).filter(z => z.def.lvl !== 'IBU' && !DISC[z.def.d].rel && z.rows.slice(0, 3).some(x => x.id === a.id)).length; if (win) add('On the podium lately', Math.min(14, win * 4));
   let yrs = 0; for (const c of [...a.car].reverse()) if (c.tid === a.tid) yrs++; else break; if (yrs) add(`${yrs} ${yrs === 1 ? 'season' : 'seasons'} with the team`, Math.min(14, 3.5 * yrs) * w[3]);
   if (g.req?.[a.id]) add('Has asked to be traded', -15);
@@ -101,15 +117,15 @@ export const moodWord = (v: number) => (v >= 80 ? 'Very happy' : v >= 64 ? 'Happ
 /** Before each event some of the unhappy ones ask to be traded; those who feel better again take it back. */
 export function requests(g: Game, rng: Rng, next?: { date: string }) {
   const req = (g.req ??= {}), pl = powerList(g).map(x => x[0]); if (next && next.date.slice(5) >= '01-25' && next.date.slice(5) < '07-01') return;
-  for (const id of Object.keys(req)) { const a = g.athletes[id]; if (!a?.tid || a.gone) { delete req[id]; continue; } if (mood(g, a, pl.indexOf(a.tid) / 23).v > 52) { delete req[id]; if (human(g, a.tid)) tell(g, 'trade', `${name(a)} no longer wants to leave.`, { id, tid: a.tid, big: true }); } }
-  for (const a of live(g)) { if (!a.tid || req[a.id] || ill(g, a) || ovr(a) < 72 || a.c2) continue; const m = mood(g, a, pl.indexOf(a.tid) / 23).v; if (m < 40 && rng.chance(0.13)) { req[a.id] = g.season; if (human(g, a.tid) || ovr(a) >= 88) tell(g, 'trade', `${name(a)} asks ${TEAMS.find(t => t.tid === a.tid)!.name} for a trade.`, { id: a.id, tid: a.tid, big: human(g, a.tid) }); } }
+  for (const id of Object.keys(req)) { const a = g.athletes[id]; if (!a?.tid || a.gone) { delete req[id]; continue; } if (mood(g, a, pl.indexOf(a.tid) / (TEAMS.length - 1)).v > 52 && crowd(g, a).v < 0.3) { delete req[id]; if (human(g, a.tid)) tell(g, 'trade', `${name(a)} no longer wants to leave.`, { id, tid: a.tid, big: true }); } }
+  for (const a of live(g)) { if (!a.tid || req[a.id] || ill(g, a) || ovr(a) < 72 || a.c2) continue; const m = mood(g, a, pl.indexOf(a.tid) / (TEAMS.length - 1)).v, c = crowd(g, a), third = c.v > 0.3 && a.car.at(-1)?.tid === a.tid && rng.chance(0.06 * c.v); if (third || m < 40 && rng.chance(0.13)) { req[a.id] = g.season; if (human(g, a.tid) || ovr(a) >= 88) tell(g, 'trade', `${name(a)} asks ${TEAMS.find(t => t.tid === a.tid)!.name} for a trade${third ? `: only ${TH[c.place] ?? 'last'} among the ${a.g === 'W' ? 'women' : 'men'} there, ${a.g === 'W' ? 'she' : 'he'} wants more mixed relays` : ''}.`, { id: a.id, tid: a.tid, big: human(g, a.tid) }); } }
 }
 
 // ------------------------------------------------------------------ trade block
 export interface Block { a: Athlete; why: string }
 /** Whom a computer team would rather part with, and why. */
 export function blockOf(g: Game, tid: string, rank = powerList(g).findIndex(x => x[0] === tid)): Block[] {
-  const out: Block[] = [], P = planOf(g, tid), weak = P ? P.way === 'tank' || P.way === 'rising' : rank >= 15, shed = P?.way === 'capclear';
+  const out: Block[] = [], P = planOf(g, tid), weak = P ? P.way === 'tank' || P.way === 'rising' : rank >= TEAMS.length * 0.62, shed = P?.way === 'capclear';
   for (const a of squad(g, tid)) { const age = ageOf(a, Y(g)), m = mkt(g, a.g, proj(g, a, 0, tid)), left = (a.c?.exp ?? 0) - Y(g);
     const why = g.req?.[a.id] ? 'Has asked to leave' : guard(g, tid, a.id) ? '' : shed && (a.c?.sal ?? 0) > 0.05 ? 'They need to shed salaries' : weak && age >= 29 && ovr(a) >= 80 ? P?.way === 'tank' ? 'They start again and sell their veterans' : 'Veteran on a rebuilding team' : a.c && a.c.sal > 0.045 && a.c.sal > m * 1.35 ? 'Paid more than he or she brings'.replace('he or she', a.g === 'M' ? 'he' : 'she') : weak && left <= 0 && !a.c2 && ovr(a) >= 78 ? 'Contract ends this season' : ''; if (why) out.push({ a, why }); }
   return out.sort((p, q) => +(q.why[0] === 'H') - +(p.why[0] === 'H') || ovr(q.a) - ovr(p.a)).slice(0, 3);
