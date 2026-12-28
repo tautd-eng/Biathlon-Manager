@@ -56,7 +56,9 @@ export function worthOf(g: Game, a: Athlete, f: Focus): number | null {
 const PACE: Partial<Record<Focus, number>> = { cl: 0.42, dn: 0.42, en: 0.52, fi: 0.55, wi: 0.62, co: 0.65, ne: 0.9, bo: 0.75 };
 const stepOf = (g: Game, a: Athlete, f: Focus) => { const age = ageOf(a, g.season); return (PACE[f] ?? 0.42) * (age <= 23 ? 1.2 : age <= 27 ? 1 : age <= 31 ? 0.65 : 0.35); };
 export function focusOf(g: Game, a: Athlete): Focus {
-  if (a.foc) return a.foc; if (ageOf(a, g.season) <= 24) return (['ski', 'prone', 'stand', 'range'] as Focus[]).map(k => [k, worthOf(g, a, k)!] as const).sort((x, y) => y[1] - x[1])[0][0];
+  if (a.foc) return a.foc; const top = (ks: Focus[]) => ks.map(k => [k, worthOf(g, a, k) ?? 0] as const).sort((x, y) => y[1] - x[1])[0][0];
+  if (a.tid && human(g, a.tid)) return top(FOCUS.map(f => f[0]));   // what takes the most seconds off: nobody has to go through sixteen lists
+  if (ageOf(a, g.season) <= 24) return (['ski', 'prone', 'stand', 'range'] as Focus[]).map(k => [k, worthOf(g, a, k)!] as const).sort((x, y) => y[1] - x[1])[0][0];
   const t = traits(a, g.season); return (['cl', 'dn', 'en', 'co', 'wi', 'fi'] as TK[]).sort((x, y) => t[x] - t[y])[0] as Focus;
 }
 /** The finer traits move a little every week of the winter, less with age. */

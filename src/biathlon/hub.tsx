@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Athlete, G, ageOf, lost, ovr, rangeR, shotR, skiR } from './model';
 import { CUPS, Game, cal, live, name, potOf, potStep, squad, teamTable, totals } from './game';
 import { YEARS, Y, assetName, deadline, doTrade, HARD, MAX, extAsk, extBlock, extend, isPick, nextPay, pct, pickKey, picksOf, shop } from './econ';
-import { Award, Block, FAME, RECS, awards, blockOf, career, fameOf, gradeOf, mood, moodWord, odds, powerList } from './league';
+import { Award, Block, FAME, GRADES, RECS, awards, blockOf, career, fameOf, gradeOf, mood, moodWord, odds, powerList } from './league';
 import { SQUAD, START, TEAMS, Word, word } from './teams';
 import { ledIn } from './jobs';
 import { Odds, Steps3 } from './look';
@@ -130,7 +130,7 @@ export function LotteryShow({ g, act, quick, hold }: { g: Game; act: Act; quick:
     <div className="lott show">{L.now.map((t, i) => { const w = L.was.indexOf(t), o = owner(t); return i >= at ? <div key={i} className={(t === g.me || o === g.me ? 'me ' : '') + (i < 4 ? 'top ' : '') + (i === at ? 'just' : '')}><b>{i + 1}</b><Emblem tid={t} size={44} /><Team tid={t} />{o !== t && <small>pick goes to {TD[o].name}</small>}<Move d={w - i} /></div> : <div key={i} className={'shut' + (i < 4 ? ' top' : '')}><b>{i + 1}</b><span className="qm" aria-label="not opened yet">?</span></div>; })}</div>
     {!done && <><h3>Still in the draw</h3><Odds me={g.me} xs={L.was.flatMap((t, i) => (seen.has(t) ? [] : [{ t, o: owner(t), p: Math.round((O[i] / sum) * 100) }]))} /></>}</section>;
 }
-export const Grade = ({ p }: { p: { n: number; v?: number } }) => { const s = gradeOf(p); return s ? <span className={'gr g' + s[0]} title={`Our scouts had him or her ${nth(p.v!)}`}>{s}</span> : null; };
+export const Grade = ({ p }: { p: { n: number; v?: number } }) => { const s = gradeOf(p); return s ? <span className={'gr gx' + GRADES.indexOf(s)} title={`Taken ${nth(p.n)}, our scouts had ${nth(p.v!)}`}>{s}</span> : null; };
 export const Star = ({ a, g, act }: { a: Athlete; g: Game; act: Act }) => { const on = g.board?.includes(a.id); return <button className={'star' + (on ? ' on' : '')} aria-pressed={!!on} aria-label={on ? 'Remove from my shortlist' : 'Add to my shortlist'} title={on ? 'Remove from my shortlist' : 'Add to my shortlist'} onClick={() => act(() => { g.board = on ? g.board!.filter(k => k !== a.id) : [...(g.board ?? []), a.id]; })}>{on ? '★' : '☆'}</button>; };
 
 // ------------------------------------------------------------------ guide

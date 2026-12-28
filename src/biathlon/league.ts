@@ -128,5 +128,7 @@ export function lottery(g: Game, order: string[], rng: Rng) {
 /** Told only when the draw has been shown. */
 export function lotteryNews(g: Game) { const L = g.lott; if (!L || L.s !== g.season) return; everybody(g, () => { const mine = L.now.indexOf(g.me), was = L.was.indexOf(g.me), n = TEAMS.find(t => t.tid === g.me)!.name; if (mine !== was && mine >= 0) tell(g, 'draft', mine < was ? `Luck in the lottery: ${n} move up from ${was + 1} to ${mine + 1}.` : `${n} fall from ${was + 1} to ${mine + 1} in the lottery.`, { tid: g.me, big: true }); }); }
 /** A pick against his place on our scouts’ board before the draft: taken later than that is a steal. */
-export const gradeOf = (p: { n: number; v?: number }) => { if (p.v == null) return ''; const d = (p.n - p.v) / Math.sqrt(p.n + 3); return d >= 1.5 ? 'A+' : d >= 0.5 ? 'A' : d >= -0.25 ? 'B+' : d >= -1.2 ? 'B' : d >= -2.8 ? 'C' : 'D'; };
+/** In words, because letters stand for potential. */
+export const GRADES = ['Steal', 'Good value', 'Fair', 'Early', 'Reach'];
+export const gradeOf = (p: { n: number; v?: number }) => { if (p.v == null) return ''; const d = (p.n - p.v) / Math.sqrt(p.n + 3); return GRADES[d >= 1.5 ? 0 : d >= 0.5 ? 1 : d >= -1.2 ? 2 : d >= -2.8 ? 3 : 4]; };
 export { pointsFor, SQUAD, cal };
