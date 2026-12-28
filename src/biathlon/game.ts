@@ -368,4 +368,6 @@ export function nextSeason(g: Game, legends: Legend[]) {
 export { sigm };
 /** A new name and new colours for a team; the texts written so far follow. */
 export function rebrand(g: Game, tid: string, b: Brand) { const was = TEAMS.find(t => t.tid === tid)!.name; g.own = { ...g.own, [tid]: b }; wear(g.own); renamed(g, was, b.name); }
+/** A new manager comes with a team of his own: it takes the place of this one, with its athletes, contracts and picks. */
+export function newcomer(g: Game, tid: string, b: Brand, who: string) { wear(g.own); const was = TEAMS.find(t => t.tid === tid)!.name; rebrand(g, tid, b); tell(g, 'sign', `A new team in the league: ${b.name}${who ? ` with ${who}` : ''}, in the place of ${was}.`, { tid, big: true }); }
 export function renamed(g: Game, was: string, now: string) { if (was === now) return; const re = new RegExp(`(^|[^\\p{L}\\p{N}])${was.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), f = (s: string) => s.replace(re, (_, x) => x + now); for (const n of g.news) for (const k of Object.keys(n) as (keyof typeof n)[]) if (typeof n[k] === 'string' && (n[k] as string).includes(was)) (n as any)[k] = f(n[k] as string); for (const t of g.trades) t.text = f(t.text); g.log = g.log.map(f); }

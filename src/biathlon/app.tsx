@@ -2,10 +2,10 @@ import { Component, Fragment, type ReactNode, useEffect, useMemo, useReducer, us
 import { createRoot } from 'react-dom/client';
 import { Athlete, G, ageOf, lost, ovr, parseAthletes, parseLegends, returners, rangeR, shotR, skiR } from './model';
 import { DISC, fmt, pointsFor, relayPoints, tally } from './race';
-import { around, CUPS, course, stops, DRAFT_AGE, Done, arrive, Game, Lvl, News, cal, covering, draftOn, eligible, freeAgents, ill, live, name, newGame, nextMain, nextSeason, onClock, pick, POT, potOf, potStep, potential, ready, rebrand, runNext, setReserve, solosOf, squad, suggest, teamTable, tell, toDraft, totals } from './game';
+import { around, CUPS, course, stops, DRAFT_AGE, Done, arrive, Game, Lvl, News, cal, covering, draftOn, eligible, freeAgents, ill, live, name, newGame, newcomer, nextMain, nextSeason, onClock, pick, POT, potOf, potStep, potential, ready, rebrand, runNext, setReserve, solosOf, squad, suggest, teamTable, tell, toDraft, totals } from './game';
 import { dropCost, callMe, offerFacts, opinion, surplus, roomWith, illegal, MIN, WAVES, Y, YEARS, aiContracts, ask, assetName, dead, deadline, doTrade, expiring, looksAround, MAX, pct, fill, floorAsk, latePrice, openMarket, payroll, FA_CAP, HARD, ownRoom, isOwn, match, matchBlock, type Sheet, pickKey, picksOf, propose, release, resign, room, runWave, signLate, teamName, swapBlock, swapIn } from './econ';
 import { Maker } from './maker';
-import { ALL as BRANDS, type Brand, CLASSIC, FORMS, type Form, ROUNDS, SQUAD, START, TEAMS, USUAL, Word, former, shape, word } from './teams';
+import { ALL as BRANDS, type Brand, CLASSIC, FORMS, type Form, ROUNDS, SQUAD, START, TEAMS, USUAL, Word, former, shape, wear, word } from './teams';
 import { Emblem, Face, Flag, Icon, Ridge, lum, mix, skyOf } from './art';
 import { Tip, BibMark, preset, forget, stepBack, stepped, steps, useKept, Nm, Band, Meter, Pl, CapBar, Card, GS, LV, List, Nav, Open, Rich, Pips, Rt, Seg, TD, Team, Who, day, gName, nth, status, title, yr } from './ui';
 import { BIB, group, leaders } from './bibs';
@@ -324,7 +324,7 @@ function Market({ g, open, act }: { g: Game; open: Open; act: Act }) {
 }
 declare const __ICON__: string;
 /** The door, the main menu and what is behind it. */
-function Start({ go, first, pals }: { go: (g: Game) => void; first: Screen; pals: (id: string) => Promise<string> }) {
+function Start({ go, first, pals }: { go: (g: Game) => void; first: Screen; pals: (id: string, own?: { b: Brand; who: string }) => Promise<string> }) {
   const on = useOnline(), [at, setAt] = useState<Screen>(first), [xs, read] = useRows(), [msg, setMsg] = useState(''), [opening, setOpening] = useState(false), [, bump] = useReducer(x => x + 1, 0), [share, setShare] = useState<{ f: (g: Game) => Promise<string> } | null>(null), to = (k: Screen) => { setAt(k); setMsg(''); scrollTo(0, 0); }, back = () => { to('menu'); void read(); }, s = xs?.[0];
   useEffect(() => { void read(); }, [on.on, on.busy]); useEffect(() => onFeats(bump), []);
   useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && at !== 'menu' && back(); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [at]);
@@ -384,7 +384,7 @@ function Play({ g, quit, swap, pals, joined }: { g: Game; quit: (to?: Screen) =>
   const goLive = (last: number) => { if (stop()) return; const c = structuredClone(g); let r: Done | null = null; while (c.next <= last) r = runNext(c); if (r) { if (!pals) { g.on = g.next; void saveGame(g); } setLive({ c, r, last }); } };
   // a league with friends: a new state comes from the server. It is put into this game, unless a race is being watched: then it waits, so that nobody sees the result
   const later = useRef<Game | null>(null), mains = (z: Game) => z.done.filter(r => r.def.lvl !== 'IBU'), settle = (n: Game) => {
-    const was = { key: stepKey(g), next: g.next, sick: g.sick, races: mains(g).length, season: g.season, phase: g.phase, turn: onTurn(g) }; if (n.lot && g.lot) n.lot = g.lot; graft(g, n); teamTable(g); later.current = null; setWho(w => (w ? g.athletes[w.id] ?? null : null)); after();
+    const was = { key: stepKey(g), next: g.next, sick: g.sick, races: mains(g).length, season: g.season, phase: g.phase, turn: onTurn(g) }; if (n.lot && g.lot) n.lot = g.lot; graft(g, n); wear(g.own); teamTable(g); later.current = null; setWho(w => (w ? g.athletes[w.id] ?? null : null)); after();
     if (g.season === was.season && g.phase === 'season' && g.sick !== was.sick) { const out = GS.flatMap(x => squad(g, g.me, x)).filter(a => ill(g, a) && !a.res); setSel(null); setSick(out); setWho(null); setTab('home'); setTimeout(() => document.getElementById('lineup')?.scrollIntoView(), 60); }
     else if (g.season === was.season && mains(g).length > was.races) { setSick(null); setSel(null); setWho(null); preset('re.st', 'R'); go('race'); } else if (g.phase !== was.phase || g.season !== was.season || (stepKey(g) !== was.key && g.phase !== 'season') || (onTurn(g) && !was.turn)) { setTab('home'); scrollTo(0, 0); } };
   const take = useRef((_: Game): boolean | void => {}); take.current = n => { if (live0) { later.current = n; return false; } const me = lg?.people.find(m => m.me)?.ready, xs = mains(n); if (me?.live && me.k === stepKey(g) && n.season === g.season && xs.length === mains(g).length + 1) { later.current = n; const c = structuredClone(n); setWho(null); setAsk(false); setAll(false); setLive({ c, r: mains(c).at(-1)!, last: 0 }); setDoing('live'); return false; } settle(n); };
@@ -471,7 +471,7 @@ class Net extends Component<{ g: Game; quit: (to?: Screen) => void; children: Re
   render() { return !this.state.bad ? this.props.children : <main className="broke"><h1>This page broke</h1><p>Your game is saved. Go back to the overview; if it happens again, open another game or save this one to a file.</p><div className="acts"><button className="go" onClick={() => this.setState({ bad: '' })}>Back to the overview</button><button onClick={() => this.props.quit()}>All games</button></div><p className="dim">{this.state.bad.slice(0, 160)}</p></main>; }
 }
 function App({ first, shared }: { first: Game | null; shared: boolean }) {
-  const [g, setG] = useState(first), [to, setTo] = useState<Screen>('menu'), [n, setN] = useState(0), [pals, setPals] = useState(shared), joined = (v: Game) => { setPals(true); setN(x => x + 1); setG(v); inGame('L' + league!.id); scrollTo(0, 0); }, join = async (id: string) => { joined(await openLeague(id, LEGENDS, sound)); return ''; }, set = (v: Game) => { saveGame(v); setPals(false); setN(n + 1); setG(v); inGame('1'); scrollTo(0, 0); };
+  const [g, setG] = useState(first), [to, setTo] = useState<Screen>('menu'), [n, setN] = useState(0), [pals, setPals] = useState(shared), joined = (v: Game) => { setPals(true); setN(x => x + 1); setG(v); inGame('L' + league!.id); scrollTo(0, 0); }, join = async (id: string, own?: { b: Brand; who: string }) => { joined(await openLeague(id, LEGENDS, sound, own && (z => newcomer(z, z.me, own.b, own.who)))); return ''; }, set = (v: Game) => { saveGame(v); setPals(false); setN(n + 1); setG(v); inGame('1'); scrollTo(0, 0); };
   useEffect(() => { const look = () => { if (!document.hidden && g?.sid) void check(g.sid); }; void (async () => { if (g?.sid) await check(g.sid); await sendAll(); })(); document.addEventListener('visibilitychange', look); return () => document.removeEventListener('visibilitychange', look); }, [g?.sid]);
   const quit = (k: Screen = 'menu') => { if (pals) leaveLeague(); else closeGame(); setPals(false); setG(null); setTo(k); inGame(''); scrollTo(0, 0); }; return <><FreshBar />{g ? <Net key={n} g={g} quit={quit}><Play g={g} swap={set} quit={quit} pals={pals} joined={joined} /></Net> : <Start go={set} first={to} pals={join} />}</>;
 }

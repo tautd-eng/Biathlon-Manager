@@ -2,7 +2,8 @@
 // When all managers are ready, the first device that sees it takes the step (a race, a round, the summer) and sends the new state;
 // the server takes it only if nobody was faster, and the others throw their attempt away and load that one. So a race is run once, for everybody.
 import { type Brand, SQUAD, word } from './teams';
-import { type Done, type Game, arrive, cal, draftOn, nextSeason, ready as full, runNext, startDraft, toDraft } from './game';
+import { type Done, type Game, arrive, cal, draftOn, nextSeason, ready as full, runNext, startDraft, toDraft, live } from './game';
+import { raw } from './progress';
 import { WAVES, aiContracts, fill, openMarket, runWave } from './econ';
 import type { Legend } from './model';
 import { addMate, hands, human, people, resting, seat } from './mates';
@@ -14,7 +15,7 @@ import { outdated, setOutdated } from './fresh';
 /** k: what the manager agreed to; n: up to which race; live: he wants to watch it. */
 export interface Ready { k: string; n: number; live?: boolean }
 export interface Mate { me: boolean; tid: string; name: string; ready: Ready | null; doing: string; ago: number }
-export interface Meta { season: number; phase: string; own?: Record<string, Brand>; fit?: 1; /** the teams of the league, when not all are in it */ t?: string[] }
+export interface Meta { season: number; phase: string; own?: Record<string, Brand>; fit?: 1; /** the teams of the league, when not all are in it */ t?: string[]; /** how strong the squads are: the average rating */ k?: Record<string, number> }
 export interface Row { id: string; code: string; meta: Meta; at: string; people: Mate[] }
 export const leagues = async (): Promise<Row[]> => rpc('bl_list', {});
 export const find = (code: string): Promise<Row> => rpc('bl_find', { p_code: code });
@@ -47,6 +48,7 @@ export function advance(g: Game, n: number, legends: Legend[]) {
 const plain = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 /** Mine and theirs, both made from base; null when they do not go together. */
 export function join(base: Game, mine: Game, theirs: Game): Game | null {
+  if (mine.own || theirs.own) [base, mine, theirs] = [base, mine, theirs].map(g => (g.own ? g : { ...g, own: {} }));   // two managers may make their teams at the same moment
   const a = diff(base, mine) as { o: Record<string, Patch>; d?: string[] } | undefined, b = diff(base, theirs) as typeof a; if (!a) return theirs; if (!b) return mine;
   const bids = a.o.bids && b.o.bids, news = a.o.news && b.o.news, a1 = { ...a, o: { ...a.o } }; if (bids) delete a1.o.bids; if (news) { delete a1.o.news; delete a1.o.newsN; } if (clash(a1, b)) return null;
   const r = apply(theirs, a1) as Game; if (bids) r.bids = [...theirs.bids.filter(z => z.tid !== mine.me), ...mine.bids.filter(z => z.tid === mine.me)];
@@ -56,9 +58,10 @@ export function join(base: Game, mine: Game, theirs: Game): Game | null {
 // ------------------------------------------------------------------ the open league
 export interface League { id: string; code: string; people: Mate[]; error: string; busy: boolean; note: string; /** is a step being taken now */ going: boolean }
 export let league: League | null = null;
-let v = 0, base: Game, g0: Game | null = null, dirty = false, whole = false, take: (next: Game) => boolean | void = () => {}, repair: (g: Game) => Game | null = g => g, legends: Legend[] = [], timer: ReturnType<typeof setTimeout> | undefined, turn: Promise<unknown> = Promise.resolve(), doing = '', me = '';
+let v = 0, base: Game, g0: Game | null = null, dirty = false, whole = false, take: (next: Game) => boolean | void = () => {}, repair: (g: Game) => Game | null = g => g, redo: ((g: Game) => void) | null = null, legends: Legend[] = [], timer: ReturnType<typeof setTimeout> | undefined, turn: Promise<unknown> = Promise.resolve(), doing = '', me = '';
 const subs = new Set<() => void>(), tell = (p: Partial<League> = {}) => { if (league) league = { ...league, ...p }; subs.forEach(f => f()); }; export const onLeague = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
-const metaOf = (g: Game): Meta => ({ season: g.season, phase: g.phase, ...(g.own ? { own: g.own } : {}), ...(g.fit ? { fit: 1 as const } : {}), ...(g.fmt ? { t: g.fmt.t } : {}) });
+const strong = (g: Game) => { const s: Record<string, number[]> = {}; for (const a of live(g)) if (a.tid) (s[a.tid] ??= []).push(raw(a)); const k = Object.entries(s); return k.length ? Object.fromEntries(k.map(([t, v]) => [t, Math.round((10 * v.reduce((p, q) => p + q, 0)) / v.length) / 10])) : null; };
+const metaOf = (g: Game): Meta => ({ season: g.season, phase: g.phase, ...(g.own ? { own: g.own } : {}), ...(g.fit ? { fit: 1 as const } : {}), ...(g.fmt ? { t: g.fmt.t } : {}), ...((k => (k ? { k } : {}))(strong(g))) });
 /** The same league as seen by the server: how far the lottery is opened is everybody's own business. */
 const clean = (g: Game): Game => { const c = plain(g); if (c.lot) c.lot = 1; delete c.sid; return c; };
 const seen = (g: Game) => { seat(g, me); return g; };
@@ -76,13 +79,13 @@ async function sync() {
   if (r.patch) { try { const { p, from, len } = JSON.parse(await unzip(r.patch)), was = plain(base); seat(was, from); const t = plain(apply(was, p)) as Game; if (JSON.stringify(t).length === len) next = t; } catch { /* the whole state then */ } if (!next) { const all = await rpc('bl_sync', { p_id: L.id, p_v: -1, p_doing: doing }); r.v = all.v; next = JSON.parse(await unzip(all.data)); } } else next = JSON.parse(await unzip(r.data));
   if (league?.id !== L.id) return; if (ahead(next!)) { setOutdated(); dirty = false; tell({ error: new TooNew().message }); return; }   // a friend plays the newer version already: from here this page only looks on
   const theirs = plain(seen(next!)); let show = theirs;
-  if (dirty && g0) { const j = join(base, clean(g0), theirs); if (j) show = j; else { dirty = false; tell({ note: 'Another manager was a moment faster, so your last change was not made. Look again and repeat it if you still want it.' }); } }
+  if (dirty && g0) { const j = join(base, clean(g0), theirs); if (j) show = j; else if (redo) { const t = plain(theirs); redo(t); show = t; } else { dirty = false; tell({ note: 'Another manager was a moment faster, so your last change was not made. Look again and repeat it if you still want it.' }); } }
   v = r.v; base = theirs; if (show === theirs) dirty = false;
   // somebody with an older page has written into the league: what it does not know is put right at once, and sent back
   if (behind(show)) { const f = repair(plain(show)); if (f) { show = plain(f); dirty = true; } }
   if (take(plain(show)) === false) dirty = false;   // the page is showing a race and takes the state afterwards: until then it has nothing to send
 }
-async function push() { for (let i = 0; i < 6 && dirty && g0; i++) { const next = clean(g0); dirty = false; let ok = false; try { ok = await send(next); } catch (e) { dirty = true; throw e; } if (!ok) { dirty = true; await sync(); } } }
+async function push() { for (let i = 0; i < 6 && dirty && g0; i++) { const next = clean(g0); dirty = false; let ok = false; try { ok = await send(next); } catch (e) { dirty = true; throw e; } if (!ok) { dirty = true; await sync(); } else redo = null; } }
 /** Everybody is ready: take the step. */
 async function step() {
   const L = league!, want = L.people.filter(m => !resting(base, m.tid)); if (dirty || !want.length || !stepKey(base) || !want.every(m => isReady(base, m) && !blocked(base, m.tid))) return;
@@ -102,9 +105,9 @@ export async function change(tid: string, LG: Legend[], sound: (g: Game) => Game
 }
 export const leave = async (id: string) => { await turn; await rpc('bl_leave', { p_id: id }); if (league?.id === id) close(); };
 /** Opens the league and stays in touch with it until close(). */
-export async function open(id: string, LG: Legend[], sound: (g: Game) => Game | null): Promise<Game> {
+export async function open(id: string, LG: Legend[], sound: (g: Game) => Game | null, /** what the newcomer changes at once: the look of his team */ first?: (g: Game) => void): Promise<Game> {
   close(); await turn; doing = ''; const r = await rpc('bl_sync', { p_id: id, p_v: -1, p_doing: '' }), mine = (r.people as Mate[]).find(m => m.me)!; me = mine.tid; legends = LG; const g = JSON.parse(await unzip(r.data)) as Game, known = human(g, me); addMate(g, me); seat(g, me);
-  v = r.v; base = plain(g); league = { id, code: r.code, people: r.people, error: '', busy: false, note: '', going: false }; const back = !!g.auto; delete g.auto; crew(g, r.people); repair = sound; let ok: Game | null; try { ok = sound(g); } catch (e) { league = null; throw e; } if (!ok) { league = null; throw new Error('This league could not be opened.'); } g0 = g; whole = !known; dirty = whole || back || !!diff(base, clean(g)); beat(); void round(); tell(); return g;
+  v = r.v; base = plain(g); league = { id, code: r.code, people: r.people, error: '', busy: false, note: '', going: false }; const back = !!g.auto; delete g.auto; crew(g, r.people); repair = sound; let ok: Game | null; try { ok = sound(g); } catch (e) { league = null; throw e; } if (!ok) { league = null; throw new Error('This league could not be opened.'); } redo = first ?? null; first?.(g); g0 = g; whole = !known; dirty = whole || back || !!diff(base, clean(g)); beat(); void round(); tell(); return g;
 }
 export function close() { league = null; g0 = null; dirty = false; clearTimeout(timer); tell(); }
 /** The page that shows the league: gets every new state. */
