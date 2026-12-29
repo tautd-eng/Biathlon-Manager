@@ -8,10 +8,11 @@ import { EVENING, hash } from './courses';
 /** Cold and dry, freshly fallen, wet: what the tracks are like. */
 export type Snow = 'C' | 'F' | 'W';
 export const SNOW: Record<Snow, string> = { C: 'Cold and dry', F: 'Fresh snow', W: 'Wet snow' };
-/** The four pairs of a day, from the coldest to the mildest; cut: the three temperatures that part them. They are new for every race, so that there is always something to guess. */
+/** The four pairs of a day, from the coldest to the mildest; in whole degrees; cut: the lowest temperature of the second, third and fourth. They are new for every race, so that there is always something to guess. */
 export type Pair = 0 | 1 | 2 | 3;
-export const degree = (x: number) => `${x < 0 ? '−' : ''}${Math.abs(x)}°`;
-export const pairWords = (c: number[]) => [`Below ${degree(c[0])}`, `${degree(c[0])} to ${degree(c[1])}`, `${degree(c[1])} to ${degree(c[2])}`, `${degree(c[2])} and above`];
+/** Whole degrees; races of the first days had tenths, and rounding down keeps them with their pair. */
+export const degree = (x: number) => { const n = Math.floor(x); return `${n < 0 ? '−' : ''}${Math.abs(n)}°`; };
+export const pairWords = (c: number[]) => [`${degree(c[0] - 1)} or colder`, `${degree(c[0])} to ${degree(c[1] - 1)}`, `${degree(c[1])} to ${degree(c[2] - 1)}`, `${degree(c[2])} or warmer`];
 export const pairFor = (deg: number, c: number[]): Pair => (deg < c[0] ? 0 : deg < c[1] ? 1 : deg < c[2] ? 2 : 3);
 /** Seconds: the right pair mostly wins up to GOOD, a wrong one mostly loses up to BAD, and now and then it is up to MOST either way; for a relay team twice as many. */
 export const GOOD = 3, BAD = 2, MOST = 5;
@@ -31,17 +32,17 @@ export function morning(g: Game, d: RaceDef): Morning {
   const k = `${d.place}${d.date}${g.season}`, rs = dayRaces(g.season, d), i = Math.max(0, rs.findIndex(z => z.d === d.d && z.g === d.g)), u = hash(k + 'sky'), evening = EVENING.has(d.place), q = 15 * Math.floor(4 * hash(k + 'hour'));
   const sky: Sky = u < 0.3 ? 'sun' : u < 0.52 ? 'mix' : u < 0.74 ? 'cloud' : 'snow', base = (MONTH[+d.date.slice(5, 7)] ?? -6) + (MILD[d.place] ?? 0) + 4 * N(k + 'deg'), deg = Math.round(Math.max(-19, Math.min(sky === 'snow' ? 0 : 3, sky === 'snow' ? 0.6 * base - 1 : sky === 'sun' ? base - 2 : base)));
   const start = (evening ? (rs.length > 1 ? [16 * 60 + 15, 18 * 60 + 45][Math.min(1, i)] : 17 * 60 + 15) : rs.length > 1 ? [11 * 60 + 45, 14 * 60 + 15][Math.min(1, i)] : 13 * 60 + 15) + q, r = [...g.done].reverse().find(r => r.cond.deg != null && r.def.place === d.place && r.def.date === d.date && r.def.lvl === d.lvl);
-  const m = { deg, sky, start, evening, ...(r ? { was: r.cond.deg } : {}) }, [t, off] = ahead(m), w = off > 3 ? 4 : 3, mid = Math.min(sky === 'snow' ? 1 - w : 20, Math.round(t + w * (2.3 * hash(`${k}${d.d}${d.g}cut`) - 1.15))); return { ...m, cut: [mid - w, mid, mid + w] };
+  const m = { deg, sky, start, evening, ...(r ? { was: r.cond.deg } : {}) }, [t, off] = ahead(m), w = off > 3 ? 4 : 3, mid = Math.min((sky === 'snow' ? 1 : 9) - w, Math.round(t + w * (2.3 * hash(`${k}${d.d}${d.g}cut`) - 1.15))); return { ...m, cut: [mid - w, mid, mid + w] };
 }
 /** By how much it is usually warmer at the start than in the morning, and how far that can be off. After a race on the same day less is open. */
 const DRIFT: Record<Sky, [day: number, evening: number, off: number]> = { sun: [5, -2.5, 3.1], mix: [3.5, -1, 3.1], cloud: [1.5, 0.5, 2.2], snow: [1, 0.5, 2] };
 const ahead = (m: Omit<Morning, 'cut'>): [number, number] => { const [a, b, s] = DRIFT[m.sky]; return m.was != null ? [m.was + (m.evening ? (m.sky === 'sun' ? -2 : m.sky === 'mix' ? -1 : 0) : m.sky === 'sun' ? 1 : 0.5), 2] : [m.deg + (m.evening ? b : a), s]; };
 /** The guess of a team that has nobody to ask: right somewhat less often than somebody who thinks about it. */
-export function guessOf(g: Game, tid: string, d: RaceDef): Pair { const m = morning(g, d), [t] = ahead(m); return pairFor(t + 2.2 * N(`${tid}${g.season}${d.n}skis`), m.cut); }
+export function guessOf(g: Game, tid: string, d: RaceDef): Pair { const m = morning(g, d), [t] = ahead(m); return pairFor(Math.round(t + 2.2 * N(`${tid}${g.season}${d.n}skis`)), m.cut); }
 export const pairOf = (g: Game, tid: string, d: RaceDef): Pair => (human(g, tid) ? (g.skis?.[tid] as Pair | undefined) : undefined) ?? guessOf(g, tid, d);
 /** The day itself: how warm it really is at the start, the snow, and how fast the tracks are on it. z, n: about normal. */
 export function dayOf(g: Game, d: RaceDef, z: number, n: number): Pick<Cond, 'pace' | 's' | 'deg' | 'cut'> {
-  const m = morning(g, d), [t, off] = ahead(m), deg = Math.round(10 * Math.min(m.sky === 'snow' ? 1.5 : 9, t + off * Math.max(-2.3, Math.min(2.3, z)))) / 10 + 0, s: Snow = m.sky === 'snow' ? 'F' : deg >= 0 ? 'W' : 'C';
+  const m = morning(g, d), [t, off] = ahead(m), deg = Math.round(Math.min(m.sky === 'snow' ? 1 : 9, t + off * Math.max(-2.3, Math.min(2.3, z)))) + 0, s: Snow = m.sky === 'snow' ? 'F' : deg >= 0 ? 'W' : 'C';
   return { s, deg, cut: m.cut, pace: 1 + REAL.paceSd * ({ C: -0.6, F: 0.75, W: 0.1 }[s] + 0.8 * n) };
 }
 /** Seconds the skis of a team are worth on this day, plus is won. u, v: by chance; the ends of the range are rare, and the further the guess was off, the sooner it costs a lot. right: the skill of the season (tree.ts). */
